@@ -419,11 +419,19 @@ function CalendarPickerModal({
   const startOffset = (firstDayIndex + 6) % 7;
 
   const quickDates = [
-    { label: "Aaj (Today)", iso: "2026-11-23", formatted: "23-Nov-2026" },
-    { label: "Kal (Yesterday)", iso: "2026-11-22", formatted: "22-Nov-2026" },
+    { label: "24-Nov (Day 29)", iso: "2026-11-24", formatted: "24-Nov-2026" },
+    { label: "23-Nov (Day 28)", iso: "2026-11-23", formatted: "23-Nov-2026" },
+    { label: "22-Nov (Day 27)", iso: "2026-11-22", formatted: "22-Nov-2026" },
     { label: "21-Nov (Day 26)", iso: "2026-11-21", formatted: "21-Nov-2026" },
-    { label: "20-Nov (Day 25)", iso: "2026-11-20", formatted: "20-Nov-2026" },
   ];
+
+  // 1-Tap Instant Confirmation: Immediately selects date, updates form & closes modal
+  const handleSelectAndConfirm = (isoToConfirm: string) => {
+    setTempSelectedISO(isoToConfirm);
+    const formatted = isoToFormattedDate(isoToConfirm);
+    onSelectDate(isoToConfirm, formatted);
+    onClose();
+  };
 
   return (
     <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onClose}>
@@ -471,7 +479,7 @@ function CalendarPickerModal({
               ))}
             </View>
 
-            {/* Days Grid */}
+            {/* Days Grid - 1-Tap Instant Date Selection */}
             <View style={styles.calendarGrid}>
               {Array.from({ length: startOffset }).map((_, idx) => (
                 <View key={`empty-${idx}`} style={styles.calDayCellEmpty} />
@@ -486,7 +494,7 @@ function CalendarPickerModal({
                 return (
                   <TouchableOpacity
                     key={`day-${dayNum}`}
-                    onPress={() => setTempSelectedISO(cellISO)}
+                    onPress={() => handleSelectAndConfirm(cellISO)}
                     style={[styles.calDayCell, isSelected && styles.calDayCellActive]}
                   >
                     <Text
@@ -509,7 +517,7 @@ function CalendarPickerModal({
                 return (
                   <TouchableOpacity
                     key={q.iso}
-                    onPress={() => setTempSelectedISO(q.iso)}
+                    onPress={() => handleSelectAndConfirm(q.iso)}
                     style={[
                       styles.quickChip,
                       isSelected && styles.quickChipActiveGreen,
@@ -534,10 +542,7 @@ function CalendarPickerModal({
                 <Text style={styles.modalCancelText}>Radd Karein</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => {
-                  onSelectDate(tempSelectedISO, isoToFormattedDate(tempSelectedISO));
-                  onClose();
-                }}
+                onPress={() => handleSelectAndConfirm(tempSelectedISO)}
                 style={styles.modalSaveBtnGreen}
               >
                 <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
@@ -620,6 +625,22 @@ function TimePickerModal({
     onClose();
   };
 
+  // 1-Tap Preset Confirmation
+  const handlePresetSelect = (q: { h: number; m: string; ap: string }) => {
+    setSelectedHour(q.h);
+    setSelectedMinute(q.m);
+    setSelectedAmPm(q.ap);
+    let h24 = q.h;
+    if (q.ap === "PM" && h24 < 12) h24 += 12;
+    if (q.ap === "AM" && h24 === 12) h24 = 0;
+    const h24Str = h24 < 10 ? `0${h24}` : `${h24}`;
+    const hStr = q.h < 10 ? `0${q.h}` : `${q.h}`;
+    const time12 = `${hStr}:${q.m} ${q.ap}`;
+    const time24 = `${h24Str}:${q.m}`;
+    onSelectTime(time12, time24);
+    onClose();
+  };
+
   return (
     <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
@@ -655,11 +676,7 @@ function TimePickerModal({
                 return (
                   <TouchableOpacity
                     key={q.label}
-                    onPress={() => {
-                      setSelectedHour(q.h);
-                      setSelectedMinute(q.m);
-                      setSelectedAmPm(q.ap);
-                    }}
+                    onPress={() => handlePresetSelect(q)}
                     style={[
                       styles.quickChip,
                       isActive && { backgroundColor: "#2563EB", borderColor: "#000000" },
@@ -809,8 +826,9 @@ function DateSelector({
   const [showCalendar, setShowCalendar] = useState(false);
 
   const quickDates = [
-    { label: "Aaj (Today)", iso: "2026-11-23", formatted: "23-Nov-2026" },
-    { label: "Kal (Yesterday)", iso: "2026-11-22", formatted: "22-Nov-2026" },
+    { label: "24-Nov (Day 29)", iso: "2026-11-24", formatted: "24-Nov-2026" },
+    { label: "23-Nov (Day 28)", iso: "2026-11-23", formatted: "23-Nov-2026" },
+    { label: "22-Nov (Day 27)", iso: "2026-11-22", formatted: "22-Nov-2026" },
     { label: "21-Nov (Day 26)", iso: "2026-11-21", formatted: "21-Nov-2026" },
   ];
 
@@ -2013,12 +2031,14 @@ export default function UserDashboardScreen() {
                               onSelectDate={(iso, formatted) => {
                                 setRegDateISO(iso);
                                 setRegDate(formatted);
-                                const diffDays = Math.round(
-                                  (new Date("2026-11-23").getTime() - new Date(iso).getTime()) /
-                                  (1000 * 3600 * 24),
-                                );
-                                const calculatedDay = Math.max(1, 28 - diffDays);
-                                setRegDay(`${calculatedDay}`);
+                                const parts = iso.split("-").map(Number);
+                                if (parts.length === 3) {
+                                  const selectedUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+                                  const baseUtc = Date.UTC(2026, 10, 23); // Day 28 is 23-Nov-2026
+                                  const diffDays = Math.round((baseUtc - selectedUtc) / (1000 * 3600 * 24));
+                                  const calculatedDay = Math.max(1, 28 - diffDays);
+                                  setRegDay(`${calculatedDay}`);
+                                }
                               }}
                             />
                           </View>
@@ -2684,9 +2704,14 @@ export default function UserDashboardScreen() {
                         onSelectDate={(iso, formatted) => {
                           setFeedDateISO(iso);
                           setFeedDate(formatted);
-                          const diffDays = Math.round((new Date("2026-11-23").getTime() - new Date(iso).getTime()) / (1000 * 3600 * 24));
-                          const calculatedDay = Math.max(1, 28 - diffDays);
-                          setFeedDay(`${calculatedDay}`);
+                          const parts = iso.split("-").map(Number);
+                          if (parts.length === 3) {
+                            const selectedUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+                            const baseUtc = Date.UTC(2026, 10, 23);
+                            const diffDays = Math.round((baseUtc - selectedUtc) / (1000 * 3600 * 24));
+                            const calculatedDay = Math.max(1, 28 - diffDays);
+                            setFeedDay(`${calculatedDay}`);
+                          }
                         }}
                       />
 
@@ -2817,9 +2842,14 @@ export default function UserDashboardScreen() {
                         onSelectDate={(iso, formatted) => {
                           setChoozaDateISO(iso);
                           setChoozaDate(formatted);
-                          const diffDays = Math.round((new Date("2026-11-23").getTime() - new Date(iso).getTime()) / (1000 * 3600 * 24));
-                          const calculatedDay = Math.max(1, 28 - diffDays);
-                          setChoozaDay(`${calculatedDay}`);
+                          const parts = iso.split("-").map(Number);
+                          if (parts.length === 3) {
+                            const selectedUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+                            const baseUtc = Date.UTC(2026, 10, 23);
+                            const diffDays = Math.round((baseUtc - selectedUtc) / (1000 * 3600 * 24));
+                            const calculatedDay = Math.max(1, 28 - diffDays);
+                            setChoozaDay(`${calculatedDay}`);
+                          }
                         }}
                       />
 
