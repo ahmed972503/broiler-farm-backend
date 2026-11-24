@@ -1308,15 +1308,42 @@ export default function UserDashboardScreen() {
     );
   };
 
-  const handleDeleteRegisterRow = (id: string) => {
-    Alert.alert("Record Delete Karein?", "Kya aap waqai is din ka khata table se hatana chahtay hain?", [
-      { text: "Nahi", style: "cancel" },
-      {
-        text: "Haan, Delete",
-        style: "destructive",
-        onPress: () => setRegisterRows(registerRows.filter((r) => r.id !== id)),
-      },
-    ]);
+  // -------------------------------------------------------------------------
+  // UNIVERSAL DELETE CONFIRMATION MODAL STATE (WORKS 100% ON WEB & MOBILE)
+  // -------------------------------------------------------------------------
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    type: "register" | "feed" | "chooza" | "doctor";
+    title: string;
+    subtitle: string;
+  } | null>(null);
+
+  const handleDeleteRegisterRow = (rowOrId: DailyRegisterRow | string) => {
+    const targetRow = typeof rowOrId === "string"
+      ? registerRows.find((r) => r.id === rowOrId)
+      : rowOrId;
+    const rowId = typeof rowOrId === "string" ? rowOrId : rowOrId.id;
+    setDeleteTarget({
+      id: rowId,
+      type: "register",
+      title: targetRow ? `Day ${targetRow.day} (${targetRow.date}) Ka Khata Delete Karein?` : "Khata Record Delete Karein?",
+      subtitle: targetRow ? `Feed: ${targetRow.feed24h} Bags • Maut: ${targetRow.mort24h} Birds • Zinda: ${targetRow.birdsClose.toLocaleString()} • Baqi Stock: ${targetRow.sfClose} Bags` : "",
+    });
+  };
+
+  const handleExecuteDelete = () => {
+    if (!deleteTarget) return;
+    const targetId = deleteTarget.id;
+    if (deleteTarget.type === "register") {
+      setRegisterRows((prev) => prev.filter((r) => r.id !== targetId));
+    } else if (deleteTarget.type === "feed") {
+      setFeedLog((prev) => prev.filter((item) => item.id !== targetId));
+    } else if (deleteTarget.type === "chooza") {
+      setChoozaLog((prev) => prev.filter((item) => item.id !== targetId));
+    } else if (deleteTarget.type === "doctor") {
+      setMedicalList((prev) => prev.filter((item) => item.id !== targetId));
+    }
+    setDeleteTarget(null);
   };
 
   const handleExportMasterRegisterPDF = () => {
@@ -1579,37 +1606,37 @@ export default function UserDashboardScreen() {
     Alert.alert("Guide Shamil Ho Gaya!", `${newGuide.diseaseName} ka ilaj table mein shamil ho gaya hai.`);
   };
 
-  const handleDeleteFeedRow = (id: string) => {
-    Alert.alert("Entry Delete Karein?", "Kya aap waqai is entry ko table se hatana chahtay hain?", [
-      { text: "Nahi", style: "cancel" },
-      {
-        text: "Haan, Delete",
-        style: "destructive",
-        onPress: () => setFeedLog(feedLog.filter((item) => item.id !== id)),
-      },
-    ]);
+  const handleDeleteFeedRow = (itemOrId: FeedEntry | string) => {
+    const target = typeof itemOrId === "string" ? feedLog.find((f) => f.id === itemOrId) : itemOrId;
+    const itemId = typeof itemOrId === "string" ? itemOrId : itemOrId.id;
+    setDeleteTarget({
+      id: itemId,
+      type: "feed",
+      title: target ? `Feed Entry (${target.date}) Delete Karein?` : "Feed Entry Delete Karein?",
+      subtitle: target ? `Istemal: ${target.usedBags} Bags • Baqi: ${target.remainingBags} Bags` : "",
+    });
   };
 
-  const handleDeleteChoozaRow = (id: string) => {
-    Alert.alert("Entry Delete Karein?", "Kya aap waqai is chooza entry ko table se hatana chahtay hain?", [
-      { text: "Nahi", style: "cancel" },
-      {
-        text: "Haan, Delete",
-        style: "destructive",
-        onPress: () => setChoozaLog(choozaLog.filter((item) => item.id !== id)),
-      },
-    ]);
+  const handleDeleteChoozaRow = (itemOrId: ChoozaEntry | string) => {
+    const target = typeof itemOrId === "string" ? choozaLog.find((c) => c.id === itemOrId) : itemOrId;
+    const itemId = typeof itemOrId === "string" ? itemOrId : itemOrId.id;
+    setDeleteTarget({
+      id: itemId,
+      type: "chooza",
+      title: target ? `Chooza Entry Day ${target.dayNumber} Delete Karein?` : "Chooza Entry Delete Karein?",
+      subtitle: target ? `Amwaat: ${target.totalMort24h} • Baqi: ${target.remainingBirds.toLocaleString()}` : "",
+    });
   };
 
-  const handleDeleteDoctorRow = (id: string) => {
-    Alert.alert("Record Delete Karein?", "Kya aap waqai is bimari guide ko hatana chahtay hain?", [
-      { text: "Nahi", style: "cancel" },
-      {
-        text: "Haan, Delete",
-        style: "destructive",
-        onPress: () => setMedicalList(medicalList.filter((item) => item.id !== id)),
-      },
-    ]);
+  const handleDeleteDoctorRow = (itemOrId: MedicalGuideItem | string) => {
+    const targetItem = typeof itemOrId === "string" ? medicalList.find((m) => m.id === itemOrId) : itemOrId;
+    const itemId = typeof itemOrId === "string" ? itemOrId : itemOrId.id;
+    setDeleteTarget({
+      id: itemId,
+      type: "doctor",
+      title: targetItem ? `${targetItem.diseaseName} Ka Ilaj Guide Delete Karein?` : "Medical Guide Delete Karein?",
+      subtitle: targetItem ? `Doctor: ${targetItem.doctorName} • Dawaai: ${targetItem.medicineSolution}` : "",
+    });
   };
 
   const handleCallDoctor = (phone: string, doctorName: string) => {
@@ -2445,12 +2472,13 @@ export default function UserDashboardScreen() {
                         {row.notes || "-"}
                       </Text>
                     </View>
-                    <View style={{ width: 55, alignItems: "center" }}>
+                    <View style={{ width: 55, alignItems: "center", justifyContent: "center" }}>
                       <TouchableOpacity
-                        onPress={() => handleDeleteRegisterRow(row.id)}
+                        activeOpacity={0.7}
+                        onPress={() => handleDeleteRegisterRow(row)}
                         style={styles.deleteIconBtn}
                       >
-                        <Ionicons name="trash-outline" size={14} color="#EF4444" />
+                        <Ionicons name="trash-outline" size={16} color="#DC2626" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -2586,12 +2614,13 @@ export default function UserDashboardScreen() {
                         <Text style={styles.tableCallBtnText}>Call</Text>
                       </TouchableOpacity>
                     </View>
-                    <View style={{ width: 60, alignItems: "center" }}>
+                    <View style={{ width: 60, alignItems: "center", justifyContent: "center" }}>
                       <TouchableOpacity
-                        onPress={() => handleDeleteDoctorRow(row.id)}
+                        activeOpacity={0.7}
+                        onPress={() => handleDeleteDoctorRow(row)}
                         style={styles.deleteIconBtn}
                       >
-                        <Ionicons name="trash-outline" size={14} color="#EF4444" />
+                        <Ionicons name="trash-outline" size={16} color="#DC2626" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -2964,6 +2993,65 @@ export default function UserDashboardScreen() {
                 </TouchableOpacity>
               </View>
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ========================================================================= */}
+      {/* 4. UNIVERSAL DELETE CONFIRMATION MODAL (100% RELIABLE ON WEB & MOBILE) */}
+      {/* ========================================================================= */}
+      <Modal
+        visible={!!deleteTarget}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setDeleteTarget(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxWidth: 460, padding: 0, overflow: "hidden" }]}>
+            {/* Red Alert Header */}
+            <View style={[styles.modalHeader, { backgroundColor: "#DC2626" }]}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Ionicons name="trash" size={20} color="#FFFFFF" />
+                <Text style={styles.modalTitle}>Record Delete Karein?</Text>
+              </View>
+              <TouchableOpacity onPress={() => setDeleteTarget(null)}>
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ padding: 20 }}>
+              <Text style={{ fontSize: 16, fontWeight: "800", color: "#0F172A", marginBottom: 6 }}>
+                {deleteTarget?.title}
+              </Text>
+              {deleteTarget?.subtitle ? (
+                <Text style={{ fontSize: 13, color: "#64748B", marginBottom: 14, lineHeight: 18 }}>
+                  {deleteTarget.subtitle}
+                </Text>
+              ) : null}
+
+              <View style={{ backgroundColor: "#FEF2F2", padding: 12, borderRadius: 8, borderWidth: 1, borderColor: "#FECACA", marginBottom: 20 }}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: "#B91C1C", lineHeight: 18 }}>
+                  ⚠️ Kya aap waqai is din ka record table se hatana chahtay hain? Yeh amal wapas nahi laya ja sake ga.
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                <TouchableOpacity
+                  onPress={() => setDeleteTarget(null)}
+                  style={styles.modalCancelBtn}
+                >
+                  <Text style={styles.modalCancelText}>Nahi, Radd Karein</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={handleExecuteDelete}
+                  style={styles.modalSaveBtnRed}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
+                  <Text style={styles.modalSaveText}>Haan, Delete Karein</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
         </View>
       </Modal>
@@ -3371,8 +3459,15 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   deleteIconBtn: {
-    padding: 6,
-    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    alignItems: "center",
+    justifyContent: "center",
+    ...(Platform.OS === "web" ? ({ cursor: "pointer" } as any) : {}),
   },
   tableCallBtn: {
     flexDirection: "row",
@@ -3684,6 +3779,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#7C3AED",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  modalSaveBtnRed: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#DC2626",
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 6,
