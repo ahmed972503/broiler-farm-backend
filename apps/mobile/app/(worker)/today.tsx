@@ -1043,6 +1043,7 @@ function FormField({
   keyboardType = "default",
   containerStyle,
   textColor = "#000000",
+  rightHeader,
 }: {
   label: string;
   value: string;
@@ -1051,10 +1052,14 @@ function FormField({
   keyboardType?: "default" | "number-pad" | "numeric" | "phone-pad";
   containerStyle?: any;
   textColor?: string;
+  rightHeader?: React.ReactNode;
 }) {
   return (
     <View style={[{ marginBottom: 14 }, containerStyle]}>
-      <Text style={styles.fieldLabelText}>{label}</Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+        <Text style={styles.fieldLabelText}>{label}</Text>
+        {rightHeader}
+      </View>
       <View style={styles.blackInputBox}>
         <TextInput
           value={value}
@@ -1083,25 +1088,25 @@ export default function UserDashboardScreen() {
   const [registerRows, setRegisterRows] = useState<DailyRegisterRow[]>(INITIAL_REGISTER_ROWS);
   const [showTopForm, setShowTopForm] = useState(true);
 
-  // Master Register Top Form Inputs
-  const [regDateISO, setRegDateISO] = useState("2026-11-23");
-  const [regDate, setRegDate] = useState("23-Nov-2026");
-  const [regDay, setRegDay] = useState("28");
+  // Master Register Top Form Inputs (Auto-preset for next Day 29 inheriting Day 28 closing stock)
+  const [regDateISO, setRegDateISO] = useState("2026-11-24");
+  const [regDate, setRegDate] = useState("24-Nov-2026");
+  const [regDay, setRegDay] = useState("29");
 
   // Feed Inputs
-  const [regSfOpen, setRegSfOpen] = useState("305");
+  const [regSfOpen, setRegSfOpen] = useState("356"); // Auto set to Day 28 closing stock (356 bags)
   const [regFeedDay, setRegFeedDay] = useState("25");
-  const [regFeedNight, setRegFeedNight] = useState("24");
-  const [regFeedInOutType, setRegFeedInOutType] = useState<"NONE" | "IN" | "OUT">("IN");
-  const [regFeedInOutBags, setRegFeedInOutBags] = useState("100");
-  const [regFeedInOutDesc, setRegFeedInOutDesc] = useState("Chenab Grower");
+  const [regFeedNight, setRegFeedNight] = useState("30");
+  const [regFeedInOutType, setRegFeedInOutType] = useState<"NONE" | "IN" | "OUT">("NONE");
+  const [regFeedInOutBags, setRegFeedInOutBags] = useState("");
+  const [regFeedInOutDesc, setRegFeedInOutDesc] = useState("");
 
   // Chooza & Mortality Inputs
-  const [regBirdsOpen, setRegBirdsOpen] = useState("19267");
-  const [regMortDay, setRegMortDay] = useState("54");
-  const [regMortNight, setRegMortNight] = useState("78");
-  const [regEs, setRegEs] = useState("8");
-  const [regDeathReason, setRegDeathReason] = useState("Garmi Ka Tanav (Heat Stress)");
+  const [regBirdsOpen, setRegBirdsOpen] = useState("19135"); // Auto set to Day 28 surviving birds (19,135)
+  const [regMortDay, setRegMortDay] = useState("50");
+  const [regMortNight, setRegMortNight] = useState("65");
+  const [regEs, setRegEs] = useState("-");
+  const [regDeathReason, setRegDeathReason] = useState("Normal");
 
   // Catching Sale Inputs (Murghi Farokht Formula: Total kg / Avg kg = Birds)
   const [regHasCatching, setRegHasCatching] = useState(false);
@@ -2012,9 +2017,20 @@ export default function UserDashboardScreen() {
                     label="SF SHURU STOCK (OPENING BAGS)"
                     value={regSfOpen}
                     onChangeText={setRegSfOpen}
-                    placeholder="305"
+                    placeholder={registerRows[0] ? `${registerRows[0].sfClose}` : "356"}
                     keyboardType="numeric"
                     containerStyle={{ flex: 1, marginRight: 10, marginBottom: 0 }}
+                    rightHeader={
+                      registerRows[0] ? (
+                        <TouchableOpacity
+                          onPress={() => setRegSfOpen(`${registerRows[0].sfClose}`)}
+                          style={styles.inheritBadgeGreen}
+                        >
+                          <Ionicons name="sparkles" size={10} color="#059669" />
+                          <Text style={styles.inheritBadgeTextGreen}>Kal Ka Closing: {registerRows[0].sfClose}</Text>
+                        </TouchableOpacity>
+                      ) : undefined
+                    }
                   />
                   <FormField
                     label="DIN KI FEED (USED DAY BAGS)"
@@ -2158,9 +2174,20 @@ export default function UserDashboardScreen() {
                     label="T. BIRD (SHURU ZINDA CHOOZA)"
                     value={regBirdsOpen}
                     onChangeText={setRegBirdsOpen}
-                    placeholder="19267"
+                    placeholder={registerRows[0] ? `${registerRows[0].birdsClose}` : "19135"}
                     keyboardType="number-pad"
                     containerStyle={{ flex: 1.2, marginRight: 10, marginBottom: 0 }}
+                    rightHeader={
+                      registerRows[0] ? (
+                        <TouchableOpacity
+                          onPress={() => setRegBirdsOpen(`${registerRows[0].birdsClose}`)}
+                          style={styles.inheritBadgeBlue}
+                        >
+                          <Ionicons name="sparkles" size={10} color="#2563EB" />
+                          <Text style={styles.inheritBadgeTextBlue}>Kal Ke Baqi: {registerRows[0].birdsClose.toLocaleString()}</Text>
+                        </TouchableOpacity>
+                      ) : undefined
+                    }
                   />
                   <FormField
                     label="KAAT 'ع' (DISCARDS)"
@@ -3119,6 +3146,38 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: "#1E293B",
+  },
+  inheritBadgeGreen: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#ECFDF5",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  inheritBadgeTextGreen: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#059669",
+  },
+  inheritBadgeBlue: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+  },
+  inheritBadgeTextBlue: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#2563EB",
   },
   recordBadgePurple: {
     backgroundColor: "#F5F3FF",
