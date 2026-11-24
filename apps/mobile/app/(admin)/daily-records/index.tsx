@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 
 export default function AdminDailyRecordsScreen() {
@@ -46,6 +46,11 @@ export default function AdminDailyRecordsScreen() {
         body: JSON.stringify({ reason: unlockReason }),
       });
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Record Unlocked!",
+          message: "Daily record has been unlocked for worker editing.",
+        });
         Alert.alert(
           "Unlocked!",
           "Daily record has been unlocked for worker editing.",
@@ -53,9 +58,19 @@ export default function AdminDailyRecordsScreen() {
         setUnlockingId(null);
         loadRecords();
       } else {
+        showToast({
+          type: "error",
+          title: "Unlock Failed",
+          message: res.error || "Failed to unlock record",
+        });
         Alert.alert("Error", res.error || "Failed to unlock record");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     }
   };

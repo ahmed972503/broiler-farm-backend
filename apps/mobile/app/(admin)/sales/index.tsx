@@ -10,7 +10,7 @@ import {
   Switch,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 import { calculateLiftingBirds } from "@broiler/shared";
 
@@ -109,6 +109,11 @@ export default function SalesScreen() {
     const shed = sheds.find((s) => s._id === selectedShedId);
     const batchId = shed?.currentBatch?._id || shed?.currentBatchId;
     if (!batchId) {
+      showToast({
+        type: "error",
+        title: "No Active Batch",
+        message: "Selected shed has no active batch to lift birds from.",
+      });
       Alert.alert(
         "Error",
         "Selected shed has no active batch to lift birds from.",
@@ -116,6 +121,11 @@ export default function SalesScreen() {
       return;
     }
     if (!buyerName.trim()) {
+      showToast({
+        type: "warning",
+        title: "Required Field",
+        message: "Buyer name is required.",
+      });
       Alert.alert("Required", "Buyer name is required.");
       return;
     }
@@ -143,6 +153,11 @@ export default function SalesScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Sale Invoiced!",
+          message: `Lot #${lotNumber} recorded for ${finalBirdsSold} birds (${numTotalWeight} kg).`,
+        });
         Alert.alert(
           "Sale Invoiced",
           `Lot #${lotNumber} recorded for ${finalBirdsSold} birds (${numTotalWeight} kg).`,
@@ -151,9 +166,19 @@ export default function SalesScreen() {
         loadData();
         fetchConsistency(batchId);
       } else {
+        showToast({
+          type: "error",
+          title: "Save Failed",
+          message: res.error || "Failed to save sale",
+        });
         Alert.alert("Error", res.error || "Failed to save sale");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmittingSale(false);
@@ -162,6 +187,11 @@ export default function SalesScreen() {
 
   const handleRecordPayment = async () => {
     if (!payAmount || parseFloat(payAmount) <= 0) {
+      showToast({
+        type: "warning",
+        title: "Required Amount",
+        message: "Please enter valid payment amount.",
+      });
       Alert.alert("Required", "Please enter valid payment amount.");
       return;
     }
@@ -180,6 +210,11 @@ export default function SalesScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Payment Logged!",
+          message: "Buyer payment received and balance reduced.",
+        });
         Alert.alert(
           "Payment Logged",
           "Buyer payment received and balance reduced.",
@@ -188,9 +223,19 @@ export default function SalesScreen() {
         setPayAmount("");
         loadData();
       } else {
+        showToast({
+          type: "error",
+          title: "Payment Error",
+          message: res.error || "Failed to record payment",
+        });
         Alert.alert("Error", res.error || "Failed to record payment");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmittingPay(false);

@@ -16,6 +16,7 @@ import {
   Button,
   Input,
   StatCard,
+  showToast,
 } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 
@@ -100,6 +101,11 @@ export default function FeedManagementScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Feed Purchase Recorded",
+          message: "Stock updated and expense logged.",
+        });
         Alert.alert(
           "Feed Purchase Recorded",
           "Stock updated and expense logged.",
@@ -107,9 +113,19 @@ export default function FeedManagementScreen() {
         setShowPurchaseForm(false);
         loadData();
       } else {
+        showToast({
+          type: "error",
+          title: "Purchase Error",
+          message: res.error || "Failed to record purchase",
+        });
         Alert.alert("Error", res.error || "Failed to record purchase");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmittingPurchase(false);
@@ -119,6 +135,11 @@ export default function FeedManagementScreen() {
   const handleIssueFeed = async () => {
     const selectedShed = sheds.find((s) => s._id === issueShedId);
     if (!selectedShed?.currentBatch?._id && !selectedShed?.currentBatchId) {
+      showToast({
+        type: "warning",
+        title: "No Active Flock",
+        message: "Selected shed has no active flock.",
+      });
       Alert.alert("Error", "Selected shed has no active flock.");
       return;
     }
@@ -138,6 +159,11 @@ export default function FeedManagementScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Feed Issued!",
+          message: "Bags issued to shed and deducted from warehouse stock.",
+        });
         Alert.alert(
           "Feed Issued",
           "Bags issued to shed and deducted from warehouse stock.",
@@ -145,9 +171,19 @@ export default function FeedManagementScreen() {
         setShowIssueForm(false);
         loadData();
       } else {
+        showToast({
+          type: "error",
+          title: "Issue Failed",
+          message: res.error || "Failed to issue feed",
+        });
         Alert.alert("Error", res.error || "Failed to issue feed");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmittingIssue(false);

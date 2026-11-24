@@ -12,7 +12,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Card, Badge } from "../../src/components/ui";
+import { Button, Card, Badge, showToast } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
@@ -312,12 +312,22 @@ export default function WorkerVaccinationsScreen() {
 
     if (yesterdayEntry) {
       setMedicineInput(`"  "  "  " (${yesterdayEntry.detail})`);
+      showToast({
+        type: "info",
+        title: 'Ditto Lag Gaya! (" " " ")',
+        message: `Pichle din (Day ${yesterdayDay}) ki dawaai copy ho gayi hai.`,
+      });
       Alert.alert(
         'Ditto Lag Gaya! (" " " ")',
         `Pichle din (Day ${yesterdayDay}) ki dawaai copy ho gayi hai:\n\n${yesterdayEntry.detail}`,
       );
     } else {
       setMedicineInput('"  "  "  " (Pichle Din Jaisi)');
+      showToast({
+        type: "info",
+        title: 'Ditto Selected',
+        message: 'Pichle din jaisi dawaai set ho gayi.',
+      });
     }
   };
 
@@ -335,6 +345,11 @@ export default function WorkerVaccinationsScreen() {
   // Save Today's Medicine
   const handleSaveMedicine = async () => {
     if (!medicineInput.trim()) {
+      showToast({
+        type: "warning",
+        title: "Dawaai Likhein",
+        message: "Baraye meharbani dawaai ka naam likhein.",
+      });
       Alert.alert("Dawaai Likhein", "Baraye meharbani dawaai ka naam likhein.");
       return;
     }
@@ -365,11 +380,22 @@ export default function WorkerVaccinationsScreen() {
         );
       }
 
+      showToast({
+        type: "success",
+        title: "Dawaai Mehfooz Ho Gayi!",
+        message: `Day ${selectedDay} ki dawaai register mein darj ho gayi hai.`,
+      });
+
       Alert.alert(
         "Mehfooz Ho Gaya!",
         `Day ${selectedDay} ki dawaai register mein darj ho gayi hai.`,
       );
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Save Failed",
+        message: err.message || "Failed to save medicine entry",
+      });
       Alert.alert("Error", err.message || "Failed to save medicine entry");
     } finally {
       setSubmitting(false);
@@ -400,11 +426,22 @@ export default function WorkerVaccinationsScreen() {
         );
       }
 
+      showToast({
+        type: "success",
+        title: "Task Complete Ho Gaya!",
+        message: `${task.vaccineName || task.title || "Task"} kamyabi se complete mark ho gaya.`,
+      });
+
       Alert.alert(
         "Teeka Lag Gaya!",
         `${task.vaccineName} marked as completed.`,
       );
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Update Failed",
+        message: err.message || "Failed to update task",
+      });
       Alert.alert("Error", err.message || "Failed to update task");
     }
   };

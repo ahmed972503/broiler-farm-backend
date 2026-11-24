@@ -8,7 +8,7 @@ import {
   Alert as NativeAlert,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button } from "../../../src/components/ui";
+import { Card, Badge, Button, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -44,6 +44,11 @@ export default function AlertsCenterScreen() {
       const res = await apiFetch("/api/alerts/sweep", { method: "POST" });
       if (res.success) {
         const count = (res as any).count || res.data?.length || 0;
+        showToast({
+          type: "info",
+          title: "Audit Complete",
+          message: `Alert audit sweep evaluated farm data. ${count} active alerts.`,
+        });
         NativeAlert.alert(
           "Audit Complete",
           `Alert audit sweep evaluated farm data. ${count} active alerts.`,
@@ -51,6 +56,11 @@ export default function AlertsCenterScreen() {
         loadAlerts();
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       NativeAlert.alert("Error", err.message);
     } finally {
       setSweeping(false);
@@ -63,9 +73,19 @@ export default function AlertsCenterScreen() {
         method: "POST",
       });
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Alert Resolved",
+          message: "Alert marked as resolved.",
+        });
         loadAlerts();
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       NativeAlert.alert("Error", err.message);
     }
   };

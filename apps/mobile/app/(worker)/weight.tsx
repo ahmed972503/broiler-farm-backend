@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Card, Badge, Input, StatCard } from "../../src/components/ui";
+import { Button, Card, Badge, Input, StatCard, showToast } from "../../src/components/ui";
 import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
@@ -152,6 +152,11 @@ export default function WorkerWeightScreen() {
 
   const handleSaveWeight = async () => {
     if (!currentAvgWeight || currentAvgWeight <= 0) {
+      showToast({
+        type: "warning",
+        title: "Wazan Darj Karein",
+        message: "Please enter a valid average weight in grams.",
+      });
       Alert.alert("Required", "Please enter a valid average weight in grams.");
       return;
     }
@@ -177,6 +182,12 @@ export default function WorkerWeightScreen() {
         );
       }
 
+      showToast({
+        type: "success",
+        title: "Weight Record Mehfooz Ho Gaya!",
+        message: `Day ${currentAge} sample weight (${currentAvgWeight}g) kamyabi se save ho gaya.`,
+      });
+
       Alert.alert(
         "Mehfooz Ho Gaya!",
         `Day ${currentAge} sample weight (${currentAvgWeight}g) saved.`,
@@ -185,6 +196,11 @@ export default function WorkerWeightScreen() {
       setShowSampleForm(false);
       setNotes("");
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Save Failed",
+        message: err.message || "Failed to save weight",
+      });
       Alert.alert("Error", err.message || "Failed to save weight");
     } finally {
       setSubmitting(false);

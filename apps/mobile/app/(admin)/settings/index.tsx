@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, ScrollView, StyleSheet, Alert } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Button, Input } from "../../../src/components/ui";
+import { Card, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -91,14 +91,29 @@ export default function SettingsScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Settings Saved",
+          message: "Farm profile and alert thresholds updated.",
+        });
         Alert.alert(
           "Settings Saved",
           "Farm profile and alert thresholds updated.",
         );
       } else {
+        showToast({
+          type: "error",
+          title: "Save Failed",
+          message: res.error || "Failed to update settings",
+        });
         Alert.alert("Error", res.error || "Failed to update settings");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSaving(false);

@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTheme } from "../../../src/theme";
-import { Button, Input, Card } from "../../../src/components/ui";
+import { Button, Input, Card, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 
 export default function CreateBatchScreen() {
@@ -58,10 +58,20 @@ export default function CreateBatchScreen() {
 
   const handleSubmit = async () => {
     if (!selectedShedId) {
+      showToast({
+        type: "warning",
+        title: "Required Field",
+        message: "Please select a shed for this batch.",
+      });
       Alert.alert("Required", "Please select a shed for this batch.");
       return;
     }
     if (!batchNumber.trim() || !supplier.trim()) {
+      showToast({
+        type: "warning",
+        title: "Required Fields",
+        message: "Flock number and supplier name are required.",
+      });
       Alert.alert("Required", "Flock number and supplier name are required.");
       return;
     }
@@ -83,15 +93,30 @@ export default function CreateBatchScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Flock Placed!",
+          message: "New flock successfully placed! Vaccination schedule automatically seeded.",
+        });
         Alert.alert(
           "Success",
           "New flock successfully placed! Vaccination schedule automatically seeded.",
         );
         router.replace("/(admin)/batches");
       } else {
+        showToast({
+          type: "error",
+          title: "Placement Error",
+          message: res.error || "Failed to place batch",
+        });
         Alert.alert("Error", res.error || "Failed to place batch");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmitting(false);

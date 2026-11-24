@@ -11,7 +11,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Card, Badge, Button, Input } from "../../src/components/ui";
+import { Card, Badge, Button, Input, showToast } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
@@ -147,6 +147,11 @@ export default function WorkerHistoryScreen() {
   const handleSaveTransaction = async () => {
     const numBags = parseInt(bagCount, 10);
     if (!partyName.trim() || !numBags || numBags <= 0) {
+      showToast({
+        type: "warning",
+        title: "Tafseel Darj Karein",
+        message: "Party ka naam aur borian darj karein.",
+      });
       Alert.alert("Required", "Party ka naam aur borian darj karein.");
       return;
     }
@@ -195,6 +200,12 @@ export default function WorkerHistoryScreen() {
         );
       }
 
+      showToast({
+        type: "success",
+        title: "Feed Transaction Mehfooz!",
+        message: `${numBags} borian ${transType === "in" ? "Aamad (Feed In)" : "Rawangi (Feed Out)"} mein darj ho gayi hain.`,
+      });
+
       Alert.alert(
         "Mehfooz Ho Gaya!",
         `${numBags} borian ${transType === "in" ? "Aamad (Feed In)" : "Rawangi (Feed Out)"} mein darj ho gayi hain.`,
@@ -204,6 +215,11 @@ export default function WorkerHistoryScreen() {
       setBagCount("");
       setTransRemarks("");
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Save Failed",
+        message: err.message || "Failed to save transaction",
+      });
       Alert.alert("Error", err.message || "Failed to save transaction");
     } finally {
       setSubmitting(false);

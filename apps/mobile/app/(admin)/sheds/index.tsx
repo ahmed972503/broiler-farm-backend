@@ -12,7 +12,7 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 
 export default function ShedsListScreen() {
@@ -72,11 +72,21 @@ export default function ShedsListScreen() {
 
   const handleCreateShed = async () => {
     if (!newShedName.trim()) {
+      showToast({
+        type: "warning",
+        title: "Required Field",
+        message: "Shed name is required.",
+      });
       Alert.alert("Required", "Shed name is required");
       return;
     }
     const cap = parseInt(newShedCapacity, 10);
     if (isNaN(cap) || cap <= 0) {
+      showToast({
+        type: "warning",
+        title: "Invalid Capacity",
+        message: "Please enter a valid bird capacity (e.g. 5000).",
+      });
       Alert.alert("Invalid Capacity", "Please enter a valid bird capacity (e.g. 5000)");
       return;
     }
@@ -95,11 +105,26 @@ export default function ShedsListScreen() {
       if (res.success) {
         setShowAddModal(false);
         loadData();
+        showToast({
+          type: "success",
+          title: "Shed Created!",
+          message: `${newShedName} has been created successfully.`,
+        });
         Alert.alert("Success", `${newShedName} has been created successfully!`);
       } else {
+        showToast({
+          type: "error",
+          title: "Error",
+          message: res.error || "Failed to create shed",
+        });
         Alert.alert("Error", res.error || "Failed to create shed");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message || "Failed to create shed",
+      });
       Alert.alert("Error", err.message || "Failed to create shed");
     } finally {
       setSavingShed(false);
@@ -129,11 +154,26 @@ export default function ShedsListScreen() {
         setShowAssignModal(false);
         setActiveShedForAssign(null);
         loadData();
+        showToast({
+          type: "success",
+          title: "Worker Assigned!",
+          message: "Worker shed assignment updated successfully.",
+        });
         Alert.alert("Success", "Worker assigned successfully!");
       } else {
+        showToast({
+          type: "error",
+          title: "Assign Failed",
+          message: res.error || "Failed to assign worker",
+        });
         Alert.alert("Error", res.error || "Failed to assign worker");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message || "Failed to assign worker",
+      });
       Alert.alert("Error", err.message || "Failed to assign worker");
     } finally {
       setSavingAssign(false);

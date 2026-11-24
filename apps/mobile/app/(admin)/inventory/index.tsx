@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 
 export default function InventoryScreen() {
@@ -54,6 +54,11 @@ export default function InventoryScreen() {
 
   const handleAddItem = async () => {
     if (!name.trim()) {
+      showToast({
+        type: "warning",
+        title: "Required Field",
+        message: "Item name is required.",
+      });
       Alert.alert("Required", "Item name is required.");
       return;
     }
@@ -73,12 +78,22 @@ export default function InventoryScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Item Added",
+          message: `${name} has been added to inventory.`,
+        });
         Alert.alert("Success", "Inventory item added.");
         setShowAddForm(false);
         setName("");
         loadItems();
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmitting(false);

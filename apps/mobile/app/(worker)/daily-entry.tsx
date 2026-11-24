@@ -11,7 +11,7 @@ import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Input, Card, Badge } from "../../src/components/ui";
+import { Button, Input, Card, Badge, showToast } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
@@ -346,6 +346,11 @@ export default function DailyEntryScreen() {
   const handleSubmit = async () => {
     const shedId = user?.assignedShedId || user?.shed?.id;
     if (!shedId) {
+      showToast({
+        type: "warning",
+        title: "Shed Assigned Nahi",
+        message: "Worker has no assigned shed.",
+      });
       Alert.alert("Error", "Worker has no assigned shed.");
       return;
     }
@@ -391,6 +396,12 @@ export default function DailyEntryScreen() {
         );
       }
 
+      showToast({
+        type: "success",
+        title: "Rozana Khata Mehfooz Ho Gaya!",
+        message: `Tareekh ${date} ka khata kamyabi se save ho chuka hai.`,
+      });
+
       Alert.alert(
         "Mehfooz Ho Gaya! (Saved)",
         "Rozana khata kamyabi se phone mein mehfooz ho gaya hai.",
@@ -402,6 +413,11 @@ export default function DailyEntryScreen() {
         ],
       );
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Save Failed",
+        message: err.message || "Failed to save daily entry",
+      });
       Alert.alert("Error", err.message || "Failed to save entry");
     } finally {
       setLoading(false);

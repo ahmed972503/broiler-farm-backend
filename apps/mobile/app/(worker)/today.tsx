@@ -18,6 +18,7 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
 import { API_BASE_URL } from "../../src/api/client";
+import { showToast } from "../../src/store/useToastStore";
 
 // =========================================================================
 // TYPES (MATCHING THE 16-COLUMN PHYSICAL NOTEBOOK REGISTER)
@@ -1324,6 +1325,12 @@ export default function UserDashboardScreen() {
       "Rozana Register Entry Save Ho Gayi!",
       `Day ${newRow.day} • 24h Feed: ${newRow.feed24h} Bags • 24h Maut: ${newRow.mort24h} • Zinda Chooza: ${newRow.birdsClose.toLocaleString()} • Baqi Stock: ${newRow.sfClose} Bags.`,
     );
+
+    showToast({
+      type: "success",
+      title: "Rozana Register Mehfooz Ho Gaya!",
+      message: `Day ${newRow.day} (${newRow.date}): 24h Feed ${newRow.feed24h} bags, Maut ${newRow.mort24h}, Zinda ${newRow.birdsClose.toLocaleString()} chooza.`,
+    });
   };
 
   // -------------------------------------------------------------------------
@@ -1352,6 +1359,7 @@ export default function UserDashboardScreen() {
   const handleExecuteDelete = () => {
     if (!deleteTarget) return;
     const targetId = deleteTarget.id;
+    const deletedTitle = deleteTarget.title.replace("?", "");
     if (deleteTarget.type === "register") {
       setRegisterRows((prev) => prev.filter((r) => r.id !== targetId));
     } else if (deleteTarget.type === "feed") {
@@ -1362,6 +1370,11 @@ export default function UserDashboardScreen() {
       setMedicalList((prev) => prev.filter((item) => item.id !== targetId));
     }
     setDeleteTarget(null);
+    showToast({
+      type: "error",
+      title: "Record Delete Ho Gaya",
+      message: `${deletedTitle} kamyabi se hata diya gaya hai.`,
+    });
   };
 
   const handleExportMasterRegisterPDF = () => {
@@ -1499,11 +1512,21 @@ export default function UserDashboardScreen() {
             printWin.print();
           }, 300);
         }
+        showToast({
+          type: "info",
+          title: "PDF Print Tayyar Hai",
+          message: "16-Column Master Register Sheet landscape print view tayyar hai.",
+        });
       } else {
         Alert.alert(
           "Register Sheet PDF Ready!",
           "16-Column Master Register Sheet report print aur download ke liye tayyar hai."
         );
+        showToast({
+          type: "info",
+          title: "PDF Ready",
+          message: "Master Register report print aur download ke liye tayyar hai.",
+        });
       }
     };
 
@@ -1512,6 +1535,11 @@ export default function UserDashboardScreen() {
     // -------------------------------------------------------------------------
     const handleSaveFeed = async () => {
       if (!feedUsed || numUsedFeed <= 0) {
+        showToast({
+          type: "warning",
+          title: "Borian Darj Karein",
+          message: "Baraye meherbani istemaal shuda borian (Used Bags) darj karein.",
+        });
         Alert.alert("Ghalti", "Baraye meherbani istemaal shuda borian (Used Bags) darj karein.");
         return;
       }
@@ -1549,6 +1577,12 @@ export default function UserDashboardScreen() {
       } catch {
         // offline fallback
       }
+
+      showToast({
+        type: "success",
+        title: "Feed Entry Mehfooz Ho Gayi!",
+        message: `Day ${newEntry.dayNumber} • ${newEntry.usedBags} Bori Istemaal • Baqi Stock: ${newEntry.remainingBags} Bags.`,
+      });
 
       Alert.alert(
         "Feed Entry Table Mein Shamil Ho Gayi!",
@@ -1592,6 +1626,12 @@ export default function UserDashboardScreen() {
         // offline fallback
       }
 
+      showToast({
+        type: "success",
+        title: "Chooza Entry Mehfooz Ho Gayi!",
+        message: `Day ${newEntry.dayNumber} • 24h Amwaat: ${totalDailyMort} • Baqi Zinda Chooza: ${modalRemainingBirds.toLocaleString()}.`,
+      });
+
       Alert.alert(
         "Chooza Entry Table Mein Shamil Ho Gayi!",
         `Day ${newEntry.dayNumber} • 24h Amwaat: ${totalDailyMort} • Baqi Zinda Chooza: ${modalRemainingBirds.toLocaleString()}.`,
@@ -1600,6 +1640,11 @@ export default function UserDashboardScreen() {
 
     const handleSaveMedicalGuide = () => {
       if (!guideDiseaseName.trim() || !guideSolution.trim() || !guideDoctorName.trim()) {
+        showToast({
+          type: "warning",
+          title: "Tafseel Likhein",
+          message: "Doctor ka naam, bimari aur dawaai ka solution likhna zaroori hai.",
+        });
         Alert.alert("Tafseel Likhein", "Doctor ka naam, bimari aur dawaai ka solution likhna zaroori hai.");
         return;
       }
@@ -1620,6 +1665,12 @@ export default function UserDashboardScreen() {
       setGuideInstructions("");
       setGuideDoctorName("");
       setGuideDoctorPhone("");
+
+      showToast({
+        type: "success",
+        title: "Medical Guide Shamil Ho Gaya!",
+        message: `${newGuide.diseaseName} ka ilaj table mein shamil ho gaya hai.`,
+      });
 
       Alert.alert("Guide Shamil Ho Gaya!", `${newGuide.diseaseName} ka ilaj table mein shamil ho gaya hai.`);
     };
@@ -1834,11 +1885,21 @@ export default function UserDashboardScreen() {
                   printWin.print();
                 }, 300);
               }
+              showToast({
+                type: "info",
+                title: "PDF Report Tayyar Hai",
+                message: `${reportTitle} print aur download ke liye open ho rahi hai.`,
+              });
             } else {
               Alert.alert(
                 "PDF Report Tayyar Hai!",
                 `${reportTitle}\n\nTamam table data register print aur PDF export ke liye ready hai.`,
               );
+              showToast({
+                type: "info",
+                title: "PDF Report Tayyar Hai",
+                message: `${reportTitle} PDF export ready hai.`,
+              });
             }
           };
 

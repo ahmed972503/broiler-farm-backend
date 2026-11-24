@@ -15,6 +15,7 @@ import {
   Button,
   Input,
   StatCard,
+  showToast,
 } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 
@@ -55,6 +56,11 @@ export default function StaffManagementScreen() {
 
   const handleRecordAdvance = async () => {
     if (!advanceAmount || parseFloat(advanceAmount) <= 0) {
+      showToast({
+        type: "warning",
+        title: "Required Amount",
+        message: "Valid advance amount required.",
+      });
       Alert.alert("Required", "Valid advance amount required.");
       return;
     }
@@ -72,6 +78,11 @@ export default function StaffManagementScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Advance Paid",
+          message: `Wage advance of Rs ${advanceAmount} recorded.`,
+        });
         Alert.alert(
           "Advance Paid",
           "Wage advance recorded and logged as labour expense.",
@@ -79,9 +90,19 @@ export default function StaffManagementScreen() {
         setShowAdvanceModal(false);
         loadData();
       } else {
+        showToast({
+          type: "error",
+          title: "Error",
+          message: res.error || "Failed to record advance",
+        });
         Alert.alert("Error", res.error || "Failed to record advance");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmittingAdvance(false);

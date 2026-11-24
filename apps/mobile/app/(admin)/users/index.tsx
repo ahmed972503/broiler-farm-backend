@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 
 export default function UsersManagementScreen() {
@@ -92,8 +92,18 @@ export default function UsersManagementScreen() {
       }
       setReassignWorker(null);
       loadData();
+      showToast({
+        type: "success",
+        title: "Assignment Updated!",
+        message: "Worker shed assignment updated successfully.",
+      });
       Alert.alert("Success", "Worker shed assignment updated successfully!");
     } catch (e: any) {
+      showToast({
+        type: "error",
+        title: "Update Failed",
+        message: e.message || "Failed to update assignment",
+      });
       Alert.alert("Error", e.message || "Failed to update assignment");
     } finally {
       setSubmittingReassign(false);
@@ -125,6 +135,11 @@ export default function UsersManagementScreen() {
 
   const handleCreateUser = async () => {
     if (!username.trim() || !name.trim() || !password.trim()) {
+      showToast({
+        type: "warning",
+        title: "Required Fields",
+        message: "Username, name, and password are required.",
+      });
       Alert.alert("Required", "Username, name, and password are required.");
       return;
     }
@@ -144,15 +159,30 @@ export default function UsersManagementScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "User Created!",
+          message: `User ${username} created successfully.`,
+        });
         Alert.alert("User Created", `User ${username} created successfully.`);
         setShowCreateForm(false);
         setUsername("");
         setName("");
         loadData();
       } else {
+        showToast({
+          type: "error",
+          title: "Error",
+          message: res.error || "Failed to create user",
+        });
         Alert.alert("Error", res.error || "Failed to create user");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmittingUser(false);
@@ -161,6 +191,11 @@ export default function UsersManagementScreen() {
 
   const handleResetPassword = async () => {
     if (!newPassword || newPassword.length < 6) {
+      showToast({
+        type: "warning",
+        title: "Password Too Short",
+        message: "New password must be at least 6 characters.",
+      });
       Alert.alert("Required", "New password must be at least 6 characters.");
       return;
     }
@@ -176,13 +211,28 @@ export default function UsersManagementScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Password Reset!",
+          message: "User password has been updated.",
+        });
         Alert.alert("Password Updated", "User password has been reset.");
         setResetUserId(null);
         setNewPassword("");
       } else {
+        showToast({
+          type: "error",
+          title: "Error",
+          message: res.error || "Failed to reset password",
+        });
         Alert.alert("Error", res.error || "Failed to reset password");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmittingReset(false);

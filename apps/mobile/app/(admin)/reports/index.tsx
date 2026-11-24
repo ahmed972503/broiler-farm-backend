@@ -10,7 +10,7 @@ import {
   TextInput,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button } from "../../../src/components/ui";
+import { Card, Badge, Button, showToast } from "../../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../../src/api/client";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Ionicons } from "@expo/vector-icons";
@@ -119,7 +119,17 @@ export default function ReportsScreen() {
       } else {
         Alert.alert("CSV Export", `Downloading file from:\n${url}`);
       }
+      showToast({
+        type: "info",
+        title: "Export Started",
+        message: "CSV export downloading...",
+      });
     } else {
+      showToast({
+        type: "warning",
+        title: "Export Notice",
+        message: "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
+      });
       Alert.alert(
         "Export",
         "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
@@ -129,6 +139,11 @@ export default function ReportsScreen() {
 
   const handleImportHistory = async () => {
     if (!csvText.trim()) {
+      showToast({
+        type: "warning",
+        title: "Empty CSV",
+        message: "Please paste CSV rows into the text area first.",
+      });
       Alert.alert("Error", "Please paste CSV rows into the text area first.");
       return;
     }
@@ -141,14 +156,29 @@ export default function ReportsScreen() {
       });
       if (res.success && res.data) {
         setImportResult(res.data);
+        showToast({
+          type: "success",
+          title: "Import Complete!",
+          message: `Processed ${res.data.totalRows} rows. Saved ${res.data.importedRecords} records.`,
+        });
         Alert.alert(
           "Import Complete",
           `Processed ${res.data.totalRows} rows. Saved ${res.data.importedRecords} records.`,
         );
       } else {
+        showToast({
+          type: "error",
+          title: "Import Failed",
+          message: res.error || "Unable to import CSV",
+        });
         Alert.alert("Import Failed", res.error || "Unable to import CSV");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Import Error",
+        message: err.message,
+      });
       Alert.alert("Import Error", err.message);
     } finally {
       setImporting(false);

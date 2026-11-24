@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
-import { Button, Input, Card } from "../../src/components/ui";
+import { Button, Input, Card, showToast } from "../../src/components/ui";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import {
   apiFetch,
@@ -112,16 +112,33 @@ export default function LoginScreen() {
       });
 
       if (res.success && res.data) {
+        showToast({
+          type: "success",
+          title: "Khush Amdeed!",
+          message: `${res.data.user.name || "Aap"} kamyabi se login ho gaye hain.`,
+        });
         await setAuth(
           res.data.user,
           res.data.accessToken,
           res.data.refreshToken,
         );
       } else {
-        setError(res.error || t("auth.invalidCredentials"));
+        const errMsg = res.error || t("auth.invalidCredentials");
+        showToast({
+          type: "error",
+          title: "Login Failed",
+          message: errMsg,
+        });
+        setError(errMsg);
       }
     } catch (err: any) {
-      setError(err.message || "Login failed. Please check network.");
+      const errMsg = err.message || "Login failed. Please check network.";
+      showToast({
+        type: "error",
+        title: "Network / Server Error",
+        message: errMsg,
+      });
+      setError(errMsg);
     } finally {
       setLoading(false);
     }

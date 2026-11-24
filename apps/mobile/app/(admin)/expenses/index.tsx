@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 import { EXPENSE_CATEGORIES } from "@broiler/shared";
 
@@ -57,6 +57,11 @@ export default function ExpensesScreen() {
 
   const handleCreateExpense = async () => {
     if (!amount || parseFloat(amount) <= 0 || !description.trim()) {
+      showToast({
+        type: "warning",
+        title: "Required Fields",
+        message: "Please enter valid amount and description.",
+      });
       Alert.alert("Required", "Please enter valid amount and description.");
       return;
     }
@@ -76,6 +81,11 @@ export default function ExpensesScreen() {
       });
 
       if (res.success) {
+        showToast({
+          type: "success",
+          title: "Expense Recorded",
+          message: `Expense of Rs ${amount} logged successfully.`,
+        });
         Alert.alert("Expense Recorded", "Expense logged successfully.");
         setShowForm(false);
         setAmount("");
@@ -83,9 +93,19 @@ export default function ExpensesScreen() {
         setPaidTo("");
         loadExpenses();
       } else {
+        showToast({
+          type: "error",
+          title: "Save Failed",
+          message: res.error || "Failed to save expense",
+        });
         Alert.alert("Error", res.error || "Failed to save expense");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setSubmitting(false);

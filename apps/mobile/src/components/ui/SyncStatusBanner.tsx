@@ -11,6 +11,7 @@ import { useSyncStore } from "../../store/useSyncStore";
 import { useAuthStore } from "../../store/useAuthStore";
 import { API_BASE_URL } from "../../api/client";
 import { useTranslation } from "react-i18next";
+import { showToast } from "./Toast";
 
 export const SyncStatusBanner: React.FC = () => {
   const { colors, spacing, typography, borderRadius } = useTheme();
@@ -21,7 +22,25 @@ export const SyncStatusBanner: React.FC = () => {
 
   const handleSyncPress = async () => {
     if (token && user) {
-      await syncWithServer(API_BASE_URL, token, user.id);
+      showToast({
+        type: "info",
+        title: "Syncing Data...",
+        message: "Server ke sath data sync ho raha hai.",
+      });
+      const ok = await syncWithServer(API_BASE_URL, token, user.id);
+      if (ok) {
+        showToast({
+          type: "success",
+          title: "Sync Kamyab!",
+          message: "Tamam offline data cloud server par mehfooz ho gaya.",
+        });
+      } else {
+        showToast({
+          type: "error",
+          title: "Sync Failed",
+          message: syncError || "Server connect nahi ho saka. Data phone mein mehfooz hai.",
+        });
+      }
     }
   };
 

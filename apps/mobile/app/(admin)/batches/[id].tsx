@@ -15,6 +15,7 @@ import {
   Button,
   Input,
   StatCard,
+  showToast,
 } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
@@ -70,6 +71,11 @@ export default function BatchDetailScreen() {
       });
 
       if (res.success && res.data) {
+        showToast({
+          type: "success",
+          title: "Batch Closed!",
+          message: "Final FCR, production costs, and net profit calculated.",
+        });
         Alert.alert(
           "Batch Closed!",
           "Final FCR, production costs, and net profit calculated.",
@@ -77,9 +83,19 @@ export default function BatchDetailScreen() {
         setBatch(res.data);
         setShowCloseModal(false);
       } else {
+        showToast({
+          type: "error",
+          title: "Close Error",
+          message: res.error || "Failed to close batch",
+        });
         Alert.alert("Error", res.error || "Failed to close batch");
       }
     } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Error",
+        message: err.message,
+      });
       Alert.alert("Error", err.message);
     } finally {
       setClosing(false);

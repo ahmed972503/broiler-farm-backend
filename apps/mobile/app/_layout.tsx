@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useAuthStore } from "../src/store/useAuthStore";
 import { useTheme } from "../src/theme";
+import { GlobalToastContainer } from "../src/components/ui";
 import "../src/i18n"; // Initialize i18n
 
 const queryClient = new QueryClient({
@@ -168,6 +169,7 @@ export default function RootLayout() {
     <SafeAreaProvider style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <RootNavigation />
+        <GlobalToastContainer />
       </QueryClientProvider>
     </SafeAreaProvider>
   );
