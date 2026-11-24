@@ -4,9 +4,11 @@ import { useTheme } from "../../../src/theme";
 import { Card, Button, Input, showToast } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
+import { useNotifications } from "../../../src/hooks/useNotifications";
 
 export default function SettingsScreen() {
   const { colors, typography, spacing } = useTheme();
+  const { scheduledCount, enableDefaultRoutineReminders, testInstantAlert } = useNotifications();
 
   const [farmName, setFarmName] = useState("Al-Barakah Broiler Farm");
   const [ownerName, setOwnerName] = useState("Haji Muhammad Ahmed");
@@ -187,6 +189,41 @@ export default function SettingsScreen() {
           Standard broiler vaccination calendar and Cobb 500 growth curves are
           reference baselines and must be verified by a licensed poultry
           veterinarian for specific flock conditions.
+        </Text>
+      </Card>
+
+      {/* Push & Local Notifications Center */}
+      <Card elevated style={{ backgroundColor: "#F0FDF4", borderColor: "#059669", borderWidth: 2, marginBottom: spacing.md }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+          <Ionicons name="notifications" size={22} color="#059669" style={{ marginRight: 8 }} />
+          <Text style={{ color: "#065F46", fontSize: 16, fontWeight: "700" }}>
+            Farm Notification & Routine Reminders
+          </Text>
+        </View>
+
+        <Text style={{ fontSize: 13, color: "#047857", marginBottom: 12 }}>
+          Android notification channels aur daily routine reminders (Subah 7:30 AM Feed reminder aur Sham 7:00 PM Register reminder).
+        </Text>
+
+        <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
+          <Button
+            title="⏰ Activate Routine Reminders"
+            variant="primary"
+            size="sm"
+            onPress={enableDefaultRoutineReminders}
+            style={{ flex: 1, minWidth: 200 }}
+          />
+          <Button
+            title="🚨 Test Emergency Alert"
+            variant="outline"
+            size="sm"
+            onPress={testInstantAlert}
+            style={{ flex: 1, minWidth: 180, borderColor: "#DC2626" }}
+          />
+        </View>
+
+        <Text style={{ fontSize: 11, color: "#64748B", marginTop: 4 }}>
+          Active Scheduled Reminders: <Text style={{ fontWeight: "bold" }}>{scheduledCount}</Text>
         </Text>
       </Card>
 
