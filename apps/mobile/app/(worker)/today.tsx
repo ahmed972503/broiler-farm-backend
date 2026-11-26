@@ -817,12 +817,14 @@ function DateSelector({
   formattedValue,
   onSelectDate,
   containerStyle,
+  showChips = true,
 }: {
   label: string;
   isoValue: string;
   formattedValue: string;
   onSelectDate: (iso: string, formatted: string) => void;
   containerStyle?: any;
+  showChips?: boolean;
 }) {
   const [showCalendar, setShowCalendar] = useState(false);
 
@@ -837,53 +839,55 @@ function DateSelector({
     <View style={[{ marginBottom: 14 }, containerStyle]}>
       <Text style={styles.fieldLabelText}>{label}</Text>
 
-      {/* Pure Touch Picker UI with 2px Solid Black Border - Zero TextInput */}
+      {/* Pure Touch Picker UI with Sleek Modern Border - Zero TextInput */}
       <TouchableOpacity
         activeOpacity={0.8}
         onPress={() => setShowCalendar(true)}
         style={styles.pickerBox}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
           <View style={styles.pickerIconCircleGreen}>
-            <Ionicons name="calendar" size={18} color="#FFFFFF" />
+            <Ionicons name="calendar" size={17} color="#FFFFFF" />
           </View>
-          <View>
-            <Text style={styles.pickerValueBig}>{formattedValue || isoToFormattedDate(isoValue)}</Text>
-            <Text style={styles.pickerValueSub}>Tap to open Calendar Picker</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.pickerValueBig} numberOfLines={1}>{formattedValue || isoToFormattedDate(isoValue)}</Text>
+            <Text style={styles.pickerValueSub} numberOfLines={1}>Tap to open Calendar</Text>
           </View>
         </View>
 
         <View style={styles.pickerBadgeGreen}>
           <Text style={styles.pickerBadgeTextGreen}>PICK DATE</Text>
-          <Ionicons name="chevron-down" size={14} color="#059669" />
+          <Ionicons name="chevron-down" size={13} color="#059669" />
         </View>
       </TouchableOpacity>
 
       {/* Fast Quick Chips */}
-      <View style={styles.chipRow}>
-        {quickDates.map((q) => {
-          const isSelected = isoValue === q.iso;
-          return (
-            <TouchableOpacity
-              key={q.iso}
-              onPress={() => onSelectDate(q.iso, q.formatted)}
-              style={[
-                styles.quickChip,
-                isSelected && styles.quickChipActiveGreen,
-              ]}
-            >
-              <Text
+      {showChips && (
+        <View style={styles.chipRow}>
+          {quickDates.map((q) => {
+            const isSelected = isoValue === q.iso;
+            return (
+              <TouchableOpacity
+                key={q.iso}
+                onPress={() => onSelectDate(q.iso, q.formatted)}
                 style={[
-                  styles.quickChipText,
-                  isSelected && styles.quickChipTextActive,
+                  styles.quickChip,
+                  isSelected && styles.quickChipActiveGreen,
                 ]}
               >
-                {q.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    isSelected && styles.quickChipTextActive,
+                  ]}
+                >
+                  {q.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
 
       {/* Interactive Calendar Modal */}
       <CalendarPickerModal
@@ -1073,19 +1077,23 @@ function FormField({
   textColor?: string;
   rightHeader?: React.ReactNode;
 }) {
+  const [isFocused, setIsFocused] = useState(false);
+
   return (
     <View style={[{ marginBottom: 14 }, containerStyle]}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
         <Text style={styles.fieldLabelText}>{label}</Text>
         {rightHeader}
       </View>
-      <View style={styles.blackInputBox}>
+      <View style={[styles.blackInputBox, isFocused && styles.inputBoxFocused]}>
         <TextInput
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor="#64748B"
+          placeholderTextColor="#94A3B8"
           keyboardType={keyboardType}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
           style={[styles.innerTextInput, { color: textColor }]}
         />
       </View>
@@ -1937,7 +1945,7 @@ export default function UserDashboardScreen() {
               {/* 1. PROFESSIONAL TOP HEADER & FARM SUMMARY */}
               {/* ========================================================================= */}
               <View style={styles.topHeaderCard}>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 180, marginRight: 8 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <MaterialCommunityIcons name="home-analytics" size={24} color="#A7F3D0" />
                     <Text style={styles.farmTitle}>AL-BARAKAH BROILER FARM</Text>
@@ -2083,12 +2091,14 @@ export default function UserDashboardScreen() {
                           <Text style={styles.formSectionSub}>Selectable Calendar Picker</Text>
                         </View>
 
-                        <View style={styles.formRow}>
-                          <View style={{ flex: 1.2, marginRight: 10 }}>
+                        <View style={[styles.formRow, { alignItems: "flex-start", gap: 10, marginBottom: 6 }]}>
+                          <View style={{ flex: 1.3, minWidth: 0 }}>
                             <DateSelector
                               label="TAREEKH (DATE)"
                               isoValue={regDateISO}
                               formattedValue={regDate}
+                              showChips={false}
+                              containerStyle={{ marginBottom: 0 }}
                               onSelectDate={(iso, formatted) => {
                                 setRegDateISO(iso);
                                 setRegDate(formatted);
@@ -2103,71 +2113,121 @@ export default function UserDashboardScreen() {
                               }}
                             />
                           </View>
-                          <View style={{ flex: 0.8 }}>
+                          <View style={{ flex: 0.7, minWidth: 95 }}>
                             <FormField
                               label="CHOOZAY KA DIN (DAY)"
                               value={regDay}
                               onChangeText={setRegDay}
                               placeholder="28"
                               keyboardType="number-pad"
+                              containerStyle={{ marginBottom: 0 }}
                             />
                           </View>
                         </View>
 
-                        {/* 2. FEED CALCULATION (SF OPEN, DAY, NIGHT, 24H, IN/OUT, SF CLOSE) */}
-                        <View style={styles.formSectionHeader}>
-                          <Text style={styles.formSectionTitle}>2. Feed Hisab (Khorak Ka Khata - Bags)</Text>
-                          <Text style={styles.formSectionSub}>Auto Calculated Stock & Cumulative</Text>
+                        {/* Quick Date Chips Full Width Below */}
+                        <View style={[styles.chipRow, { marginBottom: 14, marginTop: 4 }]}>
+                          {[
+                            { label: "24-Nov (Day 29)", iso: "2026-11-24", formatted: "24-Nov-2026" },
+                            { label: "23-Nov (Day 28)", iso: "2026-11-23", formatted: "23-Nov-2026" },
+                            { label: "22-Nov (Day 27)", iso: "2026-11-22", formatted: "22-Nov-2026" },
+                            { label: "21-Nov (Day 26)", iso: "2026-11-21", formatted: "21-Nov-2026" },
+                          ].map((q) => {
+                            const isSelected = regDateISO === q.iso;
+                            return (
+                              <TouchableOpacity
+                                key={q.iso}
+                                onPress={() => {
+                                  setRegDateISO(q.iso);
+                                  setRegDate(q.formatted);
+                                  const parts = q.iso.split("-").map(Number);
+                                  if (parts.length === 3) {
+                                    const selectedUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+                                    const baseUtc = Date.UTC(2026, 10, 23); // Day 28 is 23-Nov-2026
+                                    const diffDays = Math.round((baseUtc - selectedUtc) / (1000 * 3600 * 24));
+                                    const calculatedDay = Math.max(1, 28 - diffDays);
+                                    setRegDay(`${calculatedDay}`);
+                                  }
+                                }}
+                                style={[
+                                  styles.quickChip,
+                                  isSelected && styles.quickChipActiveGreen,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.quickChipText,
+                                    isSelected && styles.quickChipTextActive,
+                                  ]}
+                                >
+                                  {q.label}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
                         </View>
 
-                        <View style={styles.formRow}>
-                          <FormField
-                            label="SF SHURU STOCK (OPENING BAGS)"
-                            value={regSfOpen}
-                            onChangeText={setRegSfOpen}
-                            placeholder={registerRows[0] ? `${registerRows[0].sfClose}` : "356"}
-                            keyboardType="numeric"
-                            containerStyle={{ flex: 1, marginRight: 10, marginBottom: 0 }}
-                            rightHeader={
-                              registerRows[0] ? (
-                                <TouchableOpacity
-                                  onPress={() => setRegSfOpen(`${registerRows[0].sfClose}`)}
-                                  style={styles.inheritBadgeGreen}
-                                >
-                                  <Ionicons name="sparkles" size={10} color="#059669" />
-                                  <Text style={styles.inheritBadgeTextGreen}>Kal Ka Closing: {registerRows[0].sfClose}</Text>
-                                </TouchableOpacity>
-                              ) : undefined
-                            }
-                          />
-                          <FormField
-                            label="DIN KI FEED (USED DAY BAGS)"
-                            value={regFeedDay}
-                            onChangeText={setRegFeedDay}
-                            placeholder="25"
-                            keyboardType="numeric"
-                            textColor="#2563EB"
-                            containerStyle={{ flex: 1, marginRight: 10, marginBottom: 0 }}
-                          />
-                          <FormField
-                            label="RAAT KI FEED (USED NIGHT BAGS)"
-                            value={regFeedNight}
-                            onChangeText={setRegFeedNight}
-                            placeholder="24"
-                            keyboardType="numeric"
-                            textColor="#2563EB"
-                            containerStyle={{ flex: 1, marginBottom: 0 }}
-                          />
+                        {/* 2. FEED CALCULATION (SF OPEN, DAY, NIGHT, 24H, IN/OUT, SF CLOSE) */}
+                        <View style={styles.formSectionHeader}>
+                          <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+                            <Text style={styles.formSectionTitle}>2. Feed Hisab (Khorak Ka Khata - Bags)</Text>
+                            <Text style={styles.formSectionSub}>Auto Calculated Stock & Cumulative</Text>
+                          </View>
+                          {registerRows[0] && (
+                            <TouchableOpacity
+                              onPress={() => setRegSfOpen(`${registerRows[0].sfClose}`)}
+                              style={styles.inheritBadgeGreen}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons name="sparkles" size={11} color="#059669" />
+                              <Text style={styles.inheritBadgeTextGreen}>Kal Ka Closing: {registerRows[0].sfClose}</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+
+                        <FormField
+                          label="SF SHURU STOCK (OPENING BAGS)"
+                          value={regSfOpen}
+                          onChangeText={setRegSfOpen}
+                          placeholder={registerRows[0] ? `${registerRows[0].sfClose}` : "356"}
+                          keyboardType="numeric"
+                          containerStyle={{ marginBottom: 12 }}
+                        />
+
+                        <View style={[styles.formRow, { gap: 10, alignItems: "flex-end" }]}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <FormField
+                              label="DIN KI FEED (USED DAY BAGS)"
+                              value={regFeedDay}
+                              onChangeText={setRegFeedDay}
+                              placeholder="25"
+                              keyboardType="numeric"
+                              textColor="#2563EB"
+                              containerStyle={{ marginBottom: 0 }}
+                            />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <FormField
+                              label="RAAT KI FEED (USED NIGHT BAGS)"
+                              value={regFeedNight}
+                              onChangeText={setRegFeedNight}
+                              placeholder="24"
+                              keyboardType="numeric"
+                              textColor="#2563EB"
+                              containerStyle={{ marginBottom: 0 }}
+                            />
+                          </View>
                         </View>
 
                         {/* Feed In / Out Controls */}
                         <View style={{ marginTop: 12 }}>
                           <Text style={styles.fieldLabelText}>FEED IN / OUT (FEED KI AAMAD YA RAWANAGI):</Text>
-                          <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
                             <TouchableOpacity
                               onPress={() => setRegFeedInOutType("IN")}
                               style={[
                                 styles.inOutTypeBtn,
+                                { flex: 1, minWidth: 140 },
                                 regFeedInOutType === "IN" && styles.inOutTypeBtnActiveGreen,
                               ]}
                             >
@@ -2191,6 +2251,7 @@ export default function UserDashboardScreen() {
                               onPress={() => setRegFeedInOutType("OUT")}
                               style={[
                                 styles.inOutTypeBtn,
+                                { flex: 1, minWidth: 140 },
                                 regFeedInOutType === "OUT" && styles.inOutTypeBtnActiveRed,
                               ]}
                             >
@@ -2214,6 +2275,7 @@ export default function UserDashboardScreen() {
                               onPress={() => setRegFeedInOutType("NONE")}
                               style={[
                                 styles.inOutTypeBtn,
+                                { width: "100%", justifyContent: "center" },
                                 regFeedInOutType === "NONE" && styles.inOutTypeBtnActiveDark,
                               ]}
                             >
@@ -2229,22 +2291,26 @@ export default function UserDashboardScreen() {
                           </View>
 
                           {regFeedInOutType !== "NONE" && (
-                            <View style={styles.formRow}>
-                              <FormField
-                                label={regFeedInOutType === "IN" ? "KITNI BORI AAYI (IN BAGS)" : "KITNI BORI GAYI (OUT BAGS)"}
-                                value={regFeedInOutBags}
-                                onChangeText={setRegFeedInOutBags}
-                                placeholder="100"
-                                keyboardType="numeric"
-                                containerStyle={{ flex: 1, marginRight: 10, marginBottom: 0 }}
-                              />
-                              <FormField
-                                label="FEED DETAIL / BRAND / FARM"
-                                value={regFeedInOutDesc}
-                                onChangeText={setRegFeedInOutDesc}
-                                placeholder="e.g. Chenab Grower, Crystal Grower, Amigo"
-                                containerStyle={{ flex: 1.5, marginBottom: 0 }}
-                              />
+                            <View style={[styles.formRow, { gap: 10, alignItems: "flex-end" }]}>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <FormField
+                                  label={regFeedInOutType === "IN" ? "KITNI BORI AAYI (IN BAGS)" : "KITNI BORI GAYI (OUT BAGS)"}
+                                  value={regFeedInOutBags}
+                                  onChangeText={setRegFeedInOutBags}
+                                  placeholder="100"
+                                  keyboardType="numeric"
+                                  containerStyle={{ marginBottom: 0 }}
+                                />
+                              </View>
+                              <View style={{ flex: 1.5, minWidth: 0 }}>
+                                <FormField
+                                  label="FEED DETAIL / BRAND / FARM"
+                                  value={regFeedInOutDesc}
+                                  onChangeText={setRegFeedInOutDesc}
+                                  placeholder="e.g. Chenab Grower, Crystal Grower, Amigo"
+                                  containerStyle={{ marginBottom: 0 }}
+                                />
+                              </View>
                             </View>
                           )}
                         </View>
@@ -2273,58 +2339,67 @@ export default function UserDashboardScreen() {
 
                         {/* 3. CHOOZA & MORTALITY (T.BIRD, MORT DAY, NIGHT, TOTAL, S.BIRD) */}
                         <View style={styles.formSectionHeader}>
-                          <Text style={styles.formSectionTitle}>3. Chooza & Amwaat (Birds & Mortality)</Text>
-                          <Text style={styles.formSectionSub}>T.Bird Open to S.Bird Close</Text>
+                          <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+                            <Text style={styles.formSectionTitle}>3. Chooza & Amwaat (Birds & Mortality)</Text>
+                            <Text style={styles.formSectionSub}>T.Bird Open to S.Bird Close</Text>
+                          </View>
+                          {registerRows[0] && (
+                            <TouchableOpacity
+                              onPress={() => setRegBirdsOpen(`${registerRows[0].birdsClose}`)}
+                              style={styles.inheritBadgeBlue}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons name="sparkles" size={11} color="#2563EB" />
+                              <Text style={styles.inheritBadgeTextBlue}>Kal Ke Baqi: {registerRows[0].birdsClose.toLocaleString()}</Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
 
-                        <View style={styles.formRow}>
-                          <FormField
-                            label="T. BIRD (SHURU ZINDA CHOOZA)"
-                            value={regBirdsOpen}
-                            onChangeText={setRegBirdsOpen}
-                            placeholder={registerRows[0] ? `${registerRows[0].birdsClose}` : "19135"}
-                            keyboardType="number-pad"
-                            containerStyle={{ flex: 1.2, marginRight: 10, marginBottom: 0 }}
-                            rightHeader={
-                              registerRows[0] ? (
-                                <TouchableOpacity
-                                  onPress={() => setRegBirdsOpen(`${registerRows[0].birdsClose}`)}
-                                  style={styles.inheritBadgeBlue}
-                                >
-                                  <Ionicons name="sparkles" size={10} color="#2563EB" />
-                                  <Text style={styles.inheritBadgeTextBlue}>Kal Ke Baqi: {registerRows[0].birdsClose.toLocaleString()}</Text>
-                                </TouchableOpacity>
-                              ) : undefined
-                            }
-                          />
-                          <FormField
-                            label="KAAT 'ع' (DISCARDS)"
-                            value={regEs}
-                            onChangeText={setRegEs}
-                            placeholder="8"
-                            containerStyle={{ flex: 0.8, marginBottom: 0 }}
-                          />
+                        <View style={[styles.formRow, { gap: 10, alignItems: "flex-end" }]}>
+                          <View style={{ flex: 1.2, minWidth: 0 }}>
+                            <FormField
+                              label="T. BIRD (SHURU ZINDA CHOOZA)"
+                              value={regBirdsOpen}
+                              onChangeText={setRegBirdsOpen}
+                              placeholder={registerRows[0] ? `${registerRows[0].birdsClose}` : "19135"}
+                              keyboardType="number-pad"
+                              containerStyle={{ marginBottom: 0 }}
+                            />
+                          </View>
+                          <View style={{ flex: 0.8, minWidth: 0 }}>
+                            <FormField
+                              label="KAAT 'ع' (DISCARDS)"
+                              value={regEs}
+                              onChangeText={setRegEs}
+                              placeholder="8"
+                              containerStyle={{ marginBottom: 0 }}
+                            />
+                          </View>
                         </View>
 
-                        <View style={[styles.formRow, { marginTop: 12 }]}>
-                          <FormField
-                            label="DIN KI MOUT (DAY MORTALITY)"
-                            value={regMortDay}
-                            onChangeText={setRegMortDay}
-                            placeholder="54"
-                            keyboardType="number-pad"
-                            textColor="#DC2626"
-                            containerStyle={{ flex: 1, marginRight: 10, marginBottom: 0 }}
-                          />
-                          <FormField
-                            label="RAAT KI MOUT (NIGHT MORTALITY)"
-                            value={regMortNight}
-                            onChangeText={setRegMortNight}
-                            placeholder="78"
-                            keyboardType="number-pad"
-                            textColor="#DC2626"
-                            containerStyle={{ flex: 1, marginBottom: 0 }}
-                          />
+                        <View style={[styles.formRow, { gap: 10, alignItems: "flex-end", marginTop: 12 }]}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <FormField
+                              label="DIN KI MOUT (DAY MORTALITY)"
+                              value={regMortDay}
+                              onChangeText={setRegMortDay}
+                              placeholder="54"
+                              keyboardType="number-pad"
+                              textColor="#DC2626"
+                              containerStyle={{ marginBottom: 0 }}
+                            />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <FormField
+                              label="RAAT KI MOUT (NIGHT MORTALITY)"
+                              value={regMortNight}
+                              onChangeText={setRegMortNight}
+                              placeholder="78"
+                              keyboardType="number-pad"
+                              textColor="#DC2626"
+                              containerStyle={{ marginBottom: 0 }}
+                            />
+                          </View>
                         </View>
 
                         <FormField
@@ -3161,6 +3236,8 @@ export default function UserDashboardScreen() {
             flexDirection: "row",
             justifyContent: "space-between",
             alignItems: "center",
+            flexWrap: "wrap",
+            gap: 10,
             backgroundColor: "#065F46",
             borderRadius: 10,
             padding: 14,
@@ -3190,6 +3267,7 @@ export default function UserDashboardScreen() {
             borderRadius: 6,
             borderWidth: 1,
             borderColor: "#10B981",
+            flexShrink: 0,
           },
           batchBadgeText: {
             color: "#FFFFFF",
@@ -3609,15 +3687,24 @@ export default function UserDashboardScreen() {
             letterSpacing: 0.5,
           },
           blackInputBox: {
-            borderWidth: 2,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#000000", // SOLID 2PX JET BLACK BORDER!
+            borderColor: "#CBD5E1",
             borderRadius: 8,
             backgroundColor: "#FFFFFF",
             paddingHorizontal: 12,
             paddingVertical: 10,
             minHeight: 48,
             justifyContent: "center",
+          },
+          inputBoxFocused: {
+            borderColor: "#059669",
+            borderWidth: 1.5,
+            ...(Platform.OS === "web"
+              ? ({
+                boxShadow: "0 0 0 3px rgba(5, 150, 105, 0.15)",
+              } as any)
+              : {}),
           },
           innerTextInput: {
             fontSize: 15,
@@ -3657,16 +3744,16 @@ export default function UserDashboardScreen() {
           },
           quickChip: {
             backgroundColor: "#F8FAFC",
-            borderWidth: 1.5,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#000000",
+            borderColor: "#CBD5E1",
             borderRadius: 6,
             paddingHorizontal: 10,
             paddingVertical: 5,
           },
           quickChipActiveGreen: {
             backgroundColor: "#059669",
-            borderColor: "#000000",
+            borderColor: "#059669",
           },
           quickChipText: {
             fontSize: 11,
@@ -3678,9 +3765,9 @@ export default function UserDashboardScreen() {
           },
           shiftPresetChip: {
             backgroundColor: "#F8FAFC",
-            borderWidth: 1.5,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#000000",
+            borderColor: "#CBD5E1",
             borderRadius: 8,
             paddingHorizontal: 10,
             paddingVertical: 6,
@@ -3689,7 +3776,7 @@ export default function UserDashboardScreen() {
           },
           shiftPresetChipActive: {
             backgroundColor: "#1E293B",
-            borderColor: "#000000",
+            borderColor: "#1E293B",
           },
           shiftPresetTitle: {
             fontSize: 11,
@@ -3788,18 +3875,18 @@ export default function UserDashboardScreen() {
           },
           calcSummaryBoxGreen: {
             backgroundColor: "#ECFDF5",
-            borderWidth: 1.5,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#059669",
+            borderColor: "#A7F3D0",
             borderRadius: 8,
             padding: 12,
             marginVertical: 12,
           },
           calcSummaryBoxDark: {
-            backgroundColor: "#F1F5F9",
-            borderWidth: 1.5,
+            backgroundColor: "#F8FAFC",
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#334155",
+            borderColor: "#CBD5E1",
             borderRadius: 8,
             padding: 12,
             marginVertical: 12,
@@ -3808,7 +3895,8 @@ export default function UserDashboardScreen() {
             flexDirection: "row",
             justifyContent: "space-between",
             alignItems: "center",
-            paddingVertical: 3,
+            paddingVertical: 4,
+            gap: 16,
           },
           calcBorderTop: {
             borderTopWidth: 1,
@@ -3820,15 +3908,21 @@ export default function UserDashboardScreen() {
             fontSize: 12,
             color: "#475569",
             fontWeight: "600",
+            flex: 1,
+            flexShrink: 1,
           },
           calcVal: {
             fontSize: 12,
             color: "#0F172A",
             fontWeight: "700",
+            textAlign: "right",
+            flexShrink: 0,
           },
           calcValBold: {
             fontSize: 13,
             fontWeight: "800",
+            textAlign: "right",
+            flexShrink: 0,
           },
           modalActionRow: {
             flexDirection: "row",
@@ -3896,17 +3990,19 @@ export default function UserDashboardScreen() {
             borderRadius: 6,
           },
           pickerBox: {
-            borderWidth: 2,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#000000",
+            borderColor: "#CBD5E1",
             borderRadius: 8,
             backgroundColor: "#FFFFFF",
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            minHeight: 52,
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            minHeight: 48,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
+            gap: 6,
+            overflow: "hidden",
             ...(Platform.OS === "web"
               ? ({
                 cursor: "pointer",
@@ -4071,7 +4167,7 @@ export default function UserDashboardScreen() {
             flex: 1,
             paddingVertical: 10,
             borderRadius: 8,
-            borderWidth: 2,
+            borderWidth: 1,
             borderStyle: "solid",
             borderColor: "#CBD5E1",
             backgroundColor: "#F8FAFC",
@@ -4081,7 +4177,7 @@ export default function UserDashboardScreen() {
           },
           ampmToggleBtnActive: {
             backgroundColor: "#2563EB",
-            borderColor: "#000000",
+            borderColor: "#2563EB",
           },
           ampmToggleText: {
             fontSize: 12,
@@ -4101,7 +4197,7 @@ export default function UserDashboardScreen() {
             width: "22%",
             paddingVertical: 8,
             borderRadius: 6,
-            borderWidth: 1.5,
+            borderWidth: 1,
             borderStyle: "solid",
             borderColor: "#CBD5E1",
             backgroundColor: "#FFFFFF",
@@ -4113,7 +4209,7 @@ export default function UserDashboardScreen() {
             width: "22%",
             paddingVertical: 8,
             borderRadius: 6,
-            borderWidth: 1.5,
+            borderWidth: 1,
             borderStyle: "solid",
             borderColor: "#CBD5E1",
             backgroundColor: "#FFFFFF",
@@ -4123,7 +4219,7 @@ export default function UserDashboardScreen() {
           },
           timeNumberBtnActive: {
             backgroundColor: "#2563EB",
-            borderColor: "#000000",
+            borderColor: "#2563EB",
           },
           timeNumberText: {
             fontSize: 13,
@@ -4136,17 +4232,17 @@ export default function UserDashboardScreen() {
           // 16-Column Master Register and Top Form Styles
           registerTopFormCard: {
             backgroundColor: "#FFFFFF",
-            borderRadius: 10,
-            borderWidth: 2,
+            borderRadius: 12,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#000000",
+            borderColor: "#CBD5E1",
             padding: 14,
             marginBottom: 16,
             shadowColor: "#000",
             shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
+            shadowOpacity: 0.06,
             shadowRadius: 4,
-            elevation: 3,
+            elevation: 2,
           },
           formHeaderRow: {
             flexDirection: "row",
@@ -4184,9 +4280,9 @@ export default function UserDashboardScreen() {
             flexDirection: "row",
             alignItems: "center",
             backgroundColor: "#F1F5F9",
-            borderWidth: 1.5,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#000000",
+            borderColor: "#CBD5E1",
             borderRadius: 6,
             paddingHorizontal: 10,
             paddingVertical: 6,
@@ -4225,24 +4321,24 @@ export default function UserDashboardScreen() {
             flexDirection: "row",
             alignItems: "center",
             backgroundColor: "#FFFFFF",
-            borderWidth: 1.5,
+            borderWidth: 1,
             borderStyle: "solid",
             borderColor: "#CBD5E1",
             borderRadius: 6,
             paddingHorizontal: 10,
-            paddingVertical: 6,
+            paddingVertical: 7,
           },
           inOutTypeBtnActiveGreen: {
             backgroundColor: "#059669",
-            borderColor: "#000000",
+            borderColor: "#059669",
           },
           inOutTypeBtnActiveRed: {
             backgroundColor: "#DC2626",
-            borderColor: "#000000",
+            borderColor: "#DC2626",
           },
           inOutTypeBtnActiveDark: {
             backgroundColor: "#0F172A",
-            borderColor: "#000000",
+            borderColor: "#0F172A",
           },
           inOutTypeText: {
             fontSize: 11,
@@ -4273,15 +4369,15 @@ export default function UserDashboardScreen() {
             justifyContent: "center",
             backgroundColor: "#065F46",
             borderRadius: 8,
-            borderWidth: 2,
+            borderWidth: 1,
             borderStyle: "solid",
-            borderColor: "#000000",
+            borderColor: "#047857",
             paddingVertical: 12,
             paddingHorizontal: 18,
             marginTop: 14,
             shadowColor: "#065F46",
             shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.3,
+            shadowOpacity: 0.25,
             shadowRadius: 4,
             elevation: 3,
           },
