@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Pressable,
   TextInput,
   Alert,
   Platform,
@@ -94,6 +95,18 @@ export interface MedicalGuideItem {
   medicineSolution: string;
   instructions: string;
 }
+
+export const MORTALITY_REASONS = [
+  { en: "Normal", ur: "Normal", icon: "checkmark-circle-outline" },
+  { en: "Heat Stress", ur: "Garmi Ka Tanav", icon: "flame-outline" },
+  { en: "Weakness / Cull", ur: "Kamzori", icon: "fitness-outline" },
+  { en: "Respiratory / CRD", ur: "Saans Ka Masla / Kharr Kharr", icon: "pulse-outline" },
+  { en: "White Diarrhea / E.Coli", ur: "Safaid Pikhana / E.Coli", icon: "water-outline" },
+  { en: "Enteritis / Indigestion", ur: "Pet Kharab / Badhazmi", icon: "restaurant-outline" },
+  { en: "Coccidiosis / Blood", ur: "Khoon Aana / Coccidiosis", icon: "alert-circle-outline" },
+  { en: "Injury / Leg Issue", ur: "Zakhmi / Lame", icon: "bandage-outline" },
+  { en: "Other / Custom", ur: "Koi Aur Wajah", icon: "create-outline" },
+];
 
 // Initial Sample Data matching actual farm history from notebook registers (Photo 1 & 5)
 export const INITIAL_REGISTER_ROWS: DailyRegisterRow[] = [
@@ -434,48 +447,55 @@ function CalendarPickerModal({
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const initialDate = currentISO ? new Date(currentISO) : new Date(2026, 10, 23);
-  const [viewYear, setViewYear] = useState(
-    isNaN(initialDate.getFullYear()) ? 2026 : initialDate.getFullYear()
-  );
-  const [viewMonth, setViewMonth] = useState(
-    isNaN(initialDate.getMonth()) ? 10 : initialDate.getMonth()
-  );
-  const [tempSelectedISO, setTempSelectedISO] = useState(currentISO || "2026-11-23");
+  const parseISOParts = (iso: string) => {
+    if (!iso) return { y: 2026, m: 10, d: 24 };
+    const parts = iso.split("-").map(Number);
+    if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+      return {
+        y: parts[0],
+        m: Math.max(0, Math.min(11, parts[1] - 1)),
+        d: Math.max(1, Math.min(31, parts[2])),
+      };
+    }
+    return { y: 2026, m: 10, d: 24 };
+  };
 
-  // Keep state updated when modal opens with new ISO
+  const initial = parseISOParts(currentISO);
+  const [viewYear, setViewYear] = useState(initial.y);
+  const [viewMonth, setViewMonth] = useState(initial.m);
+  const [tempSelectedISO, setTempSelectedISO] = useState(currentISO || "2026-11-24");
+
+  // Keep state synchronized whenever modal opens
   React.useEffect(() => {
     if (visible && currentISO) {
       setTempSelectedISO(currentISO);
-      const d = new Date(currentISO);
-      if (!isNaN(d.getFullYear())) {
-        setViewYear(d.getFullYear());
-        setViewMonth(d.getMonth());
-      }
+      const parsed = parseISOParts(currentISO);
+      setViewYear(parsed.y);
+      setViewMonth(parsed.m);
     }
   }, [visible, currentISO]);
 
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
+    "July", "August", "September", "October", "November", "December",
   ];
   const weekDays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
       setViewMonth(11);
-      setViewYear(viewYear - 1);
+      setViewYear((prev) => prev - 1);
     } else {
-      setViewMonth(viewMonth - 1);
+      setViewMonth((prev) => prev - 1);
     }
   };
 
   const handleNextMonth = () => {
     if (viewMonth === 11) {
       setViewMonth(0);
-      setViewYear(viewYear + 1);
+      setViewYear((prev) => prev + 1);
     } else {
-      setViewMonth(viewMonth + 1);
+      setViewMonth((prev) => prev + 1);
     }
   };
 
@@ -484,30 +504,44 @@ function CalendarPickerModal({
   // Monday as index 0:
   const startOffset = (firstDayIndex + 6) % 7;
 
-  // 1-Tap Instant Confirmation: Immediately selects date, updates form & closes modal
-  const handleSelectAndConfirm = (isoToConfirm: string) => {
-    setTempSelectedISO(isoToConfirm);
-    const formatted = isoToFormattedDate(isoToConfirm);
-    onSelectDate(isoToConfirm, formatted);
+  // Day Selection: Selects date visually, updates preview, and enables confirmation
+  const handleSelectDay = (cellISO: string) => {
+    setTempSelectedISO(cellISO);
+  };
+
+  // Confirm Selection: Applies chosen date to form & closes modal
+  const handleConfirmDate = (isoToApply?: string) => {
+    const targetISO = isoToApply || tempSelectedISO || currentISO || "2026-11-24";
+    const formatted = isoToFormattedDate(targetISO);
+    onSelectDate(targetISO, formatted);
     onClose();
   };
 
   return (
     <Modal visible={visible} transparent={true} animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, { maxWidth: 420 }]}>
+        <View style={[styles.modalContent, { maxWidth: 420, maxHeight: "92%" }]}>
           {/* Header */}
           <View style={[styles.modalHeader, { backgroundColor: "#065F46" }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Ionicons name="calendar" size={20} color="#FFFFFF" />
               <Text style={styles.modalTitle}>{tx("Select Date (Calendar)", "Tareekh Chunein (Calendar)")}</Text>
             </View>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity
+              onPress={onClose}
+              {...(Platform.OS === "web" ? ({ onClick: onClose, cursor: "pointer" } as any) : {})}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
               <Ionicons name="close" size={22} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
 
-          <View style={{ padding: 16 }}>
+          <ScrollView
+            style={{ maxHeight: 460 }}
+            contentContainerStyle={{ padding: 14 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {/* Selected Date Preview Banner */}
             <View style={styles.calendarSelectedBanner}>
               <Text style={styles.calendarSelectedLabel}>{tx("Selected Date:", "Muntakhab Shuda Tareekh:")}</Text>
@@ -518,13 +552,23 @@ function CalendarPickerModal({
 
             {/* Month & Year Navigation */}
             <View style={styles.calendarMonthRow}>
-              <TouchableOpacity onPress={handlePrevMonth} style={styles.calNavBtn}>
+              <TouchableOpacity
+                onPress={handlePrevMonth}
+                style={styles.calNavBtn}
+                {...(Platform.OS === "web" ? ({ onClick: handlePrevMonth, cursor: "pointer" } as any) : {})}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
                 <Ionicons name="chevron-back" size={20} color="#0F172A" />
               </TouchableOpacity>
               <Text style={styles.calendarMonthTitle}>
                 {monthNames[viewMonth]} {viewYear}
               </Text>
-              <TouchableOpacity onPress={handleNextMonth} style={styles.calNavBtn}>
+              <TouchableOpacity
+                onPress={handleNextMonth}
+                style={styles.calNavBtn}
+                {...(Platform.OS === "web" ? ({ onClick: handleNextMonth, cursor: "pointer" } as any) : {})}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
                 <Ionicons name="chevron-forward" size={20} color="#0F172A" />
               </TouchableOpacity>
             </View>
@@ -538,7 +582,7 @@ function CalendarPickerModal({
               ))}
             </View>
 
-            {/* Days Grid - 1-Tap Instant Date Selection */}
+            {/* Days Grid - Instant Touch & Mouse Click Selection */}
             <View style={styles.calendarGrid}>
               {Array.from({ length: startOffset }).map((_, idx) => (
                 <View key={`empty-${idx}`} style={styles.calDayCellEmpty} />
@@ -551,35 +595,45 @@ function CalendarPickerModal({
                 const isSelected = cellISO === tempSelectedISO;
 
                 return (
-                  <TouchableOpacity
-                    key={`day-${dayNum}`}
-                    onPress={() => handleSelectAndConfirm(cellISO)}
-                    style={[styles.calDayCell, isSelected && styles.calDayCellActive]}
+                  <Pressable
+                    key={`day-${cellISO}`}
+                    onPress={() => handleSelectDay(cellISO)}
+                    {...(Platform.OS === "web" ? ({ onClick: () => handleSelectDay(cellISO) } as any) : {})}
+                    style={({ pressed }) => [
+                      styles.calDayCell,
+                      isSelected && styles.calDayCellActive,
+                      pressed && { opacity: 0.7 },
+                    ]}
                   >
                     <Text
                       style={[styles.calDayText, isSelected && styles.calDayTextActive]}
                     >
                       {dayNum}
                     </Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 );
               })}
             </View>
 
             {/* Modal Action Buttons */}
             <View style={[styles.modalActionRow, { marginTop: 16 }]}>
-              <TouchableOpacity onPress={onClose} style={styles.modalCancelBtn}>
+              <TouchableOpacity
+                onPress={onClose}
+                {...(Platform.OS === "web" ? ({ onClick: onClose, cursor: "pointer" } as any) : {})}
+                style={styles.modalCancelBtn}
+              >
                 <Text style={styles.modalCancelText}>{tx("Cancel", "Radd Karein")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => handleSelectAndConfirm(tempSelectedISO)}
+                onPress={() => handleConfirmDate()}
+                {...(Platform.OS === "web" ? ({ onClick: () => handleConfirmDate(), cursor: "pointer" } as any) : {})}
                 style={styles.modalSaveBtnGreen}
               >
                 <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
                 <Text style={styles.modalSaveText}>{tx("Confirm Date", "Tareekh Tay Karein")}</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -872,6 +926,7 @@ function DateSelector({
       <TouchableOpacity
         activeOpacity={0.8}
         onPress={() => setShowCalendar(true)}
+        {...(Platform.OS === "web" ? ({ onClick: () => setShowCalendar(true), cursor: "pointer" } as any) : {})}
         style={styles.pickerBox}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
@@ -1179,10 +1234,13 @@ export default function UserDashboardScreen() {
   const [choozaStartingBirds, setChoozaStartingBirds] = useState(
     choozaLog[0] ? `${choozaLog[0].remainingBirds}` : "19135"
   );
-  const [choozaMortDay, setChoozaMortDay] = useState("50");
-  const [choozaMortNight, setChoozaMortNight] = useState("65");
-  const [choozaEs, setChoozaEs] = useState("-");
+  const [choozaMortDay, setChoozaMortDay] = useState("");
+  const [choozaMortNight, setChoozaMortNight] = useState("");
+  const [choozaEs, setChoozaEs] = useState("");
   const [choozaDeathReason, setChoozaDeathReason] = useState("Normal");
+  const [showReasonDropdown, setShowReasonDropdown] = useState(false);
+  const [isCustomReason, setIsCustomReason] = useState(false);
+  const [customReasonNote, setCustomReasonNote] = useState("");
 
   // Chooza Live Auto-Calculations
   const numChoozaStarting = parseInt(choozaStartingBirds, 10) || 19135;
@@ -1269,6 +1327,32 @@ export default function UserDashboardScreen() {
         target: "Shed 1",
         usedBags: newFeed.usedBags,
         remainingBags: newFeed.remainingBags,
+        reasonOptionItem: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingVertical: 12,
+          paddingHorizontal: 14,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderStyle: "solid",
+          borderColor: "#E2E8F0",
+          backgroundColor: "#FFFFFF",
+          marginBottom: 8,
+        },
+        reasonOptionItemActive: {
+          borderColor: "#2563EB",
+          backgroundColor: "#EFF6FF",
+        },
+        reasonOptionText: {
+          fontSize: 13,
+          fontWeight: "700",
+          color: "#0F172A",
+        },
+        reasonOptionTextActive: {
+          color: "#1E40AF",
+          fontWeight: "800",
+        },
       });
 
       if (token && user) {
@@ -1321,6 +1405,12 @@ export default function UserDashboardScreen() {
 
     // Prepare inputs for next day
     setChoozaStartingBirds(`${numChoozaSurviving}`);
+    setChoozaMortDay("");
+    setChoozaMortNight("");
+    setChoozaEs("");
+    setChoozaDeathReason("Normal");
+    setIsCustomReason(false);
+    setCustomReasonNote("");
 
     try {
       await OfflineStore.enqueueMutation("DAILY_RECORD", "CREATE", {
@@ -2043,12 +2133,7 @@ export default function UserDashboardScreen() {
                     <Text style={styles.notebookBadgeText}>{tx("Daily Feed", "Rozana Feed")}</Text>
                   </View>
                 </View>
-                <Text style={styles.formMainSubtitle}>
-                  {tx(
-                    "Calculate feed received, daily consumption, and closing stock",
-                    "Feed aayi, din aur raat ka kharch aur aakhir baqi stock ka hisab"
-                  )}
-                </Text>
+
               </View>
 
               <TouchableOpacity
@@ -2315,9 +2400,7 @@ export default function UserDashboardScreen() {
                   <Text style={styles.recordBadgeTextGreen}>{feedLog.length} {tx("Records", "Entries")}</Text>
                 </View>
               </View>
-              <Text style={styles.tableSub}>
-                {tx("Daily feed intake, stock received, and balance bags", "Rozana feed kharch, aamad aur baqi borian ka hisab")}
-              </Text>
+
             </View>
 
             <TouchableOpacity
@@ -2557,7 +2640,8 @@ export default function UserDashboardScreen() {
                       label={tx("CULLS 'ع' / DISCARDS", "KAAT 'ع'")}
                       value={choozaEs}
                       onChangeText={setChoozaEs}
-                      placeholder="8"
+                      placeholder="0"
+                      keyboardType="number-pad"
                       containerStyle={{ marginBottom: 0 }}
                     />
                   </View>
@@ -2570,7 +2654,7 @@ export default function UserDashboardScreen() {
                       label={tx("DAY MORTALITY", "DIN KI MOUT")}
                       value={choozaMortDay}
                       onChangeText={setChoozaMortDay}
-                      placeholder="50"
+                      placeholder="0"
                       keyboardType="number-pad"
                       textColor="#DC2626"
                       containerStyle={{ marginBottom: 0 }}
@@ -2581,7 +2665,7 @@ export default function UserDashboardScreen() {
                       label={tx("NIGHT MORTALITY", "RAAT KI MOUT")}
                       value={choozaMortNight}
                       onChangeText={setChoozaMortNight}
-                      placeholder="65"
+                      placeholder="0"
                       keyboardType="number-pad"
                       textColor="#DC2626"
                       containerStyle={{ marginBottom: 0 }}
@@ -2589,13 +2673,48 @@ export default function UserDashboardScreen() {
                   </View>
                 </View>
 
-                <FormField
-                  label={tx("MORTALITY REASON / NOTES", "MOUT KI WAJAH / TAFSEEL")}
-                  value={choozaDeathReason}
-                  onChangeText={setChoozaDeathReason}
-                  placeholder={tx("e.g. Heat stress, Weakness, Normal", "e.g. Garmi Ka Tanav, Kamzori, Normal")}
-                  containerStyle={{ marginTop: 12 }}
-                />
+                {/* Mortality Reason Dropdown */}
+                <View style={{ marginTop: 12 }}>
+                  <Text style={styles.fieldLabelText}>{tx("MORTALITY REASON", "MOUT KI WAJAH")}</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setShowReasonDropdown(true)}
+                    style={[styles.pickerBox, { minHeight: 48, borderColor: "#CBD5E1" }]}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                      <View style={[styles.pickerIconCircleBlue, { backgroundColor: "#1E40AF", width: 28, height: 28, borderRadius: 14 }]}>
+                        <Ionicons name="list" size={15} color="#FFFFFF" />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.pickerValueBig, { fontSize: 14 }]} numberOfLines={1}>
+                          {choozaDeathReason || "Normal"}
+                        </Text>
+                        <Text style={styles.pickerValueSub} numberOfLines={1}>
+                          {tx("Tap to select reason from list", "List se wajah chunne ke liye dabayein")}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={[styles.pickerBadgeGreen, { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE" }]}>
+                      <Text style={[styles.pickerBadgeTextGreen, { color: "#1E40AF" }]}>{tx("SELECT", "LIST")}</Text>
+                      <Ionicons name="chevron-down" size={13} color="#1E40AF" />
+                    </View>
+                  </TouchableOpacity>
+
+                  {isCustomReason && (
+                    <View style={{ marginTop: 10 }}>
+                      <FormField
+                        label={tx("ENTER CUSTOM REASON / NOTES", "TAFSEEL / WAJAH LIKHEIN")}
+                        value={customReasonNote}
+                        onChangeText={(txt) => {
+                          setCustomReasonNote(txt);
+                          setChoozaDeathReason(txt);
+                        }}
+                        placeholder={tx("Type specific reason here...", "Khas wajah ya note yahan likhein...")}
+                        containerStyle={{ marginBottom: 0 }}
+                      />
+                    </View>
+                  )}
+                </View>
 
                 {/* Chooza Live Preview Box */}
                 <View style={styles.calcSummaryBoxDark}>
@@ -2794,9 +2913,7 @@ export default function UserDashboardScreen() {
                   <Text style={styles.recordBadgeTextPurple}>{doctorsList.length} {tx("Doctors", "Doctors")}</Text>
                 </View>
               </View>
-              <Text style={styles.doctorSectionCardSub}>
-                {tx("Emergency poultry doctors for immediate consultation", "Emergency rabtay ke liye registered poultry doctors")}
-              </Text>
+
             </View>
 
             <View style={styles.doctorCardsGrid}>
@@ -2837,9 +2954,7 @@ export default function UserDashboardScreen() {
                   <Text style={styles.recordBadgeTextPurple}>{filteredMedicalList.length} {tx("Guides", "Tafseelat")}</Text>
                 </View>
               </View>
-              <Text style={styles.tableSub}>
-                {tx("Quick reference for new workers to treat sick chicks", "Naye mulazmeen ke liye bimari ka ilaj aur dawaai ki mukammal tafseel")}
-              </Text>
+
             </View>
 
             <TouchableOpacity
@@ -3094,6 +3209,77 @@ export default function UserDashboardScreen() {
                   <Text style={styles.modalSaveText}>{tx("Save Medicine Guide", "Dawaai Save Karein")}</Text>
                 </TouchableOpacity>
               </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ========================================================================= */}
+      {/* MODAL: MORTALITY REASON DROPDOWN MODAL */}
+      {/* ========================================================================= */}
+      <Modal
+        visible={showReasonDropdown}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowReasonDropdown(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxWidth: 440 }]}>
+            <View style={[styles.modalHeader, { backgroundColor: "#1E40AF" }]}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Ionicons name="list-circle" size={20} color="#FFFFFF" />
+                <Text style={styles.modalTitle}>{tx("Select Mortality Reason", "Mout Ki Wajah Chunein")}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowReasonDropdown(false)}>
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ padding: 14, maxHeight: 420 }}>
+              {MORTALITY_REASONS.map((r, idx) => {
+                const reasonLabel = isUrdu ? r.ur : r.en;
+                const isSelected = choozaDeathReason === reasonLabel || (r.en === "Other / Custom" && isCustomReason);
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    onPress={() => {
+                      if (r.en === "Other / Custom") {
+                        setIsCustomReason(true);
+                        setChoozaDeathReason(customReasonNote || (isUrdu ? "Koi Aur Wajah" : "Other / Custom"));
+                      } else {
+                        setIsCustomReason(false);
+                        setChoozaDeathReason(reasonLabel);
+                      }
+                      setShowReasonDropdown(false);
+                    }}
+                    style={[
+                      styles.reasonOptionItem,
+                      isSelected && styles.reasonOptionItemActive,
+                    ]}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <Ionicons
+                        name={r.icon as any}
+                        size={18}
+                        color={isSelected ? "#1E40AF" : "#64748B"}
+                      />
+                      <Text
+                        style={[
+                          styles.reasonOptionText,
+                          isSelected && styles.reasonOptionTextActive,
+                        ]}
+                      >
+                        {reasonLabel}
+                      </Text>
+                    </View>
+                    {isSelected ? (
+                      <Ionicons name="checkmark-circle" size={18} color="#2563EB" />
+                    ) : (
+                      <Ionicons name="chevron-forward" size={14} color="#CBD5E1" />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
           </View>
         </View>
@@ -4139,17 +4325,17 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
   },
   calDayCellEmpty: {
-    width: "14.28%",
-    height: 38,
+    width: "14.285%",
+    height: 36,
   },
   calDayCell: {
-    width: "14.28%",
-    height: 38,
+    width: "14.285%",
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 8,
     marginVertical: 2,
-    ...(Platform.OS === "web" ? ({ cursor: "pointer" } as any) : {}),
+    ...(Platform.OS === "web" ? ({ cursor: "pointer", userSelect: "none" } as any) : {}),
   },
   calDayCellActive: {
     backgroundColor: "#059669",
@@ -4391,5 +4577,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "900",
     letterSpacing: 0.5,
+  },
+  reasonOptionItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "#E2E8F0",
+    backgroundColor: "#FFFFFF",
+    marginBottom: 8,
+  },
+  reasonOptionItemActive: {
+    borderColor: "#2563EB",
+    backgroundColor: "#EFF6FF",
+  },
+  reasonOptionText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  reasonOptionTextActive: {
+    color: "#1E40AF",
+    fontWeight: "800",
   },
 });
