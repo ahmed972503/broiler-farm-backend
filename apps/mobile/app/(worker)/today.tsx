@@ -484,13 +484,6 @@ function CalendarPickerModal({
   // Monday as index 0:
   const startOffset = (firstDayIndex + 6) % 7;
 
-  const quickDates = [
-    { label: `24-Nov (${tx("Day 29", "Din 29")})`, iso: "2026-11-24", formatted: "24-Nov-2026" },
-    { label: `23-Nov (${tx("Day 28", "Din 28")})`, iso: "2026-11-23", formatted: "23-Nov-2026" },
-    { label: `22-Nov (${tx("Day 27", "Din 27")})`, iso: "2026-11-22", formatted: "22-Nov-2026" },
-    { label: `21-Nov (${tx("Day 26", "Din 26")})`, iso: "2026-11-21", formatted: "21-Nov-2026" },
-  ];
-
   // 1-Tap Instant Confirmation: Immediately selects date, updates form & closes modal
   const handleSelectAndConfirm = (isoToConfirm: string) => {
     setTempSelectedISO(isoToConfirm);
@@ -567,35 +560,6 @@ function CalendarPickerModal({
                       style={[styles.calDayText, isSelected && styles.calDayTextActive]}
                     >
                       {dayNum}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Fast Quick Chips */}
-            <Text style={[styles.fieldLabelText, { fontSize: 10, marginTop: 12 }]}>
-              {tx("QUICK DATE SELECT:", "TEZ TAREEN SELECTION:")}
-            </Text>
-            <View style={styles.chipRow}>
-              {quickDates.map((q) => {
-                const isSelected = tempSelectedISO === q.iso;
-                return (
-                  <TouchableOpacity
-                    key={q.iso}
-                    onPress={() => handleSelectAndConfirm(q.iso)}
-                    style={[
-                      styles.quickChip,
-                      isSelected && styles.quickChipActiveGreen,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.quickChipText,
-                        isSelected && styles.quickChipTextActive,
-                      ]}
-                    >
-                      {q.label}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -900,13 +864,6 @@ function DateSelector({
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
   const [showCalendar, setShowCalendar] = useState(false);
 
-  const quickDates = [
-    { label: `24-Nov (${tx("Day 29", "Din 29")})`, iso: "2026-11-24", formatted: "24-Nov-2026" },
-    { label: `23-Nov (${tx("Day 28", "Din 28")})`, iso: "2026-11-23", formatted: "23-Nov-2026" },
-    { label: `22-Nov (${tx("Day 27", "Din 27")})`, iso: "2026-11-22", formatted: "22-Nov-2026" },
-    { label: `21-Nov (${tx("Day 26", "Din 26")})`, iso: "2026-11-21", formatted: "21-Nov-2026" },
-  ];
-
   return (
     <View style={[{ marginBottom: 14 }, containerStyle]}>
       <Text style={styles.fieldLabelText}>{label}</Text>
@@ -932,34 +889,6 @@ function DateSelector({
           <Ionicons name="chevron-down" size={13} color="#059669" />
         </View>
       </TouchableOpacity>
-
-      {/* Fast Quick Chips */}
-      {showChips && (
-        <View style={styles.chipRow}>
-          {quickDates.map((q) => {
-            const isSelected = isoValue === q.iso;
-            return (
-              <TouchableOpacity
-                key={q.iso}
-                onPress={() => onSelectDate(q.iso, q.formatted)}
-                style={[
-                  styles.quickChip,
-                  isSelected && styles.quickChipActiveGreen,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.quickChipText,
-                    isSelected && styles.quickChipTextActive,
-                  ]}
-                >
-                  {q.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
 
       {/* Interactive Calendar Modal */}
       <CalendarPickerModal
@@ -2143,7 +2072,6 @@ export default function UserDashboardScreen() {
                 {/* 1. Tareekh & Din */}
                 <View style={styles.formSectionHeader}>
                   <Text style={styles.formSectionTitle}>{tx("1. Date & Flock Day", "1. Tareekh Aur Choozay Ka Din")}</Text>
-                  <Text style={styles.formSectionSub}>{tx("Selectable Calendar", "Calendar Se Chunein")}</Text>
                 </View>
 
                 <View style={[styles.formRow, { alignItems: "flex-start", gap: 10, marginBottom: 6 }]}>
@@ -2178,48 +2106,6 @@ export default function UserDashboardScreen() {
                       containerStyle={{ marginBottom: 0 }}
                     />
                   </View>
-                </View>
-
-                {/* Quick Date Chips */}
-                <View style={[styles.chipRow, { marginBottom: 14, marginTop: 4 }]}>
-                  {[
-                    { label: `24-Nov (${tx("Day 29", "Din 29")})`, iso: "2026-11-24", formatted: "24-Nov-2026" },
-                    { label: `23-Nov (${tx("Day 28", "Din 28")})`, iso: "2026-11-23", formatted: "23-Nov-2026" },
-                    { label: `22-Nov (${tx("Day 27", "Din 27")})`, iso: "2026-11-22", formatted: "22-Nov-2026" },
-                    { label: `21-Nov (${tx("Day 26", "Din 26")})`, iso: "2026-11-21", formatted: "21-Nov-2026" },
-                  ].map((q) => {
-                    const isSelected = feedDateISO === q.iso;
-                    return (
-                      <TouchableOpacity
-                        key={q.iso}
-                        onPress={() => {
-                          setFeedDateISO(q.iso);
-                          setFeedDate(q.formatted);
-                          const parts = q.iso.split("-").map(Number);
-                          if (parts.length === 3) {
-                            const selectedUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
-                            const baseUtc = Date.UTC(2026, 10, 23);
-                            const diffDays = Math.round((baseUtc - selectedUtc) / (1000 * 3600 * 24));
-                            const calculatedDay = Math.max(1, 28 - diffDays);
-                            setFeedDay(`${calculatedDay}`);
-                          }
-                        }}
-                        style={[
-                          styles.quickChip,
-                          isSelected && styles.quickChipActiveGreen,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.quickChipText,
-                            isSelected && styles.quickChipTextActive,
-                          ]}
-                        >
-                          {q.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
                 </View>
 
                 {/* 2. Shift / Time Range */}
@@ -2562,12 +2448,7 @@ export default function UserDashboardScreen() {
                     <Text style={[styles.notebookBadgeText, { color: "#2563EB" }]}>{tx("Flock Count", "Chooza Count")}</Text>
                   </View>
                 </View>
-                <Text style={styles.formMainSubtitle}>
-                  {tx(
-                    "Track chick count, daily mortalities, cause of death, and surviving birds",
-                    "Choozay ki tadad, rozana amwaat, maut ki wajah aur zinda chooza ka hisab"
-                  )}
-                </Text>
+
               </View>
 
               <TouchableOpacity
@@ -2591,7 +2472,6 @@ export default function UserDashboardScreen() {
                 {/* 1. Tareekh & Din */}
                 <View style={[styles.formSectionHeader, { borderLeftColor: "#2563EB" }]}>
                   <Text style={styles.formSectionTitle}>{tx("1. Date & Flock Day", "1. Tareekh Aur Choozay Ka Din")}</Text>
-                  <Text style={styles.formSectionSub}>{tx("Selectable Calendar", "Calendar Se Chunein")}</Text>
                 </View>
 
                 <View style={[styles.formRow, { alignItems: "flex-start", gap: 10, marginBottom: 6 }]}>
@@ -2626,48 +2506,6 @@ export default function UserDashboardScreen() {
                       containerStyle={{ marginBottom: 0 }}
                     />
                   </View>
-                </View>
-
-                {/* Quick Date Chips */}
-                <View style={[styles.chipRow, { marginBottom: 14, marginTop: 4 }]}>
-                  {[
-                    { label: `24-Nov (${tx("Day 29", "Din 29")})`, iso: "2026-11-24", formatted: "24-Nov-2026" },
-                    { label: `23-Nov (${tx("Day 28", "Din 28")})`, iso: "2026-11-23", formatted: "23-Nov-2026" },
-                    { label: `22-Nov (${tx("Day 27", "Din 27")})`, iso: "2026-11-22", formatted: "22-Nov-2026" },
-                    { label: `21-Nov (${tx("Day 26", "Din 26")})`, iso: "2026-11-21", formatted: "21-Nov-2026" },
-                  ].map((q) => {
-                    const isSelected = choozaDateISO === q.iso;
-                    return (
-                      <TouchableOpacity
-                        key={q.iso}
-                        onPress={() => {
-                          setChoozaDateISO(q.iso);
-                          setChoozaDate(q.formatted);
-                          const parts = q.iso.split("-").map(Number);
-                          if (parts.length === 3) {
-                            const selectedUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
-                            const baseUtc = Date.UTC(2026, 10, 23);
-                            const diffDays = Math.round((baseUtc - selectedUtc) / (1000 * 3600 * 24));
-                            const calculatedDay = Math.max(1, 28 - diffDays);
-                            setChoozaDay(`${calculatedDay}`);
-                          }
-                        }}
-                        style={[
-                          styles.quickChip,
-                          isSelected && { backgroundColor: "#2563EB", borderColor: "#2563EB" },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.quickChipText,
-                            isSelected && styles.quickChipTextActive,
-                          ]}
-                        >
-                          {q.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
                 </View>
 
                 {/* 2. Shift / Time Range */}
