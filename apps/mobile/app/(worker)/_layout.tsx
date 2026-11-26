@@ -32,6 +32,8 @@ export default function WorkerLayout() {
     changeLanguage(i18n.language === "ur" ? "en" : "ur");
   };
 
+  const isUrdu = i18n.language === "ur";
+
   return (
     <View
       style={{
@@ -69,8 +71,7 @@ export default function WorkerLayout() {
                 },
               ]}
             >
-              {user?.shed?.name ||
-                `SHED ${user?.assignedShedId ? "ASSIGNED" : "5"}`}
+              {user?.shed?.name || (isUrdu ? "SHED MIL GAYA" : "SHED ASSIGNED")}
             </Text>
             <Text
               numberOfLines={1}
@@ -83,28 +84,51 @@ export default function WorkerLayout() {
                 },
               ]}
             >
-              {user?.name || "Worker"}
+              {user?.name || (isUrdu ? "Bashir Ahmed" : "Worker")}
             </Text>
           </View>
         </View>
 
         <View style={styles.headerActions}>
+          {/* Segmented EN / UR Toggle Pill */}
           <TouchableOpacity
             onPress={toggleLang}
+            activeOpacity={0.8}
             style={[
-              styles.actionChip,
+              styles.langTogglePill,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text
-              style={{
-                color: colors.text,
-                fontSize: typography.sizes.xs,
-                fontWeight: typography.weights.bold,
-              }}
+            <View
+              style={[
+                styles.langSegment,
+                !isUrdu && styles.langSegmentActive,
+              ]}
             >
-              {i18n.language === "ur" ? "EN" : "اردو"}
-            </Text>
+              <Text
+                style={[
+                  styles.langSegmentText,
+                  !isUrdu && styles.langSegmentTextActive,
+                ]}
+              >
+                EN
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.langSegment,
+                isUrdu && styles.langSegmentActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.langSegmentText,
+                  isUrdu && styles.langSegmentTextActive,
+                ]}
+              >
+                UR
+              </Text>
+            </View>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -138,7 +162,7 @@ export default function WorkerLayout() {
                 fontWeight: typography.weights.bold,
               }}
             >
-              Logout
+              {isUrdu ? "Bahir Niklein" : "Logout"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -148,6 +172,7 @@ export default function WorkerLayout() {
         <SyncStatusBanner />
       </View>
 
+      {/* Main Tabs Navigation */}
       <Tabs
         sceneContainerStyle={{ backgroundColor: colors.background }}
         screenOptions={{
@@ -177,7 +202,7 @@ export default function WorkerLayout() {
         <Tabs.Screen
           name="today"
           options={{
-            title: t("tabs.today", "Aaj"),
+            title: t("tabs.today", isUrdu ? "Aaj" : "Today"),
             tabBarIcon: ({ color }: { color: string }) => (
               <Ionicons name="home-outline" size={20} color={color} />
             ),
@@ -186,7 +211,7 @@ export default function WorkerLayout() {
         <Tabs.Screen
           name="daily-entry"
           options={{
-            title: t("tabs.dailyEntry", "Rozana"),
+            title: t("tabs.dailyEntry", isUrdu ? "Rozana" : "Daily"),
             tabBarIcon: ({ color }: { color: string }) => (
               <Ionicons name="book-outline" size={20} color={color} />
             ),
@@ -195,7 +220,7 @@ export default function WorkerLayout() {
         <Tabs.Screen
           name="vaccinations"
           options={{
-            title: t("tabs.vaccinations", "Dawaai"),
+            title: t("tabs.vaccinations", isUrdu ? "Teekay" : "Vaccines"),
             tabBarIcon: ({ color }: { color: string }) => (
               <MaterialCommunityIcons name="pill" size={20} color={color} />
             ),
@@ -204,7 +229,7 @@ export default function WorkerLayout() {
         <Tabs.Screen
           name="history"
           options={{
-            title: t("tabs.history", "Khuraak"),
+            title: t("tabs.history", isUrdu ? "Khata" : "Ledger"),
             tabBarIcon: ({ color }: { color: string }) => (
               <Ionicons name="clipboard-outline" size={20} color={color} />
             ),
@@ -213,7 +238,7 @@ export default function WorkerLayout() {
         <Tabs.Screen
           name="weight"
           options={{
-            title: t("tabs.weights", "Haftawar"),
+            title: t("tabs.weights", isUrdu ? "Wazan" : "Weight"),
             tabBarIcon: ({ color }: { color: string }) => (
               <MaterialCommunityIcons name="calendar-month-outline" size={20} color={color} />
             ),
@@ -244,6 +269,31 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
+  },
+  langTogglePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 2,
+    marginLeft: 6,
+  },
+  langSegment: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  langSegmentActive: {
+    backgroundColor: "#059669",
+  },
+  langSegmentText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#64748B",
+  },
+  langSegmentTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "900",
   },
   actionChip: {
     borderWidth: 1,

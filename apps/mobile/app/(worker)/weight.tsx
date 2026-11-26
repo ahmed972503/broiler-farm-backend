@@ -110,7 +110,9 @@ export default function WorkerWeightScreen() {
   const { colors, spacing, typography, borderRadius } = useTheme();
   const { user, token } = useAuthStore();
   const { syncWithServer } = useSyncStore();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const [weights, setWeights] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -316,33 +318,33 @@ export default function WorkerWeightScreen() {
           <View style={styles.formRow}>
             <View style={{ flex: 1, marginRight: 6 }}>
               <Input
-                label="Choozay Ki Umar (Days)"
+                label={tx("Flock Age (Days)", "Choozay Ki Umar")}
                 placeholder="28"
                 value={ageInDays}
                 onChangeText={setAgeInDays}
                 keyboardType="number-pad"
-                suffix="Days"
+                suffix={tx("Days", "Din")}
               />
             </View>
             <View style={{ flex: 1 }}>
               <Input
-                label="Sample Size (Tadaad)"
+                label={tx("Sample Size (Birds)", "Sample Tadaad")}
                 placeholder="50"
                 value={sampleSize}
                 onChangeText={setSampleSize}
                 keyboardType="number-pad"
-                suffix="Birds"
+                suffix={tx("Birds", "Chooza")}
               />
             </View>
           </View>
 
           <Input
-            label="Average Weight (Aousat Wazan)"
+            label={tx("Average Weight (Grams)", "Ausat Wazan (Grams)")}
             placeholder="1404"
             value={avgWeightGrams}
             onChangeText={setAvgWeightGrams}
             keyboardType="numeric"
-            suffix="grams"
+            suffix={tx("grams", "grams")}
           />
 
           {/* Cobb 500 Benchmark Comparison Badge */}

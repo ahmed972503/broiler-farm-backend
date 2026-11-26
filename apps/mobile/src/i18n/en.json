@@ -30,7 +30,7 @@
   "nav": {
     "dashboard": "Dashboard",
     "sheds": "Sheds",
-    "batches": "Flocks / Batches",
+    "batches": "Flocks",
     "dailyEntry": "Daily Records",
     "weights": "Weight Growth",
     "vaccinations": "Vaccines & Meds",
@@ -51,8 +51,8 @@
     "today": "Today",
     "dailyEntry": "Daily",
     "vaccinations": "Vaccines",
-    "weights": "Weight",
-    "history": "History"
+    "history": "Ledger",
+    "weights": "Weight"
   },
   "auth": {
     "login": "Login",
@@ -79,8 +79,8 @@
   "daily": {
     "title": "Daily Flock Record",
     "mortality": "Mortality Count",
-    "mortalityCause": "Cause of Mortality (optional)",
-    "culls": "Culls / Weak Birds",
+    "mortalityCause": "Cause of Mortality",
+    "culls": "Culls & Weak Birds",
     "feedUsedBags": "Feed Used (Bags)",
     "feedType": "Feed Type",
     "starter": "Starter (0-10 days)",
@@ -92,8 +92,8 @@
     "litter": "Litter Condition",
     "dry": "Dry & Loose",
     "normal": "Normal",
-    "wet": "Wet / Caked",
-    "notesPlaceholder": "Any unusual observation, coughing, or symptoms",
+    "wet": "Wet & Caked",
+    "notesPlaceholder": "Any observation, coughing, or symptoms",
     "lockedMessage": "This record is locked. Contact Admin to make corrections."
   },
   "dashboard": {

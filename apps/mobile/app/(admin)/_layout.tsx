@@ -321,20 +321,18 @@ export default function AdminLayout() {
           <View style={styles.topActions}>
             <TouchableOpacity
               onPress={toggleLang}
+              activeOpacity={0.8}
               style={[
                 styles.headerButton,
-                { backgroundColor: colors.surface, borderColor: colors.border },
+                { backgroundColor: colors.surface, borderColor: colors.border, paddingHorizontal: 4, paddingVertical: 2, flexDirection: "row", alignItems: "center" },
               ]}
             >
-              <Text
-                style={{
-                  color: colors.text,
-                  fontSize: typography.sizes.xs,
-                  fontWeight: typography.weights.bold,
-                }}
-              >
-                {i18n.language === "ur" ? "EN" : "اردو"}
-              </Text>
+              <View style={{ backgroundColor: i18n.language === "en" ? "#059669" : "transparent", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 }}>
+                <Text style={{ color: i18n.language === "en" ? "#FFFFFF" : "#64748B", fontSize: typography.sizes.xs, fontWeight: "800" }}>EN</Text>
+              </View>
+              <View style={{ backgroundColor: i18n.language === "ur" ? "#059669" : "transparent", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 }}>
+                <Text style={{ color: i18n.language === "ur" ? "#FFFFFF" : "#64748B", fontSize: typography.sizes.xs, fontWeight: "800" }}>UR</Text>
+              </View>
             </TouchableOpacity>
 
             <TouchableOpacity

@@ -15,6 +15,7 @@ import { Card, Badge, Button, Input, showToast } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
+import { useTranslation } from "react-i18next";
 
 // Real historical Feed In & Feed Out entries matching the farm notebook (Photo 4)
 const SAMPLE_FEED_IN = [
@@ -95,6 +96,9 @@ export default function WorkerHistoryScreen() {
   const { colors, spacing, typography, borderRadius } = useTheme();
   const { user, token } = useAuthStore();
   const { syncWithServer } = useSyncStore();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const [activeTab, setActiveTab] = useState<"in" | "out" | "daily">("in");
   const [feedInList, setFeedInList] = useState(SAMPLE_FEED_IN);
@@ -202,13 +206,19 @@ export default function WorkerHistoryScreen() {
 
       showToast({
         type: "success",
-        title: "Feed Transaction Mehfooz!",
-        message: `${numBags} borian ${transType === "in" ? "Aamad (Feed In)" : "Rawangi (Feed Out)"} mein darj ho gayi hain.`,
+        title: tx("Feed Transaction Saved!", "Feed Transaction Mehfooz!"),
+        message: tx(
+          `${numBags} bags recorded in ${transType === "in" ? "Feed In" : "Feed Out"}.`,
+          `${numBags} borian ${transType === "in" ? "Aamad" : "Rawangi"} mein darj ho gayi hain.`
+        ),
       });
 
       Alert.alert(
-        "Mehfooz Ho Gaya!",
-        `${numBags} borian ${transType === "in" ? "Aamad (Feed In)" : "Rawangi (Feed Out)"} mein darj ho gayi hain.`,
+        tx("Saved!", "Mehfooz Ho Gaya!"),
+        tx(
+          `${numBags} bags recorded in ${transType === "in" ? "Feed In" : "Feed Out"}.`,
+          `${numBags} borian ${transType === "in" ? "Aamad" : "Rawangi"} mein darj ho gayi hain.`
+        ),
       );
       setShowAddModal(false);
       setPartyName("");
@@ -269,7 +279,7 @@ export default function WorkerHistoryScreen() {
                 },
               ]}
             >
-              Khuraak Ledger (Feed In / Out)
+              {tx("Feed Stock Ledger", "Khorak Ka Khata")}
             </Text>
           </View>
           <Text
@@ -279,7 +289,7 @@ export default function WorkerHistoryScreen() {
               marginTop: 2,
             }}
           >
-            Notebook Khata (Photo 4) • Feed Aamad (In) aur Rawangi (Out)
+            {tx("Flock Register • Stock IN & OUT Ledger", "Notebook Khata • Feed Aamad aur Rawangi")}
           </Text>
         </View>
 
@@ -306,12 +316,12 @@ export default function WorkerHistoryScreen() {
               fontSize: 12,
             }}
           >
-            {showAddModal ? "Band Karein" : "Feed Entry"}
+            {showAddModal ? tx("Close", "Band Karein") : tx("Feed Entry", "Feed Entry")}
           </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Stock Overview Cards (Khata Balance) */}
+      {/* Stock Overview Cards */}
       <View style={styles.statsRow}>
         <View
           style={[
@@ -320,12 +330,12 @@ export default function WorkerHistoryScreen() {
           ]}
         >
           <Text style={{ fontSize: 11, fontWeight: "700", color: "#047857" }}>
-            TOTAL FEED IN
+            {tx("TOTAL FEED IN", "KUL FEED AAMAD")}
           </Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: "#065F46" }}>
             {totalBagsIn}
           </Text>
-          <Text style={{ fontSize: 10, color: "#047857" }}>Bags (Aamad)</Text>
+          <Text style={{ fontSize: 10, color: "#047857" }}>{tx("Incoming Bags", "Aamad Borian")}</Text>
         </View>
 
         <View
@@ -335,12 +345,12 @@ export default function WorkerHistoryScreen() {
           ]}
         >
           <Text style={{ fontSize: 11, fontWeight: "700", color: "#B91C1C" }}>
-            TOTAL FEED OUT
+            {tx("TOTAL FEED OUT", "KUL FEED RAWANGI")}
           </Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: "#991B1B" }}>
             {totalBagsOut}
           </Text>
-          <Text style={{ fontSize: 10, color: "#B91C1C" }}>Bags (Transfer)</Text>
+          <Text style={{ fontSize: 10, color: "#B91C1C" }}>{tx("Outgoing Bags", "Rawangi Borian")}</Text>
         </View>
 
         <View
@@ -417,7 +427,7 @@ export default function WorkerHistoryScreen() {
                     fontSize: 12,
                   }}
                 >
-                  Feed Aayi (In)
+                  {tx("+ Stock IN", "+ Feed Aayi")}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -448,7 +458,7 @@ export default function WorkerHistoryScreen() {
                     fontSize: 12,
                   }}
                 >
-                  Feed Gayi (Out)
+                  {tx("- Stock OUT", "- Feed Baahir Bheji")}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -457,34 +467,34 @@ export default function WorkerHistoryScreen() {
           <Input
             label={
               transType === "in"
-                ? "Feed Mill / Party (e.g. Star Feed, Chenab)"
-                : "Recipient Party / Shed (e.g. Dr. Ahsan, Shed 2)"
+                ? tx("Feed Mill / Supplier", "Feed Mill / Party")
+                : tx("Recipient / Destination Shed", "Recipient Party / Shed")
             }
             placeholder={
               transType === "in"
-                ? "e.g. Star Feed Grower"
-                : "e.g. Dr. Ahsan / Kunjah Farm"
+                ? tx("e.g. Star Feed Grower", "e.g. Star Feed Grower")
+                : tx("e.g. Dr. Ahsan / Kunjah Farm", "e.g. Dr. Ahsan / Kunjah Farm")
             }
             value={partyName}
             onChangeText={setPartyName}
           />
 
           <Input
-            label="Borian (Bags Count)"
+            label={tx("Bags Count", "Borian")}
             placeholder="e.g. 100"
             value={bagCount}
             onChangeText={setBagCount}
             keyboardType="numeric"
-            suffix="Bags"
+            suffix={tx("Bags", "Borian")}
           />
 
           <Input
             label={
               transType === "in"
-                ? "Gari Number / Bilty / Note"
-                : "Wajah / Transfer Remarks"
+                ? tx("Vehicle Number / Note", "Gari Number / Bilty / Note")
+                : tx("Transfer Remarks / Reason", "Wajah / Transfer Remarks")
             }
-            placeholder="e.g. Vehicle # GL-4821"
+            placeholder={tx("e.g. Vehicle # GL-4821", "e.g. Gari # GL-4821")}
             value={transRemarks}
             onChangeText={setTransRemarks}
           />
@@ -493,8 +503,8 @@ export default function WorkerHistoryScreen() {
             <Button
               title={
                 submitting
-                  ? "Mehfooz Ho Raha Hai..."
-                  : "Ledger Mein Darj Karein"
+                  ? tx("Saving...", "Mehfooz Ho Raha Hai...")
+                  : tx("Save To Ledger", "Ledger Mein Darj Karein")
               }
               onPress={handleSaveTransaction}
               loading={submitting}
@@ -532,7 +542,7 @@ export default function WorkerHistoryScreen() {
                 },
               ]}
             >
-              Feed Aayi (In) ({feedInList.length})
+              {tx("Stock IN", "Feed Aayi")} ({feedInList.length})
             </Text>
           </View>
         </TouchableOpacity>
@@ -563,7 +573,7 @@ export default function WorkerHistoryScreen() {
                 },
               ]}
             >
-              Feed Gayi (Out) ({feedOutList.length})
+              {tx("Stock OUT", "Feed Gayi")} ({feedOutList.length})
             </Text>
           </View>
         </TouchableOpacity>

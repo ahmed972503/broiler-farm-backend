@@ -209,6 +209,8 @@ export default function DailyEntryScreen() {
   const { syncWithServer } = useSyncStore();
   const router = useRouter();
   const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const todayStr = new Date().toISOString().split("T")[0];
 
@@ -403,11 +405,11 @@ export default function DailyEntryScreen() {
       });
 
       Alert.alert(
-        "Mehfooz Ho Gaya! (Saved)",
-        "Rozana khata kamyabi se phone mein mehfooz ho gaya hai.",
+        tx("Saved", "Mehfooz Ho Gaya!"),
+        tx("Daily register entry saved successfully.", "Rozana khata kamyabi se phone mein mehfooz ho gaya hai."),
         [
           {
-            text: "Theek Hai (OK)",
+            text: tx("OK", "Theek Hai"),
             onPress: () => router.replace("/(worker)/today"),
           },
         ],
@@ -615,9 +617,9 @@ export default function DailyEntryScreen() {
           {/* Shift Switcher */}
           <View style={[styles.shiftRow, { marginVertical: spacing.sm }]}>
             {[
-              { key: "day", label: "Din Ka Shift (DAY)" },
-              { key: "night", label: "Raat Ka Shift (NIGHT)" },
-              { key: "full", label: "Poora Din (24h FULL)" },
+              { key: "day", label: tx("Day Shift", "Din Ka Shift") },
+              { key: "night", label: tx("Night Shift", "Raat Ka Shift") },
+              { key: "full", label: tx("Full Day (24h)", "Poora Din (24h)") },
             ].map((s) => (
               <TouchableOpacity
                 key={s.key}
@@ -701,7 +703,7 @@ export default function DailyEntryScreen() {
               {(shift === "day" || shift === "full") && (
                 <View style={{ marginVertical: 4 }}>
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                    Din Ki Khorak (Day Shift Bags):
+                    {tx("Used Day Feed (Bags):", "Din Ki Khorak (Borian):")}
                   </Text>
                   <View style={styles.quickCounterRow}>
                     <TouchableOpacity
@@ -741,7 +743,7 @@ export default function DailyEntryScreen() {
               {(shift === "night" || shift === "full") && (
                 <View style={{ marginVertical: 4 }}>
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                    Raat Ki Khorak (Night Shift Bags):
+                    {tx("Used Night Feed (Bags):", "Raat Ki Khorak (Borian):")}
                   </Text>
                   <View style={styles.quickCounterRow}>
                     <TouchableOpacity
@@ -817,7 +819,7 @@ export default function DailyEntryScreen() {
               {(shift === "day" || shift === "full") && (
                 <View style={{ marginVertical: 4 }}>
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                    Din Ki Mout (Day Shift Mortality Count):
+                    {tx("Day Mortality Count:", "Din Ki Mout:")}
                   </Text>
                   <View style={styles.quickCounterRow}>
                     <TouchableOpacity
@@ -853,7 +855,7 @@ export default function DailyEntryScreen() {
                   />
                   <Input
                     testID="mort-day-cause-input"
-                    placeholder="Din Ki Wajah (Day Cause)"
+                    placeholder={tx("Day Death Reason", "Din Ki Wajah")}
                     value={mortDayCause}
                     onChangeText={setMortDayCause}
                   />
@@ -863,7 +865,7 @@ export default function DailyEntryScreen() {
               {(shift === "night" || shift === "full") && (
                 <View style={{ marginVertical: 4 }}>
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                    Raat Ki Mout (Night Shift Mortality Count):
+                    {tx("Night Mortality Count:", "Raat Ki Mout:")}
                   </Text>
                   <View style={styles.quickCounterRow}>
                     <TouchableOpacity
@@ -899,7 +901,7 @@ export default function DailyEntryScreen() {
                   />
                   <Input
                     testID="mort-night-cause-input"
-                    placeholder="Raat Ki Wajah (Night Cause)"
+                    placeholder={tx("Night Death Reason", "Raat Ki Wajah")}
                     value={mortNightCause}
                     onChangeText={setMortNightCause}
                   />
@@ -1086,7 +1088,7 @@ export default function DailyEntryScreen() {
               title={
                 loading
                   ? t("common.loading")
-                  : "Register Mein Darj Karein (Save Entry)"
+                  : tx("Save Daily Entry", "Register Mein Darj Karein")
               }
               onPress={handleSubmit}
               loading={loading}
@@ -1328,13 +1330,16 @@ export default function DailyEntryScreen() {
             </Text>
           </View>
           <Text style={{ fontSize: 11, color: "#78350F", marginTop: 2 }}>
-            Register ke aakhir mein formula: Total Weight ÷ Average Weight = Chooza
+            {tx(
+              "Formula: Total Weight (kg) ÷ Average Weight (kg) = Birds Sold",
+              "Register ke aakhir mein formula: Kul Wazan ÷ Ausat Wazan = Chooza"
+            )}
           </Text>
 
           <View style={styles.catchingInputsRow}>
             <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={{ fontSize: 11, fontWeight: "600", color: "#92400E" }}>
-                Kul Wazan (Total kg):
+                {tx("Total Weight (kg):", "Kul Wazan (kg):")}
               </Text>
               <Input
                 placeholder="3475"
@@ -1346,7 +1351,7 @@ export default function DailyEntryScreen() {
             </View>
             <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={{ fontSize: 11, fontWeight: "600", color: "#92400E" }}>
-                Avg Wazan (kg):
+                {tx("Average Weight (kg):", "Ausat Wazan (kg):")}
               </Text>
               <Input
                 placeholder="2.25"
@@ -1363,7 +1368,7 @@ export default function DailyEntryScreen() {
               ]}
             >
               <Text style={{ fontSize: 11, fontWeight: "700", color: "#78350F" }}>
-                Total Chooza:
+                {tx("Birds Sold:", "Kul Chooza:")}
               </Text>
               <Text
                 style={{

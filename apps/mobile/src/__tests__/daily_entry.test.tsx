@@ -58,9 +58,9 @@ describe("Worker Daily Entry Screen Component Tests", () => {
 
     // Header title translated to Roman Urdu
     expect(getByText(/Rozana Choozon Ka Khata/i)).toBeTruthy();
-    expect(getByText("Din Ka Shift (DAY)")).toBeTruthy();
-    expect(getByText("Raat Ka Shift (NIGHT)")).toBeTruthy();
-    expect(getByText("Poora Din (24h FULL)")).toBeTruthy();
+    expect(getByText("Din Ka Shift")).toBeTruthy();
+    expect(getByText("Raat Ka Shift")).toBeTruthy();
+    expect(getByText("Poora Din (24h)")).toBeTruthy();
   });
 
   it("switches language between Roman Urdu and English", async () => {
