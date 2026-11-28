@@ -12,10 +12,11 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Card, Badge, showToast } from "../../src/components/ui";
-import { apiFetch, API_BASE_URL } from "../../src/api/client";
+import { Button, Card, Badge, showToast, LoadingScreen } from "../../src/components/ui";
+import { apiFetch, API_BASE_URL, getCachedApiData } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
+import { useLanguage } from "../../src/i18n";
 
 // Real historical medicine log directly from farm notebook (Photo 2)
 const SAMPLE_MEDICINE_LOG: {
@@ -260,13 +261,17 @@ const COMMON_MEDICINE_CHIPS = [
 ];
 
 export default function WorkerVaccinationsScreen() {
-  const { colors, spacing, typography, borderRadius } = useTheme();
+  const { colors, spacing, typography, borderRadius, mode } = useTheme();
   const { user, token } = useAuthStore();
   const { syncWithServer } = useSyncStore();
+  const { tx, isUrdu } = useLanguage();
+
+  const shedId = user?.assignedShedId || user?.shed?.id;
 
   const [activeTab, setActiveTab] = useState<"register" | "tasks">("register");
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedTasks = shedId ? getCachedApiData(`/api/vaccinations/tasks?shedId=${shedId}`) : null;
+  const [tasks, setTasks] = useState<any[]>(cachedTasks || []);
+  const [loading, setLoading] = useState(!cachedTasks);
   const [refreshing, setRefreshing] = useState(false);
   const [batchId, setBatchId] = useState<string>("");
 
@@ -277,8 +282,6 @@ export default function WorkerVaccinationsScreen() {
     "Ventilin + Mucolator + Allergy + Respifine + Sugar + Growvite + Tyloce",
   );
   const [submitting, setSubmitting] = useState(false);
-
-  const shedId = user?.assignedShedId || user?.shed?.id;
 
   const loadData = async () => {
     try {
@@ -305,7 +308,7 @@ export default function WorkerVaccinationsScreen() {
     loadData();
   }, [shedId]);
 
-  // " " " " (Pichle Din Jaisi / Ditto) Button Handler
+  // " " " " (Same as Yesterday / Ditto) Button Handler
   const handleDittoCopy = () => {
     const yesterdayDay = selectedDay > 1 ? selectedDay - 1 : 1;
     const yesterdayEntry = entries.find((e) => e.day === yesterdayDay);
@@ -314,19 +317,28 @@ export default function WorkerVaccinationsScreen() {
       setMedicineInput(`"  "  "  " (${yesterdayEntry.detail})`);
       showToast({
         type: "info",
-        title: 'Ditto Lag Gaya! (" " " ")',
-        message: `Pichle din (Day ${yesterdayDay}) ki dawaai copy ho gayi hai.`,
+        title: tx("Ditto Applied! (\" \" \" \")", "Ditto Lag Gaya! (\" \" \" \")"),
+        message: tx(
+          `Yesterday's (Day ${yesterdayDay}) medicine copied.`,
+          `Pichle din (Din ${yesterdayDay}) ki dawaai copy ho gayi hai.`,
+        ),
       });
       Alert.alert(
-        'Ditto Lag Gaya! (" " " ")',
-        `Pichle din (Day ${yesterdayDay}) ki dawaai copy ho gayi hai:\n\n${yesterdayEntry.detail}`,
+        tx("Ditto Applied! (\" \" \" \")", "Ditto Lag Gaya! (\" \" \" \")"),
+        tx(
+          `Yesterday's (Day ${yesterdayDay}) medicine copied:\n\n${yesterdayEntry.detail}`,
+          `Pichle din (Din ${yesterdayDay}) ki dawaai copy ho gayi hai:\n\n${yesterdayEntry.detail}`,
+        ),
       );
     } else {
-      setMedicineInput('"  "  "  " (Pichle Din Jaisi)');
+      setMedicineInput('"  "  "  "');
       showToast({
         type: "info",
-        title: 'Ditto Selected',
-        message: 'Pichle din jaisi dawaai set ho gayi.',
+        title: tx("Ditto Selected", "Ditto Chuna Gaya"),
+        message: tx(
+          "Same as yesterday's medicine selected.",
+          "Pichle din jaisi dawaai set ho gayi.",
+        ),
       });
     }
   };
@@ -347,10 +359,13 @@ export default function WorkerVaccinationsScreen() {
     if (!medicineInput.trim()) {
       showToast({
         type: "warning",
-        title: "Dawaai Likhein",
-        message: "Baraye meharbani dawaai ka naam likhein.",
+        title: tx("Enter Medicine", "Dawaai Likhein"),
+        message: tx("Please enter medicine name.", "Baraye meharbani dawaai ka naam likhein."),
       });
-      Alert.alert("Dawaai Likhein", "Baraye meharbani dawaai ka naam likhein.");
+      Alert.alert(
+        tx("Enter Medicine", "Dawaai Likhein"),
+        tx("Please enter medicine name.", "Baraye meharbani dawaai ka naam likhein."),
+      );
       return;
     }
 
@@ -382,21 +397,30 @@ export default function WorkerVaccinationsScreen() {
 
       showToast({
         type: "success",
-        title: "Dawaai Mehfooz Ho Gayi!",
-        message: `Day ${selectedDay} ki dawaai register mein darj ho gayi hai.`,
+        title: tx("Medicine Saved!", "Dawaai Mehfooz Ho Gayi!"),
+        message: tx(
+          `Day ${selectedDay} medicine saved in register.`,
+          `Din ${selectedDay} ki dawaai register mein darj ho gayi hai.`,
+        ),
       });
 
       Alert.alert(
-        "Mehfooz Ho Gaya!",
-        `Day ${selectedDay} ki dawaai register mein darj ho gayi hai.`,
+        tx("Saved!", "Mehfooz Ho Gaya!"),
+        tx(
+          `Day ${selectedDay} medicine saved in register.`,
+          `Din ${selectedDay} ki dawaai register mein darj ho gayi hai.`,
+        ),
       );
     } catch (err: any) {
       showToast({
         type: "error",
-        title: "Save Failed",
-        message: err.message || "Failed to save medicine entry",
+        title: tx("Save Failed", "Mehfooz Na Ho Saka"),
+        message: err.message || tx("Failed to save medicine entry", "Dawaai entry mehfooz nahi ho saki"),
       });
-      Alert.alert("Error", err.message || "Failed to save medicine entry");
+      Alert.alert(
+        tx("Error", "Ghalti"),
+        err.message || tx("Failed to save medicine entry", "Dawaai entry mehfooz nahi ho saki"),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -428,27 +452,36 @@ export default function WorkerVaccinationsScreen() {
 
       showToast({
         type: "success",
-        title: "Task Complete Ho Gaya!",
-        message: `${task.vaccineName || task.title || "Task"} kamyabi se complete mark ho gaya.`,
+        title: tx("Task Completed!", "Task Mukammal Ho Gaya!"),
+        message: tx(
+          `${task.vaccineName || task.title || "Task"} marked completed.`,
+          `${task.vaccineName || task.title || "Task"} kamyabi se mukammal mark ho gaya.`,
+        ),
       });
 
       Alert.alert(
-        "Teeka Lag Gaya!",
-        `${task.vaccineName} marked as completed.`,
+        tx("Vaccine Administered!", "Teeka Lag Gaya!"),
+        tx(
+          `${task.vaccineName} marked as completed.`,
+          `${task.vaccineName} kamyabi se lag gaya.`,
+        ),
       );
     } catch (err: any) {
       showToast({
         type: "error",
-        title: "Update Failed",
-        message: err.message || "Failed to update task",
+        title: tx("Update Failed", "Update Na Ho Saka"),
+        message: err.message || tx("Failed to update task", "Task update na ho saka"),
       });
-      Alert.alert("Error", err.message || "Failed to update task");
+      Alert.alert(
+        tx("Error", "Ghalti"),
+        err.message || tx("Failed to update task", "Task update na ho saka"),
+      );
     }
   };
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: "#F8FAFC" }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={[
         styles.container,
         {
@@ -486,45 +519,46 @@ export default function WorkerVaccinationsScreen() {
                 fontWeight: "800",
               }}
             >
-              Dawaai Register
+              {tx("Medicine Register", "Dawaai Register")}
             </Text>
           </View>
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-            Shed 1 • Choozay Ki Umar: Day {selectedDay}
+            {tx(`Shed 1 • Flock Age: Day ${selectedDay}`, `Shed 1 • Choozay Ki Umar: Din ${selectedDay}`)}
           </Text>
         </View>
 
         {/* Day Navigator */}
-        <View style={styles.dayPickerPill}>
+        <View style={[styles.dayPickerPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <TouchableOpacity
             onPress={() => setSelectedDay(Math.max(1, selectedDay - 1))}
             style={styles.dayNavArrow}
           >
-            <Ionicons name="chevron-back" size={16} color="#0F172A" />
+            <Ionicons name="chevron-back" size={16} color={colors.text} />
           </TouchableOpacity>
-          <Text style={styles.dayNavText}>Day {selectedDay}</Text>
+          <Text style={[styles.dayNavText, { color: colors.text }]}>{tx(`Day ${selectedDay}`, `Din ${selectedDay}`)}</Text>
           <TouchableOpacity
             onPress={() => setSelectedDay(Math.min(45, selectedDay + 1))}
             style={styles.dayNavArrow}
           >
-            <Ionicons name="chevron-forward" size={16} color="#0F172A" />
+            <Ionicons name="chevron-forward" size={16} color={colors.text} />
           </TouchableOpacity>
         </View>
       </View>
 
       {/* 2. Compact, Super-Easy Entry Box */}
-      <View style={styles.simpleEntryBox}>
-        <Text style={styles.boxLabel}>
-          Aaj Ki Dawaai (Day {selectedDay}):
+      <View style={[styles.simpleEntryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Text style={[styles.boxLabel, { color: colors.text }]}>
+          {tx(`Today's Medicine (Day ${selectedDay}):`, `Aaj Ki Dawaai (Din ${selectedDay}):`)}
         </Text>
 
         <TextInput
           value={medicineInput}
           onChangeText={setMedicineInput}
-          placeholder="Dawaai ka naam likhein (e.g. Biozyme + Growvite)..."
+          placeholder={tx("Enter medicine name (e.g. Biozyme + Growvite)...", "Dawaai ka naam likhein (e.g. Biozyme + Growvite)...")}
+          placeholderTextColor={colors.textMuted}
           multiline
           numberOfLines={2}
-          style={styles.simpleTextInput}
+          style={[styles.simpleTextInput, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
         />
 
         {/* Fast Chips: Single horizontal scroll row (neat, zero screen clutter) */}
@@ -534,47 +568,64 @@ export default function WorkerVaccinationsScreen() {
           style={styles.horizontalChipsRow}
           contentContainerStyle={{ gap: 6, paddingVertical: 4 }}
         >
-          {COMMON_MEDICINE_CHIPS.map((chip) => (
-            <TouchableOpacity
-              key={chip}
-              onPress={() => handleAddChip(chip)}
-              style={[
-                styles.minimalChip,
-                medicineInput.includes(chip) && styles.minimalChipActive,
-              ]}
-            >
-              <Text
+          {COMMON_MEDICINE_CHIPS.map((chip) => {
+            const isActive = medicineInput.includes(chip);
+            return (
+              <TouchableOpacity
+                key={chip}
+                onPress={() => handleAddChip(chip)}
                 style={[
-                  styles.minimalChipText,
-                  medicineInput.includes(chip) && styles.minimalChipTextActive,
+                  styles.minimalChip,
+                  {
+                    backgroundColor: isActive
+                      ? (mode === "dark" ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5")
+                      : colors.surface,
+                    borderColor: isActive ? colors.primary : colors.border,
+                  },
                 ]}
               >
-                + {chip}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.minimalChipText,
+                    {
+                      color: isActive ? colors.primary : colors.textSecondary,
+                      fontWeight: isActive ? "700" : "600",
+                    },
+                  ]}
+                >
+                  + {chip}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
 
         {/* Action Buttons: Ditto & Save side-by-side */}
         <View style={styles.buttonRow}>
           <TouchableOpacity
             onPress={handleDittoCopy}
-            style={styles.dittoButton}
+            style={[
+              styles.dittoButton,
+              {
+                backgroundColor: mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5",
+                borderColor: colors.primary,
+              },
+            ]}
           >
             <MaterialCommunityIcons
               name="content-copy"
               size={16}
-              color="#047857"
+              color={colors.primary}
               style={{ marginRight: 6 }}
             />
-            <Text style={styles.dittoButtonText}>
-              Kal Jaisi (Ditto)
+            <Text style={[styles.dittoButtonText, { color: colors.primary }]}>
+              {tx("Same as Yesterday", "Kal Jaisi (Ditto)")}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={handleSaveMedicine}
-            style={styles.saveButton}
+            style={[styles.saveButton, { backgroundColor: colors.primary }]}
           >
             <MaterialCommunityIcons
               name="check"
@@ -583,24 +634,30 @@ export default function WorkerVaccinationsScreen() {
               style={{ marginRight: 6 }}
             />
             <Text style={styles.saveButtonText}>
-              {submitting ? "Saving..." : "Mehfooz Karein"}
+              {submitting ? tx("Saving...", "Mehfooz Ho Raha Hai...") : tx("Save Medicine", "Dawaai Mehfooz Karein")}
             </Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {/* 3. The Digital Ruled Notebook Register Table (Clean & Paper-like) */}
-      <View style={styles.notebookCard}>
-        <View style={styles.notebookHeaderRow}>
-          <Text style={[styles.colHead, { width: 75 }]}>DATE</Text>
-          <Text style={[styles.colHead, { width: 45 }]}>DAY</Text>
+      <View style={[styles.notebookCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.notebookHeaderRow, { backgroundColor: "#1E293B" }]}>
+          <Text style={[styles.colHead, { width: 75 }]}>{tx("DATE", "TAREEKH")}</Text>
+          <Text style={[styles.colHead, { width: 45 }]}>{tx("DAY", "DIN")}</Text>
           <Text style={[styles.colHead, { flex: 1, textAlign: "left", paddingLeft: 8 }]}>
-            DAWAAI KI TAFSEEL
+            {tx("MEDICINE DETAILS", "DAWAAI KI TAFSEEL")}
           </Text>
         </View>
 
         {entries.map((item, idx) => {
           const isSelected = item.day === selectedDay;
+          const rowBg = isSelected
+            ? (mode === "dark" ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5")
+            : idx % 2 === 0
+              ? colors.card
+              : colors.surface;
+
           return (
             <TouchableOpacity
               key={item.day}
@@ -611,12 +668,9 @@ export default function WorkerVaccinationsScreen() {
               style={[
                 styles.notebookRow,
                 {
-                  backgroundColor: isSelected
-                    ? "#ECFDF5"
-                    : idx % 2 === 0
-                      ? "#FFFFFF"
-                      : "#F8FAFC",
-                  borderLeftColor: isSelected ? "#059669" : "transparent",
+                  backgroundColor: rowBg,
+                  borderBottomColor: colors.border,
+                  borderLeftColor: isSelected ? colors.primary : "transparent",
                   borderLeftWidth: isSelected ? 4 : 0,
                 },
               ]}
@@ -625,7 +679,7 @@ export default function WorkerVaccinationsScreen() {
                 <Text
                   style={[
                     styles.dateText,
-                    isSelected && { color: "#059669", fontWeight: "800" },
+                    { color: isSelected ? colors.primary : colors.textMuted },
                   ]}
                 >
                   {item.date}
@@ -636,7 +690,7 @@ export default function WorkerVaccinationsScreen() {
                 <Text
                   style={[
                     styles.dayText,
-                    isSelected && { color: "#059669", fontWeight: "800" },
+                    { color: isSelected ? colors.primary : colors.text },
                   ]}
                 >
                   {item.day}
@@ -652,7 +706,8 @@ export default function WorkerVaccinationsScreen() {
                 <Text
                   style={[
                     styles.medText,
-                    item.isDitto && { color: "#B45309", fontStyle: "italic", fontWeight: "700" },
+                    { color: item.isDitto ? (mode === "dark" ? "#FBBF24" : "#B45309") : colors.text },
+                    item.isDitto && { fontStyle: "italic", fontWeight: "700" },
                   ]}
                 >
                   {item.detail}
@@ -679,10 +734,8 @@ const styles = StyleSheet.create({
   dayPickerPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#CBD5E1",
     paddingHorizontal: 6,
     paddingVertical: 3,
   },
@@ -692,15 +745,12 @@ const styles = StyleSheet.create({
   dayNavText: {
     fontSize: 13,
     fontWeight: "800",
-    color: "#0F172A",
     paddingHorizontal: 8,
   },
   simpleEntryBox: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 10,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
     marginBottom: 14,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
@@ -711,41 +761,30 @@ const styles = StyleSheet.create({
   boxLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#334155",
     marginBottom: 6,
   },
   simpleTextInput: {
     borderWidth: 1,
-    borderColor: "#CBD5E1",
     borderRadius: 8,
     padding: 10,
     fontSize: 13,
-    color: "#0F172A",
-    backgroundColor: "#F8FAFC",
     minHeight: 46,
   },
   horizontalChipsRow: {
     marginVertical: 8,
   },
   minimalChip: {
-    backgroundColor: "#F1F5F9",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  minimalChipActive: {
-    backgroundColor: "#ECFDF5",
-    borderColor: "#10B981",
-  },
+  minimalChipActive: {},
   minimalChipText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#475569",
   },
   minimalChipTextActive: {
-    color: "#059669",
     fontWeight: "700",
   },
   buttonRow: {
@@ -758,14 +797,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ECFDF5",
     borderWidth: 1,
-    borderColor: "#10B981",
     borderRadius: 8,
     paddingVertical: 10,
   },
   dittoButtonText: {
-    color: "#047857",
     fontWeight: "700",
     fontSize: 12,
   },
@@ -774,7 +810,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#059669",
     borderRadius: 8,
     paddingVertical: 10,
   },
@@ -784,10 +819,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   notebookCard: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#CBD5E1",
     overflow: "hidden",
   },
   notebookHeaderRow: {
@@ -806,7 +839,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
     minHeight: 36,
     paddingHorizontal: 4,
   },
@@ -817,19 +849,16 @@ const styles = StyleSheet.create({
   },
   dateText: {
     fontSize: 11,
-    color: "#64748B",
     textAlign: "center",
     fontWeight: "600",
   },
   dayText: {
     fontSize: 11,
-    color: "#0F172A",
     textAlign: "center",
     fontWeight: "700",
   },
   medText: {
     fontSize: 12,
-    color: "#1E293B",
     lineHeight: 16,
   },
 });

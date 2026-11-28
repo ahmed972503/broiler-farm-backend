@@ -1,8 +1,8 @@
-# Broiler Farm Management System - User Guide (صارف رہنمائی)
+# Broiler Farm Management System - User Guide (Sarif Rehnumai)
 
 ---
 
-# Part 1: Worker Guide (شیڈ ورکر کے لیے رہنمائی - Roman Urdu)
+# Part 1: Worker Guide (Shed Worker Ke Liye Rehnumai - Roman Urdu)
 
 Ye application khas tor par Pakistan ke poultry farm workers ke liye banai gayi hai taake rozana ka khata paper register ki tarah sirf **60 seconds se kam waqt** mein darj ho sakay, chahay shed mein kamzor cellular network ho ya internet bilkul band ho.
 

@@ -48,9 +48,9 @@ export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 // Shed Schemas
 export const CreateShedSchema = z.object({
   name: z.string().min(2, "Shed name is required"),
-  shedNumber: z.number().int().min(1).max(20),
-  capacity: z.number().int().positive("Capacity must be positive"),
-  status: z.enum(SHED_STATUSES).default("empty"),
+  shedNumber: z.number().int().min(1).max(50).optional(),
+  capacity: z.number().int().positive("Capacity must be positive").default(5000).optional(),
+  status: z.enum(SHED_STATUSES).default("empty").optional(),
   assignedWorkerId: z.string().optional().nullable(),
   notes: z.string().optional(),
 });
@@ -78,6 +78,9 @@ export const CreateBatchSchema = z.object({
   chickRate: z.number().positive("Chick rate in PKR must be positive"),
 });
 export type CreateBatchInput = z.infer<typeof CreateBatchSchema>;
+
+export const UpdateBatchSchema = CreateBatchSchema.partial();
+export type UpdateBatchInput = z.infer<typeof UpdateBatchSchema>;
 
 export const CloseBatchSchema = z.object({
   closedAt: z

@@ -1,0 +1,13 @@
+**/node_modules/
+**/.gradle/
+**/build/
+**/.expo/
+**/.expo-shared/
+**/dist/
+**/web-build/
+apps/mobile/android/
+apps/mobile/ios/
+.git/
+*.lock
+*.class
+*.bin

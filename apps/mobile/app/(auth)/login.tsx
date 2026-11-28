@@ -23,14 +23,18 @@ import {
   initApiBaseUrl,
 } from "../../src/api/client";
 import { useTranslation } from "react-i18next";
-import { changeLanguage } from "../../src/i18n";
+import { changeLanguage, useLanguage } from "../../src/i18n";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function LoginScreen() {
+  const router = useRouter();
   const { colors, spacing, typography, borderRadius, mode, toggleTheme } =
     useTheme();
   const { setAuth } = useAuthStore();
   const { t, i18n } = useTranslation();
+  const { tx } = useLanguage();
   const insets = useSafeAreaInsets();
   const statusBarHeight =
     Platform.OS === "android"
@@ -114,28 +118,39 @@ export default function LoginScreen() {
       if (res.success && res.data) {
         showToast({
           type: "success",
-          title: "Khush Amdeed!",
-          message: `${res.data.user.name || "Aap"} kamyabi se login ho gaye hain.`,
+          title: tx("Welcome!", "Khush Amdeed!"),
+          message: tx(
+            `${res.data.user.name || "You"} logged in successfully.`,
+            `${res.data.user.name || "Aap"} kamyabi se login ho gaye hain.`,
+          ),
         });
         await setAuth(
           res.data.user,
           res.data.accessToken,
           res.data.refreshToken,
         );
+        const targetRoute = res.data.user?.role === "admin" ? "/(admin)/dashboard" : "/(worker)/today";
+        await AsyncStorage.setItem("@broiler_farm_last_route", targetRoute);
+        router.replace(targetRoute as any);
       } else {
         const errMsg = res.error || t("auth.invalidCredentials");
         showToast({
           type: "error",
-          title: "Login Failed",
+          title: tx("Login Failed", "Login Na Ho Saka"),
           message: errMsg,
         });
         setError(errMsg);
       }
     } catch (err: any) {
-      const errMsg = err.message || "Login failed. Please check network.";
+      const errMsg =
+        err.message ||
+        tx(
+          "Login failed. Please check network.",
+          "Login na ho saka. Baraye meharbani internet check karein.",
+        );
       showToast({
         type: "error",
-        title: "Network / Server Error",
+        title: tx("Network / Server Error", "Network / Server Ghalti"),
         message: errMsg,
       });
       setError(errMsg);
@@ -210,15 +225,42 @@ export default function LoginScreen() {
             onPress={toggleLanguage}
             activeOpacity={0.8}
             style={[
-              styles.chipButton,
-              { borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 4, paddingVertical: 2, flexDirection: "row", alignItems: "center" },
+              styles.langTogglePill,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+              },
             ]}
           >
-            <View style={{ backgroundColor: i18n.language === "en" ? "#059669" : "transparent", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 }}>
-              <Text style={{ color: i18n.language === "en" ? "#FFFFFF" : "#64748B", fontSize: typography.sizes.xs, fontWeight: "800" }}>EN</Text>
+            <View
+              style={[
+                styles.langSegment,
+                i18n.language === "en" && styles.langSegmentActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.langSegmentText,
+                  i18n.language === "en" && styles.langSegmentTextActive,
+                ]}
+              >
+                EN
+              </Text>
             </View>
-            <View style={{ backgroundColor: i18n.language === "ur" ? "#059669" : "transparent", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 }}>
-              <Text style={{ color: i18n.language === "ur" ? "#FFFFFF" : "#64748B", fontSize: typography.sizes.xs, fontWeight: "800" }}>UR</Text>
+            <View
+              style={[
+                styles.langSegment,
+                i18n.language === "ur" && styles.langSegmentActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.langSegmentText,
+                  i18n.language === "ur" && styles.langSegmentTextActive,
+                ]}
+              >
+                UR
+              </Text>
             </View>
           </TouchableOpacity>
 
@@ -759,6 +801,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     marginLeft: 8,
+  },
+  langTogglePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 2,
+    marginLeft: 8,
+    overflow: "hidden",
+  },
+  langSegment: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 14,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  langSegmentActive: {
+    backgroundColor: "#059669",
+    borderRadius: 14,
+    overflow: "hidden",
+  },
+  langSegmentText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#64748B",
+  },
+  langSegmentTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "900",
   },
   brandContainer: {
     alignItems: "center",

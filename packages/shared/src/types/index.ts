@@ -347,6 +347,7 @@ export type ExpenseCategory =
   | "fuel_generator"
   | "transport"
   | "maintenance"
+  | "food_tea"
   | "misc";
 
 export type PaymentMethod = "cash" | "bank_transfer" | "check" | "other";

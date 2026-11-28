@@ -749,6 +749,7 @@ const ExpenseSchema = new Schema<IExpense>(
         "fuel_generator",
         "transport",
         "maintenance",
+        "food_tea",
         "misc",
       ],
       required: true,

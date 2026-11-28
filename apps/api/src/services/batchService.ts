@@ -119,6 +119,66 @@ export class BatchService {
   }
 
   /**
+   * Updates an existing flock batch details (e.g. chicks count, rate, dates, breed, supplier)
+   * and synchronizes the associated chick purchase expense and audit log.
+   */
+  static async updateBatch(params: {
+    batchId: string;
+    batchNumber?: string;
+    shedId?: string;
+    chicksPlaced?: number;
+    placementDate?: string;
+    expectedCloseDate?: string;
+    supplier?: string;
+    breed?: string;
+    chickRate?: number;
+    userId: string;
+  }): Promise<IBatch> {
+    const batch = await Batch.findById(params.batchId);
+    if (!batch) {
+      throw new Error("Flock batch not found");
+    }
+
+    const oldState = batch.toObject();
+
+    if (params.batchNumber) batch.batchNumber = params.batchNumber.trim();
+    if (params.chicksPlaced && params.chicksPlaced > 0) batch.chicksPlaced = params.chicksPlaced;
+    if (params.placementDate) batch.placementDate = params.placementDate;
+    if (params.expectedCloseDate) batch.expectedCloseDate = params.expectedCloseDate;
+    if (params.supplier) batch.supplier = params.supplier.trim();
+    if (params.breed) batch.breed = params.breed.trim();
+    if (params.chickRate !== undefined && params.chickRate >= 0) batch.chickRate = params.chickRate;
+
+    // Recalculate initial cost
+    batch.initialCost = roundTo(batch.chicksPlaced * batch.chickRate, 2);
+
+    await batch.save();
+
+    // Also update associated chicks expense if exists
+    await Expense.findOneAndUpdate(
+      { batchId: batch._id, category: "chicks" },
+      {
+        amount: batch.initialCost,
+        date: batch.placementDate,
+        paidTo: batch.supplier,
+        description: `Chick placement purchase: ${batch.chicksPlaced} chicks @ PKR ${batch.chickRate} from ${batch.supplier}`,
+      }
+    );
+
+    // Audit log
+    await logAuditEvent({
+      entityType: "Batch",
+      entityId: batch._id.toString(),
+      action: "UPDATE",
+      performedBy: params.userId,
+      oldState,
+      newState: batch.toObject(),
+    });
+
+    return batch;
+  }
+
+  /**
    * Closes a flock batch, calculating final FCR, Mortality, Costs, Sales, Profit, and EPEF
    */
   static async closeBatch(params: {

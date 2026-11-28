@@ -49,7 +49,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: "batches",
     labelKey: "nav.batches",
-    fallbackLabel: "Batches / Flocks",
+    fallbackLabel: "Flocks",
     renderIcon: (color) => (
       <MaterialCommunityIcons name="egg-outline" size={18} color={color} />
     ),
@@ -85,7 +85,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: "reports",
     labelKey: "nav.reports",
-    fallbackLabel: "Reports & Export",
+    fallbackLabel: "Reports",
     renderIcon: (color) => (
       <Ionicons name="document-text-outline" size={18} color={color} />
     ),
@@ -94,7 +94,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: "alerts",
     labelKey: "nav.alerts",
-    fallbackLabel: "Alerts Center",
+    fallbackLabel: "Alerts Engine",
     renderIcon: (color) => (
       <Ionicons name="notifications-outline" size={18} color={color} />
     ),
@@ -324,13 +324,41 @@ export default function AdminLayout() {
               activeOpacity={0.8}
               style={[
                 styles.headerButton,
-                { backgroundColor: colors.surface, borderColor: colors.border, paddingHorizontal: 4, paddingVertical: 2, flexDirection: "row", alignItems: "center" },
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  padding: 2,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  borderRadius: 20,
+                  overflow: "hidden",
+                },
               ]}
             >
-              <View style={{ backgroundColor: i18n.language === "en" ? "#059669" : "transparent", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 }}>
+              <View
+                style={{
+                  backgroundColor: i18n.language === "en" ? "#059669" : "transparent",
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 14,
+                  overflow: "hidden",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
                 <Text style={{ color: i18n.language === "en" ? "#FFFFFF" : "#64748B", fontSize: typography.sizes.xs, fontWeight: "800" }}>EN</Text>
               </View>
-              <View style={{ backgroundColor: i18n.language === "ur" ? "#059669" : "transparent", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 }}>
+              <View
+                style={{
+                  backgroundColor: i18n.language === "ur" ? "#059669" : "transparent",
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 14,
+                  overflow: "hidden",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
                 <Text style={{ color: i18n.language === "ur" ? "#FFFFFF" : "#64748B", fontSize: typography.sizes.xs, fontWeight: "800" }}>UR</Text>
               </View>
             </TouchableOpacity>
@@ -427,7 +455,7 @@ export default function AdminLayout() {
                     fontWeight: typography.weights.bold,
                   }}
                 >
-                  Logout (لاگ آؤٹ)
+                  {i18n.language === "ur" ? "Bahir Niklein" : "Logout"}
                 </Text>
               </TouchableOpacity>
             </View>

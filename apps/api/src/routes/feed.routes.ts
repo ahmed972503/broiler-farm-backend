@@ -14,12 +14,14 @@ const router = Router();
 router.use(authenticate);
 
 router.get("/stock", FeedController.getStock);
+router.get("/purchases", requireAdmin, FeedController.getPurchases);
 router.post(
   "/purchases",
   requireAdmin,
   validateBody(CreateFeedPurchaseSchema),
   FeedController.createPurchase,
 );
+router.get("/issues", requireAdmin, FeedController.getIssues);
 router.post(
   "/issues",
   requireAdmin,

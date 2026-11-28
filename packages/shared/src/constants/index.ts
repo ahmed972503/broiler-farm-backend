@@ -159,5 +159,6 @@ export const EXPENSE_CATEGORIES = [
   "fuel_generator",
   "transport",
   "maintenance",
+  "food_tea",
   "misc",
 ] as const;

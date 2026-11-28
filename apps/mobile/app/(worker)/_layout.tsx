@@ -34,6 +34,17 @@ export default function WorkerLayout() {
 
   const isUrdu = i18n.language === "ur";
 
+  const rawShed = user?.assignedShedId;
+  const shedIdStr =
+    (typeof rawShed === "object" && rawShed ? (rawShed.id || rawShed._id) : null) ||
+    (typeof rawShed === "string" ? rawShed : null) ||
+    (typeof user?.shed === "string" ? user?.shed : user?.shed?.id) ||
+    "";
+  const assignedShedName =
+    (typeof rawShed === "object" && rawShed ? rawShed.name : null) ||
+    user?.shed?.name ||
+    (shedIdStr.includes("004") ? "Shed 4" : shedIdStr.includes("003") ? "Shed 3" : shedIdStr.includes("002") || user?.username === "worker2" ? "Shed 2" : "Shed 1");
+
   return (
     <View
       style={{
@@ -71,7 +82,7 @@ export default function WorkerLayout() {
                 },
               ]}
             >
-              {user?.shed?.name || (isUrdu ? "SHED MIL GAYA" : "SHED ASSIGNED")}
+              {isUrdu ? `${assignedShedName.toUpperCase()} (MUTA'AYAN)` : `${assignedShedName.toUpperCase()} (ASSIGNED)`}
             </Text>
             <Text
               numberOfLines={1}
@@ -155,6 +166,7 @@ export default function WorkerLayout() {
               { backgroundColor: colors.dangerBg, borderColor: colors.danger },
             ]}
           >
+            <Ionicons name="log-out-outline" size={13} color={colors.danger} style={{ marginRight: 3 }} />
             <Text
               style={{
                 color: colors.danger,
@@ -162,7 +174,7 @@ export default function WorkerLayout() {
                 fontWeight: typography.weights.bold,
               }}
             >
-              {isUrdu ? "Bahir Niklein" : "Logout"}
+              {isUrdu ? "Niklein" : "Logout"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -274,17 +286,23 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 2,
     marginLeft: 6,
+    overflow: "hidden",
   },
   langSegment: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 12,
+    borderRadius: 14,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
   },
   langSegmentActive: {
     backgroundColor: "#059669",
+    borderRadius: 14,
+    overflow: "hidden",
   },
   langSegmentText: {
     fontSize: 10,
@@ -303,9 +321,11 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   logoutButton: {
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: 1,
     borderRadius: 16,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 5,
     marginLeft: 6,
   },

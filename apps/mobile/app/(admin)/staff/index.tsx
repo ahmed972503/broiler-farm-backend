@@ -16,15 +16,23 @@ import {
   Input,
   StatCard,
   showToast,
+  LoadingScreen,
 } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { useTranslation } from "react-i18next";
 
 export default function StaffManagementScreen() {
   const { colors, typography, spacing } = useTheme();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [staffList, setStaffList] = useState<any[]>([]);
-  const [wageSummaries, setWageSummaries] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedStaff = getCachedApiData("/api/staff");
+  const [staffList, setStaffList] = useState<any[]>(cachedStaff || []);
+  const [wageSummaries, setWageSummaries] = useState<any[]>(
+    getCachedApiData("/api/staff/wages") || []
+  );
+  const [loading, setLoading] = useState(!cachedStaff);
   const [refreshing, setRefreshing] = useState(false);
 
   // Advance Modal
@@ -109,6 +117,15 @@ export default function StaffManagementScreen() {
     }
   };
 
+  if (loading && staffList.length === 0) {
+    return (
+      <LoadingScreen
+        message="Loading Staff & Payroll..."
+        subMessage="Fetching worker wages, attendance and advances ledger..."
+      />
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -139,13 +156,15 @@ export default function StaffManagementScreen() {
             fontWeight: typography.weights.heavy,
           }}
         >
-          Staff & Wages (Mulazmeen & Tankhwah)
+          {tx("Staff & Wages", "Mulazmeen Aur Tankhwah")}
         </Text>
         <Text
           style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}
         >
-          Attendance tracking, daily wages, cash advances, and monthly payroll
-          statements
+          {tx(
+            "Attendance tracking, daily wages, cash advances, and monthly payroll statements",
+            "Hazri ka record, rozana dihari, peshgi advance aur mahana tankhwah"
+          )}
         </Text>
       </View>
 

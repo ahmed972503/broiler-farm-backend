@@ -239,6 +239,15 @@ export class NeonUserRepository {
       [id, user.username.toLowerCase().trim(), user.passwordHash, user.name, user.phone, user.role, user.assignedShedId || null]
     );
     const row = res.rows[0];
+
+    // If worker was assigned a shed during creation, link shed to worker
+    if (user.assignedShedId) {
+      await p.query(
+        `UPDATE sheds SET assigned_worker_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [id, user.assignedShedId]
+      );
+    }
+
     return { ...row, _id: row.id };
   }
 
@@ -246,9 +255,91 @@ export class NeonUserRepository {
     const p = getPostgresPool();
     if (!p) return;
     await p.query(
+      `UPDATE sheds SET assigned_worker_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE assigned_worker_id = $1`,
+      [userId]
+    );
+    await p.query(
       `UPDATE users SET assigned_shed_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
       [shedId, userId]
     );
+    if (shedId) {
+      await p.query(
+        `UPDATE sheds SET assigned_worker_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [userId, shedId]
+      );
+    }
+  }
+
+  static async update(
+    id: string,
+    updates: {
+      name?: string;
+      phone?: string;
+      role?: string;
+      username?: string;
+      assignedShedId?: string | null;
+    }
+  ): Promise<NeonUser | null> {
+    const p = getPostgresPool();
+    if (!p) return null;
+    const fields: string[] = [];
+    const values: any[] = [];
+    let idx = 1;
+
+    if (updates.name !== undefined) {
+      fields.push(`name = $${idx++}`);
+      values.push(updates.name);
+    }
+    if (updates.phone !== undefined) {
+      fields.push(`phone = $${idx++}`);
+      values.push(updates.phone);
+    }
+    if (updates.role !== undefined) {
+      fields.push(`role = $${idx++}`);
+      values.push(updates.role);
+    }
+    if (updates.username !== undefined) {
+      fields.push(`username = $${idx++}`);
+      values.push(updates.username.toLowerCase().trim());
+    }
+    if (updates.assignedShedId !== undefined) {
+      fields.push(`assigned_shed_id = $${idx++}`);
+      values.push(updates.assignedShedId || null);
+    }
+
+    if (fields.length > 0) {
+      fields.push(`updated_at = CURRENT_TIMESTAMP`);
+      values.push(id);
+      const query = `UPDATE users SET ${fields.join(", ")} WHERE id = $${idx} RETURNING *`;
+      await p.query(query, values);
+    }
+
+    // If assignedShedId was changed, sync sheds table
+    if (updates.assignedShedId !== undefined) {
+      await p.query(
+        `UPDATE sheds SET assigned_worker_id = NULL WHERE assigned_worker_id = $1`,
+        [id]
+      );
+      if (updates.assignedShedId) {
+        await p.query(
+          `UPDATE sheds SET assigned_worker_id = $1 WHERE id = $2`,
+          [id, updates.assignedShedId]
+        );
+      }
+    }
+
+    return await this.findById(id);
+  }
+
+  static async delete(id: string): Promise<boolean> {
+    const p = getPostgresPool();
+    if (!p) return false;
+    await p.query(
+      `UPDATE sheds SET assigned_worker_id = NULL WHERE assigned_worker_id = $1`,
+      [id]
+    );
+    const res = await p.query(`DELETE FROM users WHERE id = $1`, [id]);
+    return (res.rowCount || 0) > 0;
   }
 }
 
@@ -276,11 +367,11 @@ export class NeonShedRepository {
              s.status, s.notes, s.created_at as "createdAt", s.updated_at as "updatedAt",
              u.id as "w_id", u.name as "w_name", u.phone as "w_phone", u.username as "w_username"
       FROM sheds s
-      LEFT JOIN users u ON s.assigned_worker_id = u.id
+      LEFT JOIN users u ON (s.assigned_worker_id = u.id OR (s.assigned_worker_id IS NULL AND u.assigned_shed_id = s.id))
     `;
     const params: any[] = [];
     if (workerId) {
-      query += ` WHERE s.assigned_worker_id = $1`;
+      query += ` WHERE (s.assigned_worker_id = $1 OR u.id = $1)`;
       params.push(workerId);
     }
     query += ` ORDER BY s.shed_number ASC`;
@@ -311,7 +402,7 @@ export class NeonShedRepository {
               s.status, s.notes, s.created_at as "createdAt", s.updated_at as "updatedAt",
               u.id as "w_id", u.name as "w_name", u.phone as "w_phone", u.username as "w_username"
        FROM sheds s
-       LEFT JOIN users u ON s.assigned_worker_id = u.id
+       LEFT JOIN users u ON (s.assigned_worker_id = u.id OR (s.assigned_worker_id IS NULL AND u.assigned_shed_id = s.id))
        WHERE s.id = $1 LIMIT 1`,
       [id]
     );
@@ -337,13 +428,17 @@ export class NeonShedRepository {
   static async create(shed: {
     name?: string;
     capacity?: number;
+    shedNumber?: number;
     assignedWorkerId?: string | null;
     notes?: string;
   }): Promise<any> {
     const p = getPostgresPool();
     if (!p) throw new Error("Neon Postgres pool not initialized");
-    const maxNumRes = await p.query("SELECT COALESCE(MAX(shed_number), 0) + 1 as next_num FROM sheds");
-    const nextNum = parseInt(maxNumRes.rows[0].next_num, 10);
+    let nextNum = shed.shedNumber;
+    if (!nextNum || nextNum <= 0) {
+      const maxNumRes = await p.query("SELECT COALESCE(MAX(shed_number), 0) + 1 as next_num FROM sheds");
+      nextNum = parseInt(maxNumRes.rows[0].next_num, 10);
+    }
     const id = `shed_00${nextNum}_${Date.now()}`;
     const name = shed.name?.trim() || `Shed ${nextNum}`;
     const capacity = shed.capacity || 5000;
@@ -352,6 +447,7 @@ export class NeonShedRepository {
     const res = await p.query(
       `INSERT INTO sheds (id, shed_number, name, capacity, assigned_worker_id, notes, status)
        VALUES ($1, $2, $3, $4, $5, $6, 'active')
+       ON CONFLICT (shed_number) DO UPDATE SET name = EXCLUDED.name, capacity = EXCLUDED.capacity, assigned_worker_id = EXCLUDED.assigned_worker_id
        RETURNING id, shed_number as "shedNumber", name, capacity, assigned_worker_id as "assignedWorkerId", status`,
       [id, nextNum, name, capacity, assignedWorkerId, shed.notes || ""]
     );
@@ -366,6 +462,18 @@ export class NeonShedRepository {
   static async assignWorker(shedId: string, workerId: string | null): Promise<void> {
     const p = getPostgresPool();
     if (!p) return;
+    // Clear old user that was assigned to this shed
+    await p.query(
+      `UPDATE users SET assigned_shed_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE assigned_shed_id = $1`,
+      [shedId]
+    );
+    // If workerId was assigned to another shed, unassign that shed
+    if (workerId) {
+      await p.query(
+        `UPDATE sheds SET assigned_worker_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE assigned_worker_id = $1 AND id != $2`,
+        [workerId, shedId]
+      );
+    }
     await p.query(
       `UPDATE sheds SET assigned_worker_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
       [workerId, shedId]
@@ -395,5 +503,24 @@ export class NeonShedRepository {
       [name, capacity, status, notes, id]
     );
     return await this.findById(id);
+  }
+
+  static async delete(id: string): Promise<boolean> {
+    const p = getPostgresPool();
+    if (!p) throw new Error("Neon Postgres pool not initialized");
+
+    // 1. Unassign any worker assigned to this shed
+    await p.query(
+      `UPDATE users SET assigned_shed_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE assigned_shed_id = $1`,
+      [id]
+    );
+
+    // 2. Delete the shed record
+    const res = await p.query(
+      `DELETE FROM sheds WHERE id = $1 RETURNING id`,
+      [id]
+    );
+
+    return (res.rowCount || 0) > 0;
   }
 }

@@ -114,7 +114,7 @@ export async function scheduleVaccinationReminder(taskName: string, hour: number
   const newReminder: ScheduledReminder = {
     id,
     title: "💉 Dawaai / Teeka Reminder!",
-    body: `${taskName} ka waqt ho gaya hai. Register mein اندراج karein.`,
+    body: `${taskName} ka waqt ho gaya hai. Register mein entry darj karein.`,
     hour,
     minute,
     repeats: false,

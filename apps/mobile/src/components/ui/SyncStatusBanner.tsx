@@ -12,6 +12,7 @@ import { useAuthStore } from "../../store/useAuthStore";
 import { API_BASE_URL } from "../../api/client";
 import { useTranslation } from "react-i18next";
 import { showToast } from "./Toast";
+import { useLanguage } from "../../i18n";
 
 export const SyncStatusBanner: React.FC = () => {
   const { colors, spacing, typography, borderRadius } = useTheme();
@@ -19,26 +20,35 @@ export const SyncStatusBanner: React.FC = () => {
     useSyncStore();
   const { token, user } = useAuthStore();
   const { t } = useTranslation();
+  const { tx } = useLanguage();
 
   const handleSyncPress = async () => {
     if (token && user) {
       showToast({
         type: "info",
-        title: "Syncing Data...",
-        message: "Server ke sath data sync ho raha hai.",
+        title: tx("Syncing Data...", "Data Sync Ho Raha Hai..."),
+        message: tx("Syncing data with cloud server.", "Server ke sath data sync ho raha hai."),
       });
       const ok = await syncWithServer(API_BASE_URL, token, user.id);
       if (ok) {
         showToast({
           type: "success",
-          title: "Sync Kamyab!",
-          message: "Tamam offline data cloud server par mehfooz ho gaya.",
+          title: tx("Sync Successful!", "Sync Kamyab!"),
+          message: tx(
+            "All offline data saved to cloud server.",
+            "Tamam offline data cloud server par mehfooz ho gaya.",
+          ),
         });
       } else {
         showToast({
           type: "error",
-          title: "Sync Failed",
-          message: syncError || "Server connect nahi ho saka. Data phone mein mehfooz hai.",
+          title: tx("Sync Failed", "Sync Na Ho Saka"),
+          message:
+            syncError ||
+            tx(
+              "Could not connect to server. Data remains safe on device.",
+              "Server connect nahi ho saka. Data phone mein mehfooz hai.",
+            ),
         });
       }
     }
@@ -125,8 +135,8 @@ export const SyncStatusBanner: React.FC = () => {
             {isSyncing
               ? t("sync.syncing")
               : syncError
-                ? `${syncError} - Tap to retry`
-                : `${pendingCount} ${t("sync.pendingChanges")} - Tap to Sync`}
+                ? `${syncError} - ${tx("Tap to retry", "Dobara koshish karein")}`
+                : `${pendingCount} ${t("sync.pendingChanges")} - ${tx("Tap to Sync", "Sync Karein")}`}
           </Text>
         </View>
       </View>

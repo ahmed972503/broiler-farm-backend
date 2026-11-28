@@ -11,16 +11,21 @@ import {
 } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, showToast } from "../../../src/components/ui";
-import { apiFetch, API_BASE_URL } from "../../../src/api/client";
+import { apiFetch, API_BASE_URL, getCachedApiData } from "../../../src/api/client";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 
 export default function ReportsScreen() {
   const { colors, typography, spacing } = useTheme();
   const { token } = useAuthStore();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [batches, setBatches] = useState<any[]>([]);
-  const [selectedBatchId, setSelectedBatchId] = useState("");
+  const cachedBatches = getCachedApiData("/api/batches");
+  const [batches, setBatches] = useState<any[]>(cachedBatches || []);
+  const [selectedBatchId, setSelectedBatchId] = useState(() => (cachedBatches && cachedBatches[0]?._id) || "");
   const [selectedReportType, setSelectedReportType] = useState("weekly_paper");
   const [reportData, setReportData] = useState<any>(null);
   const [partyLedgerData, setPartyLedgerData] = useState<any[]>([]);
@@ -208,12 +213,7 @@ export default function ReportsScreen() {
         >
           Reports & Register Registers (PDF & CSV)
         </Text>
-        <Text
-          style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}
-        >
-          Mirroring Pakistan Farm Paper Registers: Daily Sheet, Weekly Flock
-          Summary, & Feed Party Ledger
-        </Text>
+
       </View>
 
       {/* Report Types Bar */}
@@ -268,7 +268,7 @@ export default function ReportsScreen() {
       {(selectedReportType === "weekly_paper" ||
         selectedReportType === "daily_paper" ||
         selectedReportType === "batch") &&
-      batches.length > 0 ? (
+        batches.length > 0 ? (
         <View style={{ marginBottom: 12 }}>
           <Text
             style={{
@@ -555,7 +555,7 @@ export default function ReportsScreen() {
             <Text
               style={{ color: colors.primary, fontSize: 16, fontWeight: "800" }}
             >
-              DAILY REGISTER (Rozana Register - 45 Days)
+              {tx("DAILY FLOCK REGISTER (45 Days)", "ROZANA FLOCK REGISTER (45 Din)")}
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
               Batch: {reportData.batchNumber} • Chicks:{" "}
@@ -1083,9 +1083,9 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
     ...(Platform.OS === "web"
       ? ({
-          outlineStyle: "none",
-          outlineWidth: 0,
-        } as any)
+        outlineStyle: "none",
+        outlineWidth: 0,
+      } as any)
       : {}),
   },
   gridHeaderRow: {

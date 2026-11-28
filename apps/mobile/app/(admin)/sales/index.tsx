@@ -10,16 +10,21 @@ import {
   Switch,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { calculateLiftingBirds } from "@broiler/shared";
+import { useTranslation } from "react-i18next";
 
 export default function SalesScreen() {
   const { colors, typography, spacing } = useTheme();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [sales, setSales] = useState<any[]>([]);
-  const [sheds, setSheds] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedSales = getCachedApiData("/api/sales");
+  const [sales, setSales] = useState<any[]>(cachedSales || []);
+  const [sheds, setSheds] = useState<any[]>(getCachedApiData("/api/sheds") || []);
+  const [loading, setLoading] = useState(!cachedSales);
   const [refreshing, setRefreshing] = useState(false);
 
   // Lifting consistency state
@@ -242,6 +247,15 @@ export default function SalesScreen() {
     }
   };
 
+  if (loading && sales.length === 0) {
+    return (
+      <LoadingScreen
+        message={tx("Loading Sales & Lifting Records...", "Lifting Aur Sales Ka Record Load Ho Raha Hai...")}
+        subMessage={tx("Fetching buyer payments, consistency checks and lifting logs", "Kharidar ki adayigi, wazan aur lifting ka hisab...")}
+      />
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -273,7 +287,7 @@ export default function SalesScreen() {
               fontWeight: typography.weights.heavy,
             }}
           >
-            Bird Catching & Lifting Notes (Gari Bharai)
+            {tx("Bird Catching & Lifting Notes", "Gari Bharai & Sale")}
           </Text>
           <Text
             style={{
@@ -281,8 +295,10 @@ export default function SalesScreen() {
               fontSize: typography.sizes.sm,
             }}
           >
-            Partial lifting lots, auto-calculated bird counts, and consistency
-            reconciliation
+            {tx(
+              "Partial lifting lots, auto-calculated bird counts, and consistency reconciliation",
+              "Choozon ki farokht, wazan aur gari bharai ka mukammal hisab"
+            )}
           </Text>
         </View>
 
@@ -593,7 +609,7 @@ export default function SalesScreen() {
           />
           <Input
             testID="vehicle-no-input"
-            label="Vehicle Number (Gaari No.)"
+            label={tx("Vehicle Number", "Gaari Ka Number")}
             placeholder="e.g. LES-1234"
             value={vehicleNo}
             onChangeText={setVehicleNo}

@@ -71,9 +71,28 @@ export class ShedController {
     try {
       const neonShed = await NeonShedRepository.findById(req.params.id);
       if (neonShed) {
-        let activeBatch = null;
+        let activeBatch: any = null;
         if (neonShed.currentBatchId) {
-          activeBatch = await Batch.findById(neonShed.currentBatchId);
+          const batch = await Batch.findById(neonShed.currentBatchId);
+          if (batch) {
+            const placement = new Date(batch.placementDate);
+            const today = new Date();
+            const ageInDays = Math.max(
+              1,
+              Math.ceil((today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24))
+            );
+            const records = await DailyRecord.find({ batchId: batch._id || batch.id });
+            const totalMortality = records.reduce((sum: number, r: any) => sum + (r.mortalityCount || 0), 0);
+            const totalCulls = records.reduce((sum: number, r: any) => sum + (r.culls || 0), 0);
+            const birdsRemaining = Math.max(0, (batch.chicksPlaced || 0) - totalMortality - totalCulls);
+            const batchObj = typeof batch.toObject === "function" ? batch.toObject() : batch;
+            activeBatch = {
+              ...batchObj,
+              ageInDays,
+              birdsRemaining,
+              cumulativeMortality: totalMortality,
+            };
+          }
         }
         res.json({
           success: true,
@@ -108,6 +127,71 @@ export class ShedController {
         return;
       }
       res.status(404).json({ success: false, error: "Shed not found" });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async deleteShed(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const shedId = req.params.id;
+      const neonShed = await NeonShedRepository.findById(shedId);
+
+      if (!neonShed) {
+        res.status(404).json({ success: false, error: "Shed not found" });
+        return;
+      }
+
+      // 1. Strict Constraint: Check if shed has an active batch in currentBatchId
+      if (neonShed.currentBatchId) {
+        const batch = await Batch.findById(neonShed.currentBatchId);
+        if (batch && batch.status === "active") {
+          res.status(400).json({
+            success: false,
+            error: `Cannot delete ${neonShed.name}. An active flock (${batch.batchNumber || "Flock"}) is currently running in this shed. You must harvest or close the flock first.`,
+          });
+          return;
+        }
+      }
+
+      // 2. Strict Constraint: Check if any Batch has status 'active' for this shed
+      const activeBatch = await Batch.findOne({
+        shedId: neonShed.id,
+        status: "active",
+      });
+      if (activeBatch) {
+        res.status(400).json({
+          success: false,
+          error: `Cannot delete ${neonShed.name}. An active batch (${activeBatch.batchNumber}) is in progress on this shed. Please close or harvest it before deleting.`,
+        });
+        return;
+      }
+
+      // Safe to delete: Delete from Neon Postgres
+      await NeonShedRepository.delete(shedId);
+
+      // Clean up in Mongo mock if present
+      try {
+        await Shed.findByIdAndDelete(shedId);
+      } catch {
+        // ignore
+      }
+
+      // Log Audit Event
+      if (req.user) {
+        await logAuditEvent({
+          performedBy: req.user.id || req.user._id?.toString() || "admin",
+          action: "DELETE",
+          entityType: "SHED",
+          entityId: shedId,
+          previousState: { shedName: neonShed.name, capacity: neonShed.capacity },
+        }).catch(() => {});
+      }
+
+      res.json({
+        success: true,
+        message: `${neonShed.name} has been deleted successfully.`,
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

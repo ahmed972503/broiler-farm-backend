@@ -12,5 +12,10 @@
     "noImplicitAny": false,
     "baseUrl": "."
   },
-  "exclude": ["node_modules", "dist", "neon.ts"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "neon.ts"
+  ],
+  "extends": "expo/tsconfig.base"
 }

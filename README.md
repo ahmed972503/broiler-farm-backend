@@ -1,4 +1,4 @@
-# 🐔 Broiler Farm Management System (پولٹری فارم مینجمنٹ سسٹم)
+# 🐔 Broiler Farm Management System (Broiler Farm Khata)
 
 A production-grade, offline-first mobile application and responsive web admin system purpose-built for commercial broiler chicken operations. Engineered specifically for farm environments with unreliable or zero cellular connectivity (such as enclosed metal poultry sheds) and tailored for high-speed operation by non-technical farm workers alongside comprehensive flock analytics for the farm owner.
 

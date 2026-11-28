@@ -120,6 +120,7 @@ export const Input: React.FC<InputProps> = ({
         />
         {suffix ? (
           <Text
+            numberOfLines={1}
             style={[
               styles.suffix,
               {
@@ -127,6 +128,7 @@ export const Input: React.FC<InputProps> = ({
                 fontSize: typography.sizes.sm,
                 fontWeight: typography.weights.medium,
                 marginLeft: spacing.xs,
+                flexShrink: 0,
               },
             ]}
           >
@@ -180,11 +182,14 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 10,
     borderWidth: 0,
     backgroundColor: "transparent",
   },
-  suffix: {},
+  suffix: {
+    flexShrink: 0,
+  },
   errorText: {
     fontWeight: "500",
   },

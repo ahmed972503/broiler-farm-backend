@@ -9,15 +9,16 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { Card, Badge, Button, LoadingScreen } from "../../../src/components/ui";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
 
 export default function BatchesListScreen() {
   const { colors, typography, spacing } = useTheme();
   const router = useRouter();
 
-  const [batches, setBatches] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedBatches = getCachedApiData("/api/batches");
+  const [batches, setBatches] = useState<any[]>(cachedBatches || []);
+  const [loading, setLoading] = useState(!cachedBatches);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<"all" | "active" | "closed">("all");
 
@@ -44,6 +45,15 @@ export default function BatchesListScreen() {
     if (filter === "closed") return b.status === "closed";
     return true;
   });
+
+  if (loading && batches.length === 0) {
+    return (
+      <LoadingScreen
+        message="Loading Flocks & Batches..."
+        subMessage="Fetching active and closed broiler flocks..."
+      />
+    );
+  }
 
   return (
     <ScrollView

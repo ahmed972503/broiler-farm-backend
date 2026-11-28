@@ -23,5 +23,10 @@ router.put(
   validateBody(UpdateShedSchema),
   ShedController.updateShed,
 );
+router.delete(
+  "/:id",
+  requireAdmin,
+  ShedController.deleteShed,
+);
 
 export default router;

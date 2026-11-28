@@ -389,4 +389,87 @@ export class AuthController {
       res.status(500).json({ success: false, error: err.message });
     }
   }
+
+  static async updateUser(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { name, phone, role, username, assignedShedId } = req.body;
+
+      if (!id) {
+        res.status(400).json({ success: false, error: "User ID is required" });
+        return;
+      }
+
+      const updates: any = {};
+      if (name !== undefined) updates.name = name.trim();
+      if (phone !== undefined) updates.phone = phone.trim();
+      if (role !== undefined) updates.role = role;
+      if (username !== undefined) {
+        updates.username = username.toLowerCase().trim();
+        const existing = await NeonUserRepository.findByUsername(updates.username);
+        if (existing && existing.id !== id) {
+          res.status(409).json({ success: false, error: "Username already taken by another user" });
+          return;
+        }
+      }
+      if (assignedShedId !== undefined) {
+        updates.assignedShedId = assignedShedId || null;
+      }
+
+      // 1. Update in Neon PostgreSQL
+      const updatedNeon = await NeonUserRepository.update(id, updates);
+
+      // 2. Also sync Mongo fallback
+      try {
+        const mongoUser = await User.findById(id);
+        if (mongoUser) {
+          if (updates.name !== undefined) mongoUser.name = updates.name;
+          if (updates.phone !== undefined) mongoUser.phone = updates.phone;
+          if (updates.role !== undefined) mongoUser.role = updates.role;
+          if (updates.username !== undefined) mongoUser.username = updates.username;
+          if (updates.assignedShedId !== undefined) mongoUser.assignedShedId = updates.assignedShedId;
+          await mongoUser.save();
+        }
+      } catch (e) {}
+
+      res.json({
+        success: true,
+        message: "User updated successfully",
+        data: updatedNeon,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message || "Failed to update user" });
+    }
+  }
+
+  static async deleteUser(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const currentUserId = req.user?.id || req.user?._id;
+
+      if (id === currentUserId) {
+        res.status(400).json({
+          success: false,
+          error: "You cannot delete your own logged-in admin account",
+        });
+        return;
+      }
+
+      // 1. Delete from Neon Postgres
+      await NeonUserRepository.delete(id);
+
+      // 2. Delete from Mongo fallback
+      try {
+        await User.findByIdAndDelete(id);
+        await Shed.updateMany({ assignedWorkerId: id }, { $set: { assignedWorkerId: null } });
+      } catch (e) {}
+
+      res.json({
+        success: true,
+        message: "User deleted successfully",
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message || "Failed to delete user" });
+    }
+  }
 }

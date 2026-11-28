@@ -29,6 +29,18 @@ router.post(
   validateBody(CreateUserSchema),
   AuthController.createUser,
 );
+router.put(
+  "/users/:id",
+  authenticate,
+  requireAdmin,
+  AuthController.updateUser,
+);
+router.delete(
+  "/users/:id",
+  authenticate,
+  requireAdmin,
+  AuthController.deleteUser,
+);
 router.post(
   "/reset-password",
   authenticate,

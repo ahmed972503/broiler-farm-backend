@@ -3,10 +3,10 @@ import { initReactI18next } from "react-i18next";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import en from "./en.json";
 import ur from "./ur.json";
-
-const LANGUAGE_KEY = "@app_language";
+import { LANGUAGE_KEY, changeLanguage } from "./translations";
 
 i18n.use(initReactI18next).init({
+  compatibilityJSON: "v3",
   resources: {
     en: { translation: en },
     ur: { translation: ur },
@@ -27,9 +27,7 @@ AsyncStorage.getItem(LANGUAGE_KEY)
   })
   .catch(() => {});
 
-export function changeLanguage(lang: "en" | "ur") {
-  AsyncStorage.setItem(LANGUAGE_KEY, lang).catch(() => {});
-  return i18n.changeLanguage(lang);
-}
+export { changeLanguage };
+export { useLanguage, translations } from "./translations";
 
 export default i18n;

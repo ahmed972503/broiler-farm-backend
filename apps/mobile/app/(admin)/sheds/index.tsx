@@ -12,21 +12,27 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { useTranslation } from "react-i18next";
 
 export default function ShedsListScreen() {
   const { colors, typography, spacing } = useTheme();
   const router = useRouter();
-  const [sheds, setSheds] = useState<any[]>([]);
-  const [workers, setWorkers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
+  const cachedSheds = getCachedApiData("/api/sheds");
+  const [sheds, setSheds] = useState<any[]>(cachedSheds || []);
+  const [workers, setWorkers] = useState<any[]>(
+    getCachedApiData("/api/auth/users")?.filter?.((u: any) => u.role === "worker") || []
+  );
+  const [loading, setLoading] = useState(!cachedSheds);
   const [refreshing, setRefreshing] = useState(false);
 
   // Add Shed Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [newShedName, setNewShedName] = useState("");
-  const [newShedCapacity, setNewShedCapacity] = useState("5000");
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   const [savingShed, setSavingShed] = useState(false);
 
@@ -35,6 +41,11 @@ export default function ShedsListScreen() {
   const [activeShedForAssign, setActiveShedForAssign] = useState<any>(null);
   const [assignWorkerId, setAssignWorkerId] = useState<string | null>(null);
   const [savingAssign, setSavingAssign] = useState(false);
+
+  // Delete Shed State
+  const [shedToDelete, setShedToDelete] = useState<any | null>(null);
+  const [deletingShed, setDeletingShed] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadData = async () => {
     try {
@@ -65,8 +76,7 @@ export default function ShedsListScreen() {
   const handleOpenAddModal = () => {
     const nextNumber = sheds.length + 1;
     setNewShedName(`Shed ${nextNumber}`);
-    setNewShedCapacity("5000");
-    setSelectedWorkerId(workers.length > 0 ? workers[0].id || workers[0]._id : null);
+    setSelectedWorkerId(null);
     setShowAddModal(true);
   };
 
@@ -80,16 +90,9 @@ export default function ShedsListScreen() {
       Alert.alert("Required", "Shed name is required");
       return;
     }
-    const cap = parseInt(newShedCapacity, 10);
-    if (isNaN(cap) || cap <= 0) {
-      showToast({
-        type: "warning",
-        title: "Invalid Capacity",
-        message: "Please enter a valid bird capacity (e.g. 5000).",
-      });
-      Alert.alert("Invalid Capacity", "Please enter a valid bird capacity (e.g. 5000)");
-      return;
-    }
+
+    const numMatch = newShedName.match(/\d+/);
+    const parsedNumber = numMatch ? parseInt(numMatch[0], 10) : sheds.length + 1;
 
     setSavingShed(true);
     try {
@@ -97,7 +100,9 @@ export default function ShedsListScreen() {
         method: "POST",
         body: JSON.stringify({
           name: newShedName.trim(),
-          capacity: cap,
+          shedNumber: parsedNumber,
+          capacity: 5000,
+          status: "active",
           assignedWorkerId: selectedWorkerId || null,
         }),
       });
@@ -112,12 +117,14 @@ export default function ShedsListScreen() {
         });
         Alert.alert("Success", `${newShedName} has been created successfully!`);
       } else {
+        const errorDetail = res.details?.map((d: any) => `${d.path}: ${d.message}`).join(", ");
+        const errorMsg = errorDetail || res.error || "Failed to create shed";
         showToast({
           type: "error",
           title: "Error",
-          message: res.error || "Failed to create shed",
+          message: errorMsg,
         });
-        Alert.alert("Error", res.error || "Failed to create shed");
+        Alert.alert("Error", errorMsg);
       }
     } catch (err: any) {
       showToast({
@@ -133,7 +140,20 @@ export default function ShedsListScreen() {
 
   const handleOpenAssignModal = (shed: any) => {
     setActiveShedForAssign(shed);
-    const currentWorkerId = shed.assignedWorkerId?._id || shed.assignedWorkerId?.id || shed.assignedWorkerId || null;
+    const matchedWorkerByShed = workers.find((w) => {
+      const wShed =
+        w.assignedShedId?.id ||
+        w.assignedShedId?._id ||
+        (typeof w.assignedShedId === "string" ? w.assignedShedId : null);
+      return wShed && (wShed === shed.id || wShed === shed._id);
+    });
+    const currentWorkerId =
+      shed.assignedWorkerId?._id ||
+      shed.assignedWorkerId?.id ||
+      (typeof shed.assignedWorkerId === "string" ? shed.assignedWorkerId : null) ||
+      matchedWorkerByShed?.id ||
+      matchedWorkerByShed?._id ||
+      null;
     setAssignWorkerId(currentWorkerId);
     setShowAssignModal(true);
   };
@@ -180,6 +200,94 @@ export default function ShedsListScreen() {
     }
   };
 
+  const handleRequestDeleteShed = (shed: any) => {
+    // Constraint: Cannot delete if shed has an active flock/batch
+    if (shed.currentBatch || shed.currentBatchId) {
+      const batchNo = shed.currentBatch?.batchNumber || "Active Batch";
+      showToast({
+        type: "error",
+        title: tx("Cannot Delete Active Shed", "Active Shed Delete Nahi Ho Sakta"),
+        message: tx(
+          `This shed currently has an active flock (${batchNo}). Please close or harvest the flock first.`,
+          `Is shed par active flock chal raha hai (${batchNo}). Pehle flock harvest/close karein.`
+        ),
+      });
+      Alert.alert(
+        tx("Cannot Delete Active Shed", "Active Shed Delete Nahi Ho Sakta"),
+        tx(
+          `This shed currently has an active flock (${batchNo}).\n\nUntil this flock is harvested or closed, this shed cannot be deleted.`,
+          `Is shed par active flock (${batchNo}) chal raha hai.\n\nJab tak yeh flock harvest ya close nahi hota, yeh shed delete nahi ho sakta.`
+        )
+      );
+      return;
+    }
+
+    setDeleteError(null);
+    setShedToDelete(shed);
+  };
+
+  const handleConfirmDeleteShed = async () => {
+    if (!shedToDelete) return;
+    setDeletingShed(true);
+    setDeleteError(null);
+
+    const shedId = shedToDelete._id || shedToDelete.id;
+    try {
+      const res = await apiFetch(`/api/sheds/${shedId}`, {
+        method: "DELETE",
+      });
+
+      if (res.success) {
+        const deletedName = shedToDelete.name;
+        setShedToDelete(null);
+        setSheds((prev) => prev.filter((s) => (s._id || s.id) !== shedId));
+        await loadData();
+        showToast({
+          type: "success",
+          title: tx("Shed Deleted", "Shed Delete Ho Gaya"),
+          message: tx(
+            `${deletedName} has been deleted successfully.`,
+            `${deletedName} kamyabi se delete ho gaya hai.`
+          ),
+        });
+        Alert.alert(
+          tx("Success", "Kamyabi"),
+          tx(
+            `${deletedName} has been deleted successfully.`,
+            `${deletedName} kamyabi se delete ho gaya hai.`
+          )
+        );
+      } else {
+        setDeleteError(res.error || "Failed to delete shed");
+        showToast({
+          type: "error",
+          title: tx("Delete Failed", "Delete Na Ho Saka"),
+          message: res.error || "Failed to delete shed",
+        });
+        Alert.alert(tx("Error", "Kharabi"), res.error || "Failed to delete shed");
+      }
+    } catch (err: any) {
+      setDeleteError(err.message || "Network error while deleting shed");
+      showToast({
+        type: "error",
+        title: tx("Delete Failed", "Delete Na Ho Saka"),
+        message: err.message || "Failed to delete shed",
+      });
+      Alert.alert(tx("Error", "Kharabi"), err.message || "Failed to delete shed");
+    } finally {
+      setDeletingShed(false);
+    }
+  };
+
+  if (loading && sheds.length === 0) {
+    return (
+      <LoadingScreen
+        message={tx("Loading Farm Sheds...", "Farm Ke Sheds Load Ho Rahay Hain...")}
+        subMessage={tx("Checking active flocks and workers", "Active flocks aur workers ka record...")}
+      />
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -212,13 +320,9 @@ export default function ShedsListScreen() {
               fontWeight: typography.weights.heavy,
             }}
           >
-            Farm Sheds (Darrhay)
+            {tx("Farm Sheds", "Farm Sheds")}
           </Text>
-          <Text
-            style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}
-          >
-            Broiler houses, worker assignments & active flock monitoring
-          </Text>
+
         </View>
 
         <TouchableOpacity
@@ -273,9 +377,19 @@ export default function ShedsListScreen() {
           shed.assignedWorkerId?.id ||
           (typeof shed.assignedWorkerId === "string" ? shed.assignedWorkerId : null);
         const matchedWorker = workerId ? workers.find((w) => w.id === workerId || w._id === workerId) : null;
+        const matchedWorkerByShed = !matchedWorker
+          ? workers.find((w) => {
+              const wShed =
+                w.assignedShedId?.id ||
+                w.assignedShedId?._id ||
+                (typeof w.assignedShedId === "string" ? w.assignedShedId : null);
+              return wShed && (wShed === shed.id || wShed === shed._id);
+            })
+          : null;
         const assignedWorkerName =
           shed.assignedWorkerId?.name ||
           matchedWorker?.name ||
+          matchedWorkerByShed?.name ||
           (typeof shed.assignedWorkerId === "string" ? shed.assignedWorkerId : null) ||
           "Unassigned (Admin/Owner)";
 
@@ -305,7 +419,9 @@ export default function ShedsListScreen() {
                     marginTop: 2,
                   }}
                 >
-                  Capacity: {Number(shed.capacity).toLocaleString()} birds
+                  {shed.currentBatch
+                    ? `${shed.currentBatch.batchNumber} • ${tx("Day", "Din")} ${shed.currentBatch.ageInDays}`
+                    : tx("No active flock", "Koi active flock nahi")}
                 </Text>
               </View>
 
@@ -396,7 +512,7 @@ export default function ShedsListScreen() {
                     fontSize: 13,
                   }}
                 >
-                  Active Flock: {batch.batchNumber} (Day {batch.ageInDays})
+                  {tx("Active Flock:", "Active Flock:")} {batch.batchNumber} ({tx("Day", "Din")} {batch.ageInDays})
                 </Text>
                 <Text
                   style={{
@@ -405,8 +521,7 @@ export default function ShedsListScreen() {
                     marginTop: 2,
                   }}
                 >
-                  Remaining: {batch.birdsRemaining?.toLocaleString()} birds •
-                  Cumulative Mortality: {batch.cumulativeMortality}
+                  {tx("Remaining:", "Baqi:")} {batch.birdsRemaining?.toLocaleString()} {tx("birds", "choozay")} • {tx("Cumulative Mortality:", "Kul Mortality:")} {batch.cumulativeMortality}
                 </Text>
               </View>
             ) : (
@@ -418,17 +533,52 @@ export default function ShedsListScreen() {
                   fontStyle: "italic",
                 }}
               >
-                Currently empty / ready for new placement
+                {tx("Currently empty / ready for new placement", "Is waqt khali hai / naye choozay ke liye tayyar")}
               </Text>
             )}
 
-            <Button
-              title="View Shed Details"
-              variant="outline"
-              size="sm"
-              onPress={() => router.push(`/(admin)/sheds/${shed._id || shed.id}` as any)}
-              style={{ marginTop: 12 }}
-            />
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title={tx("View Shed Details", "Shed Ki Tafseelat Dekhein")}
+                  variant="outline"
+                  size="sm"
+                  onPress={() => router.push(`/(admin)/sheds/${shed._id || shed.id}` as any)}
+                />
+              </View>
+
+              <TouchableOpacity
+                onPress={() => handleRequestDeleteShed(shed)}
+                activeOpacity={0.7}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  backgroundColor: batch ? colors.surface : "#FEE2E220",
+                  borderWidth: 1,
+                  borderColor: batch ? colors.border : "#EF444450",
+                }}
+              >
+                <Ionicons
+                  name={batch ? "lock-closed-outline" : "trash-outline"}
+                  size={15}
+                  color={batch ? colors.textMuted : colors.danger}
+                  style={{ marginRight: 4 }}
+                />
+                <Text
+                  style={{
+                    color: batch ? colors.textMuted : colors.danger,
+                    fontSize: 12,
+                    fontWeight: "700",
+                  }}
+                >
+                  {batch ? tx("Locked", "Locked") : tx("Delete", "Delete")}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </Card>
         );
       })}
@@ -441,11 +591,11 @@ export default function ShedsListScreen() {
         onRequestClose={() => setShowAddModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.background, maxHeight: "90%" }]}>
+          <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, maxHeight: "90%" }]}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: colors.text }]}>
-                  + Add New Shed (Naya Darrha)
+                  {tx("+ Add New Shed", "+ Naya Shed Banayein")}
                 </Text>
                 <TouchableOpacity onPress={() => setShowAddModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                   <Ionicons name="close" size={24} color={colors.textSecondary} />
@@ -453,22 +603,14 @@ export default function ShedsListScreen() {
               </View>
 
               <Input
-                label="Shed Name"
+                label={tx("Shed Name", "Shed Ka Naam")}
                 placeholder="e.g. Shed 6"
                 value={newShedName}
                 onChangeText={setNewShedName}
               />
 
-              <Input
-                label="Bird Capacity (Max Chooray)"
-                placeholder="e.g. 5000"
-                keyboardType="numeric"
-                value={newShedCapacity}
-                onChangeText={setNewShedCapacity}
-              />
-
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Assign Worker (In-charge Muqarrar Karein):
+                {tx("Assign Worker:", "Worker Muqarrar Karein:")}
               </Text>
               <View style={styles.workerSelectWrap}>
                 <TouchableOpacity
@@ -487,7 +629,7 @@ export default function ShedsListScreen() {
                       selectedWorkerId === null ? { color: colors.white } : { color: colors.text },
                     ]}
                   >
-                    Admin / Unassigned
+                    Admin
                   </Text>
                 </TouchableOpacity>
 
@@ -538,11 +680,11 @@ export default function ShedsListScreen() {
         onRequestClose={() => setShowAssignModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.background, maxHeight: "90%" }]}>
+          <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, maxHeight: "90%" }]}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: colors.text }]}>
-                  Assign Worker: {activeShedForAssign?.name}
+                  {tx("Assign Worker:", "Worker Muqarrar Karein:")} {activeShedForAssign?.name}
                 </Text>
                 <TouchableOpacity onPress={() => setShowAssignModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                   <Ionicons name="close" size={24} color={colors.textSecondary} />
@@ -556,7 +698,7 @@ export default function ShedsListScreen() {
                   marginBottom: 12,
                 }}
               >
-                Is shed ke liye worker muntakhib karein jo daily entry aur khata manage karega:
+                {tx("Select a worker to manage daily records for this shed:", "Is shed ke liye worker muntakhib karein:")}
               </Text>
 
               <View style={styles.workerSelectWrap}>
@@ -615,6 +757,98 @@ export default function ShedsListScreen() {
                 style={{ marginTop: 20 }}
               />
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 3: DELETE SHED CONFIRMATION */}
+      <Modal
+        visible={!!shedToDelete}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !deletingShed && setShedToDelete(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+            <View style={{ alignItems: "center", marginBottom: 16 }}>
+              <View
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 26,
+                  backgroundColor: "#FEE2E2",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: 12,
+                }}
+              >
+                <Ionicons name="trash" size={26} color="#DC2626" />
+              </View>
+              <Text style={{ fontSize: 18, fontWeight: "700", color: colors.text, textAlign: "center" }}>
+                {tx(`Delete Shed (${shedToDelete?.name})?`, `Shed Delete Karein (${shedToDelete?.name})?`)}
+              </Text>
+              <Text style={{ fontSize: 13, color: colors.textSecondary, textAlign: "center", marginTop: 8, lineHeight: 18 }}>
+                {tx(
+                  "Are you sure you want to delete this shed?\nIf this shed was added by mistake, it will be permanently removed from the system.",
+                  "Kya aap waqai is shed ko delete karna chahte hain?\nAgar yeh shed ghalati se shamil hua tha to yeh system se mukammal remove ho jayega."
+                )}
+              </Text>
+            </View>
+
+            {deleteError && (
+              <View
+                style={{
+                  backgroundColor: "#FEE2E220",
+                  borderColor: "#EF444440",
+                  borderWidth: 1,
+                  padding: 10,
+                  borderRadius: 8,
+                  marginBottom: 14,
+                }}
+              >
+                <Text style={{ color: colors.danger, fontSize: 12, textAlign: "center" }}>
+                  {deleteError}
+                </Text>
+              </View>
+            )}
+
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <TouchableOpacity
+                disabled={deletingShed}
+                onPress={() => setShedToDelete(null)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: 8,
+                  alignItems: "center",
+                  backgroundColor: colors.surface,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <Text style={{ color: colors.text, fontWeight: "600", fontSize: 14 }}>
+                  {tx("Cancel", "Wapis")}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                disabled={deletingShed}
+                onPress={handleConfirmDeleteShed}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: 8,
+                  alignItems: "center",
+                  backgroundColor: "#DC2626",
+                }}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 14 }}>
+                  {deletingShed
+                    ? tx("Deleting...", "Delete Ho Raha Hai...")
+                    : tx("Delete Shed", "Shed Delete Karein")}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>

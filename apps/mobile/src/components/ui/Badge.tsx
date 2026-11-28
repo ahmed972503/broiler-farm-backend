@@ -66,6 +66,7 @@ export const Badge: React.FC<BadgeProps> = ({
           borderRadius: borderRadius.full,
           paddingVertical: size === "sm" ? 2 : spacing.xs,
           paddingHorizontal: size === "sm" ? spacing.sm : spacing.md,
+          alignSelf: (style as any)?.alignSelf || "flex-start",
         },
         style,
       ]}

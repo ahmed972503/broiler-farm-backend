@@ -77,6 +77,19 @@ export class BatchController {
     }
   }
 
+  static async updateBatch(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const batch = await BatchService.updateBatch({
+        batchId: req.params.id,
+        ...req.body,
+        userId: req.user!._id.toString(),
+      });
+      res.json({ success: true, data: batch });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  }
+
   static async closeBatch(req: AuthRequest, res: Response): Promise<void> {
     try {
       const batch = await BatchService.closeBatch({

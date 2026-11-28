@@ -12,6 +12,7 @@
     "start": "node scripts/start-dev.js",
     "dev:api": "npm --workspace=@broiler/api run dev",
     "dev:mobile": "npm --workspace=@broiler/mobile run start",
+    "dev:tunnel": "npm --workspace=@broiler/mobile run tunnel",
     "dev:web": "npm --workspace=@broiler/mobile run web",
     "build:shared": "npm --workspace=@broiler/shared run build",
     "build:api": "npm --workspace=@broiler/api run build",

@@ -8,15 +8,20 @@ import {
   Alert as NativeAlert,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, showToast } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { Card, Badge, Button, showToast, LoadingScreen } from "../../../src/components/ui";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 
 export default function AlertsCenterScreen() {
   const { colors, typography, spacing } = useTheme();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [alerts, setAlerts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedAlerts = getCachedApiData("/api/alerts");
+  const [alerts, setAlerts] = useState<any[]>(cachedAlerts || []);
+  const [loading, setLoading] = useState(!cachedAlerts);
   const [refreshing, setRefreshing] = useState(false);
   const [sweeping, setSweeping] = useState(false);
 
@@ -90,6 +95,15 @@ export default function AlertsCenterScreen() {
     }
   };
 
+  if (loading && alerts.length === 0) {
+    return (
+      <LoadingScreen
+        message={tx("Loading Farm Alerts...", "Farm Alerts Load Ho Rahay Hain...")}
+        subMessage={tx("Checking mortality spikes, feed shortages and temperature anomalies", "Amwaat, khorak aur darja-e-hararat ki checking...")}
+      />
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -121,21 +135,13 @@ export default function AlertsCenterScreen() {
               fontWeight: typography.weights.heavy,
             }}
           >
-            Alerts Engine (Khabardari Center)
+            {tx("Alerts Engine", "Khabardari Center")}
           </Text>
-          <Text
-            style={{
-              color: colors.textSecondary,
-              fontSize: typography.sizes.sm,
-            }}
-          >
-            Automated alerts for mortality spikes, missed entries, overdue
-            vaccines, and low stock
-          </Text>
+
         </View>
 
         <Button
-          title={sweeping ? "Auditing..." : "Run Audit Sweep"}
+          title={sweeping ? tx("Auditing...", "Audit Jari Hai...") : tx("Run Audit Sweep", "Audit Sweep Chalayein")}
           variant="secondary"
           size="sm"
           onPress={handleSweep}
@@ -152,18 +158,20 @@ export default function AlertsCenterScreen() {
             style={{ marginBottom: 8 }}
           />
           <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>
-            All Farm Systems Normal
+            {tx("All Farm Systems Normal", "Farm Ke Tamam Systems Normal Hain")}
           </Text>
           <Text
             style={{
               color: colors.textMuted,
               fontSize: 13,
-              textAlign: "center",
               marginTop: 4,
+              textAlign: "center",
             }}
           >
-            No critical mortality spikes, overdue vaccines, or feed shortages
-            detected.
+            {tx(
+              "No pending anomalies, disease spikes, or feed stock shortages detected.",
+              "Koi ghair-mamooli mortality ya stock ki kami nahi payi gayi."
+            )}
           </Text>
         </Card>
       ) : (

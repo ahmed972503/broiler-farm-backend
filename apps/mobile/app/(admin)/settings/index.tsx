@@ -2,34 +2,51 @@ import React, { useState, useEffect } from "react";
 import { View, Text, ScrollView, StyleSheet, Alert } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, Button, Input, showToast } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useNotifications } from "../../../src/hooks/useNotifications";
+import { useTranslation } from "react-i18next";
 
 export default function SettingsScreen() {
-  const { colors, typography, spacing } = useTheme();
+  const { colors, typography, spacing, mode } = useTheme();
   const { scheduledCount, enableDefaultRoutineReminders, testInstantAlert } = useNotifications();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [farmName, setFarmName] = useState("Al-Barakah Broiler Farm");
-  const [ownerName, setOwnerName] = useState("Haji Muhammad Ahmed");
-  const [location, setLocation] = useState("Okara, Punjab, Pakistan");
-  const [phone, setPhone] = useState("0300-1234567");
-  const [bagWeight, setBagWeight] = useState("50.0");
+  const cached = getCachedApiData("/api/settings");
+  const [farmName, setFarmName] = useState(cached?.farmName || "Al-Barakah Broiler Farm");
+  const [ownerName, setOwnerName] = useState(cached?.ownerName || "Haji Muhammad Ahmed");
+  const [location, setLocation] = useState(cached?.location || "Okara, Punjab, Pakistan");
+  const [phone, setPhone] = useState(cached?.phone || "0300-1234567");
+  const [bagWeight, setBagWeight] = useState(cached?.defaultFeedBagWeightKg?.toString() || "50.0");
 
   // Paper Register & Architecture Customizations
-  const [customColumnLabel, setCustomColumnLabel] = useState("E.S");
-  const [customColumnEnabled, setCustomColumnEnabled] = useState(true);
+  const [customColumnLabel, setCustomColumnLabel] = useState(cached?.customDailyColumnLabel || "E.S");
+  const [customColumnEnabled, setCustomColumnEnabled] = useState(cached?.customDailyColumnEnabled ?? true);
   const [batchScope, setBatchScope] = useState<"multi_shed" | "per_shed">(
-    "multi_shed",
+    cached?.batchScope || "multi_shed",
   );
 
   // Alert Thresholds
-  const [mortalitySpike, setMortalitySpike] = useState("0.8");
-  const [lowFeedBags, setLowFeedBags] = useState("20");
-  const [minTemp, setMinTemp] = useState("20.0");
-  const [maxTemp, setMaxTemp] = useState("34.0");
-  const [medExpiryDays, setMedExpiryDays] = useState("30");
-  const [paymentOverdueDays, setPaymentOverdueDays] = useState("14");
+  const [mortalitySpike, setMortalitySpike] = useState(
+    cached?.alertThresholds?.mortalitySpikePercentDaily?.toString() || "0.8"
+  );
+  const [lowFeedBags, setLowFeedBags] = useState(
+    cached?.alertThresholds?.lowFeedStockBags?.toString() || "20"
+  );
+  const [minTemp, setMinTemp] = useState(
+    cached?.alertThresholds?.tempMinCelsius?.toString() || "20.0"
+  );
+  const [maxTemp, setMaxTemp] = useState(
+    cached?.alertThresholds?.tempMaxCelsius?.toString() || "34.0"
+  );
+  const [medExpiryDays, setMedExpiryDays] = useState(
+    cached?.alertThresholds?.medicineExpiryWarningDays?.toString() || "30"
+  );
+  const [paymentOverdueDays, setPaymentOverdueDays] = useState(
+    cached?.alertThresholds?.paymentOverdueDays?.toString() || "14"
+  );
 
   const [saving, setSaving] = useState(false);
 
@@ -142,13 +159,15 @@ export default function SettingsScreen() {
             fontWeight: typography.weights.heavy,
           }}
         >
-          Farm Settings & Operational Thresholds
+          {tx("Farm Settings & Operational Thresholds", "Farm Ki Settings Aur Hadood")}
         </Text>
         <Text
           style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}
         >
-          Configure farm identity, default bag weight, and automated alert
-          trigger levels
+          {tx(
+            "Configure farm identity, default bag weight, and automated alert trigger levels",
+            "Farm ki pehchan, bori ka wazan aur khudkar alerts ki tarteeb"
+          )}
         </Text>
       </View>
 
@@ -180,41 +199,45 @@ export default function SettingsScreen() {
               fontSize: typography.sizes.sm,
             }}
           >
-            Veterinary Verification Required
+            {tx("Veterinary Verification Required", "Doctor Ki Tasdeeq Zaroori Hai")}
           </Text>
         </View>
         <Text
           style={{ color: colors.textSecondary, fontSize: typography.sizes.xs }}
         >
-          Standard broiler vaccination calendar and Cobb 500 growth curves are
-          reference baselines and must be verified by a licensed poultry
-          veterinarian for specific flock conditions.
+          {tx(
+            "Standard broiler vaccination calendar and Cobb 500 growth curves are reference baselines and must be verified by a licensed poultry veterinarian for specific flock conditions.",
+            "Vaccine calendar aur Cobb 500 growth charts sirf rehnumai ke liye hain. Inhein licensed poultry doctor se tasdeeq karwayein."
+          )}
         </Text>
       </Card>
 
       {/* Push & Local Notifications Center */}
-      <Card elevated style={{ backgroundColor: "#F0FDF4", borderColor: "#059669", borderWidth: 2, marginBottom: spacing.md }}>
+      <Card elevated style={{ backgroundColor: mode === "dark" ? "rgba(5, 150, 105, 0.15)" : "#F0FDF4", borderColor: "#059669", borderWidth: 2, marginBottom: spacing.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
-          <Ionicons name="notifications" size={22} color="#059669" style={{ marginRight: 8 }} />
-          <Text style={{ color: "#065F46", fontSize: 16, fontWeight: "700" }}>
-            Farm Notification & Routine Reminders
+          <Ionicons name="notifications" size={22} color={colors.primary} style={{ marginRight: 8 }} />
+          <Text style={{ color: mode === "dark" ? "#34D399" : "#065F46", fontSize: 16, fontWeight: "700" }}>
+            {tx("Farm Notifications & Routine Reminders", "Farm Notifications Aur Mamool Ke Reminders")}
           </Text>
         </View>
 
-        <Text style={{ fontSize: 13, color: "#047857", marginBottom: 12 }}>
-          Android notification channels aur daily routine reminders (Subah 7:30 AM Feed reminder aur Sham 7:00 PM Register reminder).
+        <Text style={{ fontSize: 13, color: mode === "dark" ? "#A7F3D0" : "#047857", marginBottom: 12 }}>
+          {tx(
+            "Android notification channels and daily routine reminders (Morning 7:30 AM Feed reminder & Evening 7:00 PM Register reminder).",
+            "Android notification channels aur rozana mamool ke reminders (Subah 7:30 baje khorak aur Shaam 7:00 baje register)."
+          )}
         </Text>
 
         <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
           <Button
-            title="⏰ Activate Routine Reminders"
+            title={tx("⏰ Activate Routine Reminders", "⏰ Mamool Ke Reminders Chalu Karein")}
             variant="primary"
             size="sm"
             onPress={enableDefaultRoutineReminders}
             style={{ flex: 1, minWidth: 200 }}
           />
           <Button
-            title="🚨 Test Emergency Alert"
+            title={tx("🚨 Test Emergency Alert", "🚨 Hangami Alert Test Karein")}
             variant="outline"
             size="sm"
             onPress={testInstantAlert}
@@ -222,8 +245,8 @@ export default function SettingsScreen() {
           />
         </View>
 
-        <Text style={{ fontSize: 11, color: "#64748B", marginTop: 4 }}>
-          Active Scheduled Reminders: <Text style={{ fontWeight: "bold" }}>{scheduledCount}</Text>
+        <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 4 }}>
+          {tx("Active Scheduled Reminders: ", "Active Scheduled Reminders: ")}<Text style={{ fontWeight: "bold", color: colors.text }}>{scheduledCount}</Text>
         </Text>
       </Card>
 
@@ -237,27 +260,27 @@ export default function SettingsScreen() {
             marginBottom: 8,
           }}
         >
-          Farm Identity & Profile
+          {tx("Farm Identity & Profile", "Farm Ki Pehchan Aur Profile")}
         </Text>
-        <Input label="Farm Name" value={farmName} onChangeText={setFarmName} />
+        <Input label={tx("Farm Name", "Farm Ka Naam")} value={farmName} onChangeText={setFarmName} />
         <Input
-          label="Owner / Manager Name"
+          label={tx("Owner / Manager Name", "Malik / Manager Ka Naam")}
           value={ownerName}
           onChangeText={setOwnerName}
         />
         <Input
-          label="Location / Address"
+          label={tx("Location / Address", "Pata / Location")}
           value={location}
           onChangeText={setLocation}
         />
-        <Input label="Contact Phone" value={phone} onChangeText={setPhone} />
+        <Input label={tx("Contact Phone", "Rabta Number")} value={phone} onChangeText={setPhone} />
         <Input
-          label="Default Feed Bag Weight (kg)"
+          label={tx("Default Feed Bag Weight (kg)", "Khorak Ki Bori Ka Wazan (kg)")}
           value={bagWeight}
           onChangeText={setBagWeight}
           keyboardType="decimal-pad"
           suffix="kg/bag"
-          helperText="Pakistan poultry standard is 50.0 kg"
+          helperText={tx("Pakistan poultry standard is 50.0 kg", "Pakistan poultry standard 50.0 kg hai")}
         />
       </Card>
 
@@ -271,24 +294,24 @@ export default function SettingsScreen() {
             marginBottom: 8,
           }}
         >
-          Paper Register & Shed Structure
+          {tx("Paper Register & Shed Structure", "Register Aur Shed Ki Tarteeb")}
         </Text>
 
         <Text
           style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 8 }}
         >
-          Batch & Shed Architecture:
+          {tx("Batch & Shed Architecture:", "Flock Aur Shed Ka Nizaam:")}
         </Text>
         <View style={{ flexDirection: "row", marginBottom: 12 }}>
           <Button
-            title="Multi-Shed Flock (Combined)"
+            title={tx("Multi-Shed Flock (Combined)", "Tamam Sheds Ka Mushtarka Flock")}
             variant={batchScope === "multi_shed" ? "primary" : "outline"}
             size="sm"
             onPress={() => setBatchScope("multi_shed")}
             style={{ marginRight: 8, flex: 1 }}
           />
           <Button
-            title="Per-Shed Batches (Isolated)"
+            title={tx("Per-Shed Batches (Isolated)", "Har Shed Ka Alag Flock")}
             variant={batchScope === "per_shed" ? "primary" : "outline"}
             size="sm"
             onPress={() => setBatchScope("per_shed")}
@@ -297,10 +320,10 @@ export default function SettingsScreen() {
         </View>
 
         <Input
-          label="Custom Daily Column Header"
+          label={tx("Custom Daily Column Header", "Register Ka Izafi Column")}
           value={customColumnLabel}
           onChangeText={setCustomColumnLabel}
-          helperText="Default 'E.S' column from paper register. Excluded from automated formulas until assigned."
+          helperText={tx("Default 'E.S' column from paper register. Excluded from automated formulas until assigned.", "Register ka 'E.S' column. Formula se alag rehta hai jab tak mutayyan na ho.")}
         />
 
         <View
@@ -312,10 +335,10 @@ export default function SettingsScreen() {
           }}
         >
           <Text style={{ color: colors.text, fontSize: 14 }}>
-            Enable Custom Daily Column in Register:
+            {tx("Enable Custom Daily Column in Register:", "Register Mein Izafi Column Chalu Karein:")}
           </Text>
           <Button
-            title={customColumnEnabled ? "Enabled" : "Disabled"}
+            title={customColumnEnabled ? tx("Enabled", "Chalu Hai") : tx("Disabled", "Band Hai")}
             variant={customColumnEnabled ? "secondary" : "outline"}
             size="sm"
             onPress={() => setCustomColumnEnabled(!customColumnEnabled)}
@@ -333,20 +356,20 @@ export default function SettingsScreen() {
             marginBottom: 8,
           }}
         >
-          Automated Alert Thresholds
+          {tx("Automated Alert Thresholds", "Khudkar Alert Ki Hadood")}
         </Text>
 
         <Input
-          label="Daily Mortality Spike Trigger (%)"
+          label={tx("Daily Mortality Spike Trigger (%)", "Rozana Mortality Spike Trigger (%)")}
           value={mortalitySpike}
           onChangeText={setMortalitySpike}
           keyboardType="decimal-pad"
           suffix="%"
-          helperText="Triggers critical alert if single-day mortality exceeds this rate"
+          helperText={tx("Triggers critical alert if single-day mortality exceeds this rate", "Agar ek din ki mortality is se barh jaye to emergency alert chalega")}
         />
 
         <Input
-          label="Low Feed Stock Warning Level"
+          label={tx("Low Feed Stock Warning Level", "Khorak Kam Honay Ka Alert Level")}
           value={lowFeedBags}
           onChangeText={setLowFeedBags}
           keyboardType="numeric"
@@ -356,7 +379,7 @@ export default function SettingsScreen() {
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <View style={{ flex: 0.48 }}>
             <Input
-              label="Min Temp Alarm (°C)"
+              label={tx("Min Temp Alarm (°C)", "Kam Tareen Temp Alarm (°C)")}
               value={minTemp}
               onChangeText={setMinTemp}
               keyboardType="decimal-pad"
@@ -365,7 +388,7 @@ export default function SettingsScreen() {
           </View>
           <View style={{ flex: 0.48 }}>
             <Input
-              label="Max Temp Alarm (°C)"
+              label={tx("Max Temp Alarm (°C)", "Ziada Tareen Temp Alarm (°C)")}
               value={maxTemp}
               onChangeText={setMaxTemp}
               keyboardType="decimal-pad"
@@ -375,7 +398,7 @@ export default function SettingsScreen() {
         </View>
 
         <Input
-          label="Medicine Expiry Warning Window"
+          label={tx("Medicine Expiry Warning Window", "Dawai Khatam Honay Ka Alert Window")}
           value={medExpiryDays}
           onChangeText={setMedExpiryDays}
           keyboardType="numeric"
@@ -383,7 +406,7 @@ export default function SettingsScreen() {
         />
 
         <Input
-          label="Pending Payment Overdue Window"
+          label={tx("Pending Payment Overdue Window", "Baqaya Payment Overdue Window")}
           value={paymentOverdueDays}
           onChangeText={setPaymentOverdueDays}
           keyboardType="numeric"
@@ -391,7 +414,7 @@ export default function SettingsScreen() {
         />
 
         <Button
-          title={saving ? "Saving Settings..." : "Save Settings & Thresholds"}
+          title={saving ? tx("Saving Settings...", "Settings Mehfooz Ho Rahi Hain...") : tx("Save Settings & Thresholds", "Settings Mehfooz Karein")}
           onPress={handleSave}
           loading={saving}
           size="lg"

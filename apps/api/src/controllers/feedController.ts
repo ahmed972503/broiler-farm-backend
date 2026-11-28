@@ -119,6 +119,17 @@ export class FeedController {
         return;
       }
 
+      // Stock check: Cannot issue more bags than available in warehouse stock
+      const currentStock = await FeedStock.findOne({ feedType });
+      const availableBags = currentStock?.currentBags || 0;
+      if (availableBags < bags) {
+        res.status(400).json({
+          success: false,
+          error: `Warehouse mein ${feedType} feed ke sirf ${availableBags} bags mojood hain! Aap ${bags} bags transfer kar rahe hain. Pehle feed purchase delivery darj karein phir shed ko transfer hogi.`,
+        });
+        return;
+      }
+
       const totalKg = bagsToKg(bags, bagWeightKg);
 
       const issue = await FeedIssue.create({
@@ -221,6 +232,18 @@ export class FeedController {
         notes,
       } = req.body;
 
+      if (type === "transfer_out") {
+        const currentStock = await FeedStock.findOne({ feedType });
+        const availableBags = currentStock?.currentBags || 0;
+        if (availableBags < bags) {
+          res.status(400).json({
+            success: false,
+            error: `Warehouse mein ${feedType} feed ke sirf ${availableBags} bags mojood hain! Transfer out ke liye stock na-kafi hai. Pehle feed purchase karein.`,
+          });
+          return;
+        }
+      }
+
       const transfer = await FeedTransfer.create({
         date,
         partyName: partyName.trim(),
@@ -293,6 +316,27 @@ export class FeedController {
         })),
       );
       res.json({ success: true, data: ledger });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async getPurchases(_req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const purchases = await FeedPurchase.find().sort({ date: -1, createdAt: -1 });
+      res.json({ success: true, data: purchases });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async getIssues(_req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const issues = await FeedIssue.find()
+        .populate("shedId", "name shedNumber")
+        .populate("batchId", "batchNumber")
+        .sort({ date: -1, createdAt: -1 });
+      res.json({ success: true, data: issues });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

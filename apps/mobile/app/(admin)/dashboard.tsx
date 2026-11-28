@@ -10,15 +10,33 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useTheme } from "../../src/theme";
-import { Card, Badge, StatCard, Button } from "../../src/components/ui";
-import { apiFetch } from "../../src/api/client";
+import { Card, Badge, StatCard, Button, Input, LoadingScreen } from "../../src/components/ui";
+import { apiFetch, getCachedApiData } from "../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import {
+  getFeedBrands,
+  saveFeedBrands,
+  FeedBrandItem,
+  DEFAULT_FEED_BRANDS,
+} from "../../src/services/feedBrandService";
+import {
+  getFarmSuppliers,
+  saveFarmSuppliers,
+  getFarmBreeds,
+  saveFarmBreeds,
+  SupplierItem,
+  BreedItem,
+  DEFAULT_SUPPLIERS,
+  DEFAULT_BREEDS,
+} from "../../src/services/farmCatalogService";
 
 export default function AdminDashboardScreen() {
   const { colors, spacing, typography, borderRadius } = useTheme();
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
   const { width } = useWindowDimensions();
 
   const isWide = width >= 1024;
@@ -26,9 +44,45 @@ export default function AdminDashboardScreen() {
   const isMobile = width < 768;
   const isSmallMobile = width < 380;
 
-  const [dashboardData, setDashboardData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedDashboard = getCachedApiData("/api/dashboard");
+  const [dashboardData, setDashboardData] = useState<any>(cachedDashboard);
+  const [loading, setLoading] = useState(!cachedDashboard);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Feed Brands State (Admin can manage which brands are used on the farm)
+  const [feedBrands, setFeedBrands] = useState<FeedBrandItem[]>(DEFAULT_FEED_BRANDS);
+  const [showAddBrand, setShowAddBrand] = useState(false);
+  const [newBrandName, setNewBrandName] = useState("");
+  const [newBrandCategory, setNewBrandCategory] = useState<string>("Grower");
+
+  // Suppliers & Breeds State (Admin manages suppliers and breeds for the farm)
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>(DEFAULT_SUPPLIERS);
+  const [breeds, setBreeds] = useState<BreedItem[]>(DEFAULT_BREEDS);
+  const [activeCatalogTab, setActiveCatalogTab] = useState<"suppliers" | "breeds">("suppliers");
+
+  // Add Supplier form
+  const [showAddSupplier, setShowAddSupplier] = useState(false);
+  const [newSupplierName, setNewSupplierName] = useState("");
+  const [newSupplierType, setNewSupplierType] = useState<"Hatchery" | "Feed Mill" | "Medicine" | "General">("Hatchery");
+  const [newSupplierPhone, setNewSupplierPhone] = useState("");
+
+  // Add Breed form
+  const [showAddBreed, setShowAddBreed] = useState(false);
+  const [newBreedName, setNewBreedName] = useState("");
+  const [newBreedDays, setNewBreedDays] = useState("42");
+  const [newBreedDesc, setNewBreedDesc] = useState("");
+
+  const loadFeedBrands = async () => {
+    const brands = await getFeedBrands();
+    setFeedBrands(brands);
+  };
+
+  const loadFarmCatalog = async () => {
+    const loadedSuppliers = await getFarmSuppliers();
+    setSuppliers(loadedSuppliers);
+    const loadedBreeds = await getFarmBreeds();
+    setBreeds(loadedBreeds);
+  };
 
   const loadDashboard = async () => {
     try {
@@ -46,7 +100,76 @@ export default function AdminDashboardScreen() {
 
   useEffect(() => {
     loadDashboard();
+    loadFeedBrands();
+    loadFarmCatalog();
   }, []);
+
+  const handleAddBrand = async () => {
+    const trimmed = newBrandName.trim();
+    if (!trimmed) return;
+    const newBrand: FeedBrandItem = {
+      id: `brand-${Date.now()}`,
+      name: trimmed,
+      category: newBrandCategory,
+    };
+    const updated = [newBrand, ...feedBrands];
+    setFeedBrands(updated);
+    await saveFeedBrands(updated);
+    setNewBrandName("");
+    setShowAddBrand(false);
+  };
+
+  const handleDeleteBrand = async (brandId: string) => {
+    const updated = feedBrands.filter((b) => b.id !== brandId);
+    setFeedBrands(updated);
+    await saveFeedBrands(updated);
+  };
+
+  const handleAddSupplier = async () => {
+    const trimmed = newSupplierName.trim();
+    if (!trimmed) return;
+    const newSup: SupplierItem = {
+      id: `sup-${Date.now()}`,
+      name: trimmed,
+      type: newSupplierType,
+      phone: newSupplierPhone.trim() || undefined,
+    };
+    const updated = [newSup, ...suppliers];
+    setSuppliers(updated);
+    await saveFarmSuppliers(updated);
+    setNewSupplierName("");
+    setNewSupplierPhone("");
+    setShowAddSupplier(false);
+  };
+
+  const handleDeleteSupplier = async (supId: string) => {
+    const updated = suppliers.filter((s) => s.id !== supId);
+    setSuppliers(updated);
+    await saveFarmSuppliers(updated);
+  };
+
+  const handleAddBreed = async () => {
+    const trimmed = newBreedName.trim();
+    if (!trimmed) return;
+    const newBr: BreedItem = {
+      id: `br-${Date.now()}`,
+      name: trimmed,
+      standardGrowthDays: parseInt(newBreedDays, 10) || 42,
+      description: newBreedDesc.trim() || undefined,
+    };
+    const updated = [newBr, ...breeds];
+    setBreeds(updated);
+    await saveFarmBreeds(updated);
+    setNewBreedName("");
+    setNewBreedDesc("");
+    setShowAddBreed(false);
+  };
+
+  const handleDeleteBreed = async (breedId: string) => {
+    const updated = breeds.filter((b) => b.id !== breedId);
+    setBreeds(updated);
+    await saveFarmBreeds(updated);
+  };
 
   const handleResolveAlert = async (alertId: string) => {
     try {
@@ -66,6 +189,15 @@ export default function AdminDashboardScreen() {
   const financials = dashboardData?.financials || {};
   const feedStocks = dashboardData?.feedStocks || [];
 
+  if (loading && !dashboardData) {
+    return (
+      <LoadingScreen
+        message={tx("Loading Dashboard KPIs & Farm Data...", "Farm Dashboard Ka Data Load Ho Raha Hai...")}
+        subMessage={tx("Fetching sheds, live birds, feed and financials", "Sheds, zinda choozay, feed aur maalyat ka record...")}
+      />
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -83,6 +215,7 @@ export default function AdminDashboardScreen() {
           onRefresh={() => {
             setRefreshing(true);
             loadDashboard();
+            loadFeedBrands();
           }}
           colors={[colors.primary]}
         />
@@ -103,14 +236,7 @@ export default function AdminDashboardScreen() {
           >
             {t("nav.dashboard")}
           </Text>
-          <Text
-            style={{
-              color: colors.textSecondary,
-              fontSize: typography.sizes.sm,
-            }}
-          >
-            Real-time live monitoring of all 5 sheds & farm operations
-          </Text>
+
         </View>
 
         <View style={[styles.topActionButtons, { width: isMobile ? "100%" : "auto" }]}>
@@ -553,6 +679,404 @@ export default function AdminDashboardScreen() {
             </View>
           );
         })}
+      </View>
+
+      {/* ========================================================================= */}
+      {/* FARM FEED BRANDS MANAGEMENT (ADMIN CONFIGURES BRANDS FOR WORKERS) */}
+      {/* ========================================================================= */}
+      <View style={{ marginTop: spacing.xl, marginBottom: spacing.md }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+          <View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="nutrition" size={20} color={colors.primary} />
+              <Text style={[styles.sectionTitle, { color: colors.text, fontSize: typography.sizes.lg, fontWeight: typography.weights.bold, marginBottom: 0 }]}>
+                Feed Brands Management ({feedBrands.length})
+              </Text>
+            </View>
+
+          </View>
+          <Button
+            title={showAddBrand ? "Cancel" : "+ Add Feed Brand"}
+            variant={showAddBrand ? "ghost" : "primary"}
+            size="sm"
+            onPress={() => setShowAddBrand(!showAddBrand)}
+          />
+        </View>
+
+        {showAddBrand && (
+          <Card style={{ marginBottom: 14, backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1, padding: 16 }}>
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 14 }}>
+              {tx("Add New Feed Brand", "Naya Feed Brand Shamil Karein")}
+            </Text>
+            <View style={{ flexDirection: isMobile ? "column" : "row", gap: 16, alignItems: isMobile ? "stretch" : "flex-start" }}>
+              <View style={{ flex: 1.6 }}>
+                <Input
+                  label={tx("Brand Name & Variant", "Brand Ka Naam Aur Variant")}
+                  placeholder="e.g. Sadiq Broiler Grower, Supreme 14"
+                  value={newBrandName}
+                  onChangeText={setNewBrandName}
+                  containerStyle={{ marginBottom: 0 }}
+                />
+              </View>
+              <View style={{ flex: 1.2 }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: colors.textSecondary, marginBottom: 8 }}>
+                  {tx("Category / Stage", "Category / Stage")}
+                </Text>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  {(["Starter", "Grower", "Finisher", "All"] as const).map((cat) => (
+                    <TouchableOpacity
+                      key={cat}
+                      onPress={() => setNewBrandCategory(cat)}
+                      style={{
+                        paddingVertical: 7,
+                        paddingHorizontal: 12,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: newBrandCategory === cat ? colors.primary : colors.border,
+                        backgroundColor: newBrandCategory === cat ? colors.primary : colors.card,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: newBrandCategory === cat ? "#FFFFFF" : colors.text }}>
+                        {cat}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            </View>
+
+            {/* Centered Save Button Below */}
+            <View style={{ alignItems: "center", justifyContent: "center", marginTop: 16, paddingTop: 4 }}>
+              <Button
+                title={tx("Save Brand", "Brand Mehfooz Karein")}
+                size="md"
+                onPress={handleAddBrand}
+                style={{ minWidth: 200 }}
+              />
+            </View>
+          </Card>
+        )}
+
+        <View style={styles.gridRow}>
+          {feedBrands.map((b) => (
+            <View key={b.id} style={{ width: isWide ? "33.333%" : isTablet ? "50%" : "100%", padding: 4 }}>
+              <Card style={{ padding: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderColor: colors.border }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                  <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: colors.border }}>
+                    <Ionicons name="bag" size={16} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }} numberOfLines={1}>
+                      {b.name}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
+                      {b.category || "General"}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  onPress={() => handleDeleteBrand(b.id)}
+                  style={{ padding: 6, borderRadius: 6, backgroundColor: colors.surface }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                </TouchableOpacity>
+              </Card>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* ========================================================================= */}
+      {/* FARM CATALOG: HATCHERIES / SUPPLIERS & BROILER BREEDS MANAGEMENT */}
+      {/* ========================================================================= */}
+      <View style={{ marginTop: spacing.xl, marginBottom: spacing.xl }}>
+        {/* Section Header */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+          <View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="git-network-outline" size={22} color={colors.primary} />
+              <Text style={[styles.sectionTitle, { color: colors.text, fontSize: typography.sizes.lg, fontWeight: typography.weights.bold, marginBottom: 0 }]}>
+                Hatcheries & Breeds Catalog
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Catalog Tab Toggle */}
+        <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+          <TouchableOpacity
+            onPress={() => setActiveCatalogTab("suppliers")}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingVertical: 8,
+              paddingHorizontal: 16,
+              borderRadius: borderRadius.md,
+              backgroundColor: activeCatalogTab === "suppliers" ? colors.primary : colors.surface,
+              borderWidth: 1,
+              borderColor: activeCatalogTab === "suppliers" ? colors.primary : colors.border,
+            }}
+          >
+            <Ionicons
+              name="business"
+              size={16}
+              color={activeCatalogTab === "suppliers" ? "#FFFFFF" : colors.text}
+            />
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: "700",
+                color: activeCatalogTab === "suppliers" ? "#FFFFFF" : colors.text,
+              }}
+            >
+              Hatcheries & Suppliers ({suppliers.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setActiveCatalogTab("breeds")}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingVertical: 8,
+              paddingHorizontal: 16,
+              borderRadius: borderRadius.md,
+              backgroundColor: activeCatalogTab === "breeds" ? colors.primary : colors.surface,
+              borderWidth: 1,
+              borderColor: activeCatalogTab === "breeds" ? colors.primary : colors.border,
+            }}
+          >
+            <Ionicons
+              name="egg"
+              size={16}
+              color={activeCatalogTab === "breeds" ? "#FFFFFF" : colors.text}
+            />
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: "700",
+                color: activeCatalogTab === "breeds" ? "#FFFFFF" : colors.text,
+              }}
+            >
+              Broiler Breeds ({breeds.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Tab 1: SUPPLIERS CONTENT */}
+        {activeCatalogTab === "suppliers" && (
+          <View>
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", marginBottom: 10 }}>
+              <Button
+                title={showAddSupplier ? "Cancel" : "+ Add Hatchery / Supplier"}
+                variant={showAddSupplier ? "ghost" : "primary"}
+                size="sm"
+                onPress={() => setShowAddSupplier(!showAddSupplier)}
+              />
+            </View>
+
+            {showAddSupplier && (
+              <Card style={{ marginBottom: 14, backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1, padding: 16 }}>
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 14 }}>
+                  {tx("Add Hatchery or Supplier", "Hatchery Ya Supplier Shamil Karein")}
+                </Text>
+                <View style={{ flexDirection: isMobile ? "column" : "row", gap: 14, alignItems: isMobile ? "stretch" : "flex-start" }}>
+                  <View style={{ flex: 1.3 }}>
+                    <Input
+                      label={tx("Hatchery / Supplier Name", "Hatchery / Supplier Ka Naam")}
+                      placeholder="e.g. Jadeed Chicks, Big Bird Hatchery"
+                      value={newSupplierName}
+                      onChangeText={setNewSupplierName}
+                      containerStyle={{ marginBottom: 0 }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      label={tx("Contact Phone (Optional)", "Rabta Phone (Ikhtiyari)")}
+                      placeholder="e.g. 0300-1234567"
+                      value={newSupplierPhone}
+                      onChangeText={setNewSupplierPhone}
+                      containerStyle={{ marginBottom: 0 }}
+                    />
+                  </View>
+                  <View style={{ flex: 1.2 }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: colors.textSecondary, marginBottom: 8 }}>
+                      {tx("Type", "Qisam")}
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      {(["Hatchery", "Feed Mill", "Medicine", "General"] as const).map((t) => (
+                        <TouchableOpacity
+                          key={t}
+                          onPress={() => setNewSupplierType(t)}
+                          style={{
+                            paddingVertical: 7,
+                            paddingHorizontal: 10,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: newSupplierType === t ? colors.primary : colors.border,
+                            backgroundColor: newSupplierType === t ? colors.primary : colors.card,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: "600", color: newSupplierType === t ? "#FFFFFF" : colors.text }}>
+                            {t}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                </View>
+
+                {/* Centered Save Button Below */}
+                <View style={{ alignItems: "center", justifyContent: "center", marginTop: 16, paddingTop: 4 }}>
+                  <Button
+                    title={tx("Save Supplier", "Supplier Mehfooz Karein")}
+                    size="md"
+                    onPress={handleAddSupplier}
+                    style={{ minWidth: 200 }}
+                  />
+                </View>
+              </Card>
+            )}
+
+            <View style={styles.gridRow}>
+              {suppliers.map((sup) => (
+                <View key={sup.id} style={{ width: isWide ? "33.333%" : isTablet ? "50%" : "100%", padding: 4 }}>
+                  <Card style={{ padding: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderColor: colors.border }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: colors.border }}>
+                        <Ionicons name="business" size={16} color={colors.primary} />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }} numberOfLines={1}>
+                          {sup.name}
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+                          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "600" }}>
+                            {sup.type || "Hatchery"}
+                          </Text>
+                          {sup.phone ? (
+                            <Text style={{ color: colors.textSecondary, fontSize: 11 }} numberOfLines={1}>
+                              • {sup.phone}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteSupplier(sup.id)}
+                      style={{ padding: 6, borderRadius: 6, backgroundColor: colors.surface }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                    </TouchableOpacity>
+                  </Card>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Tab 2: BREEDS CONTENT */}
+        {activeCatalogTab === "breeds" && (
+          <View>
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", marginBottom: 10 }}>
+              <Button
+                title={showAddBreed ? "Cancel" : "+ Add Broiler Breed"}
+                variant={showAddBreed ? "ghost" : "primary"}
+                size="sm"
+                onPress={() => setShowAddBreed(!showAddBreed)}
+              />
+            </View>
+
+            {showAddBreed && (
+              <Card style={{ marginBottom: 14, backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1, padding: 16 }}>
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 14 }}>
+                  {tx("Add Broiler Breed", "Broiler Breed Shamil Karein")}
+                </Text>
+                <View style={{ flexDirection: isMobile ? "column" : "row", gap: 14, alignItems: isMobile ? "stretch" : "flex-start" }}>
+                  <View style={{ flex: 1.5 }}>
+                    <Input
+                      label={tx("Breed Name", "Breed Ka Naam")}
+                      placeholder="e.g. Cobb 500, Ross 308, Hubbard"
+                      value={newBreedName}
+                      onChangeText={setNewBreedName}
+                      containerStyle={{ marginBottom: 0 }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      label={tx("Std. Growth Days", "Standard Din")}
+                      placeholder="42"
+                      value={newBreedDays}
+                      onChangeText={setNewBreedDays}
+                      containerStyle={{ marginBottom: 0 }}
+                    />
+                  </View>
+                  <View style={{ flex: 2 }}>
+                    <Input
+                      label={tx("Characteristics / Notes", "Khasusiyat / Notes")}
+                      placeholder="e.g. High breast yield, robust vitality"
+                      value={newBreedDesc}
+                      onChangeText={setNewBreedDesc}
+                      containerStyle={{ marginBottom: 0 }}
+                    />
+                  </View>
+                </View>
+
+                {/* Centered Save Button Below */}
+                <View style={{ alignItems: "center", justifyContent: "center", marginTop: 16, paddingTop: 4 }}>
+                  <Button
+                    title={tx("Save Breed", "Breed Mehfooz Karein")}
+                    size="md"
+                    onPress={handleAddBreed}
+                    style={{ minWidth: 200 }}
+                  />
+                </View>
+              </Card>
+            )}
+
+            <View style={styles.gridRow}>
+              {breeds.map((br) => (
+                <View key={br.id} style={{ width: isWide ? "33.333%" : isTablet ? "50%" : "100%", padding: 4 }}>
+                  <Card style={{ padding: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderColor: colors.border }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: colors.border }}>
+                        <Ionicons name="egg" size={16} color={colors.primary} />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }} numberOfLines={1}>
+                            {br.name}
+                          </Text>
+                          {br.standardGrowthDays ? (
+                            <View style={{ backgroundColor: `${colors.primary}20`, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                              <Text style={{ color: colors.primary, fontSize: 10, fontWeight: "700" }}>
+                                {br.standardGrowthDays}d Cycle
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
+                          {br.description || "Broiler commercial meat breed"}
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteBreed(br.id)}
+                      style={{ padding: 6, borderRadius: 6, backgroundColor: colors.surface }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                    </TouchableOpacity>
+                  </Card>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
       </View>
     </ScrollView>
   );

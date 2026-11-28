@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { View, ActivityIndicator, StyleSheet, Platform } from "react-native";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments, usePathname } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -15,6 +16,10 @@ const queryClient = new QueryClient({
     queries: {
       retry: 1,
       refetchOnWindowFocus: false,
+      staleTime: 1000 * 60 * 2, // 2 minutes client cache
+      gcTime: 1000 * 60 * 30, // 30 minutes memory persistence
+      refetchOnMount: false, // Instant 0ms render when switching tabs
+      refetchOnReconnect: true,
     },
   },
 });
@@ -109,6 +114,21 @@ function RootNavigation() {
     }
   }, [colors.background]);
 
+  const pathname = usePathname();
+
+  // Track and persist current route so refresh or reopen returns to the exact same page
+  useEffect(() => {
+    if (
+      isAuthenticated &&
+      pathname &&
+      pathname !== "/" &&
+      pathname !== "/login" &&
+      pathname !== "/index"
+    ) {
+      AsyncStorage.setItem("@broiler_farm_last_route", pathname).catch(() => {});
+    }
+  }, [pathname, isAuthenticated]);
+
   useEffect(() => {
     if (isLoading) return;
 
@@ -122,12 +142,37 @@ function RootNavigation() {
         router.replace("/login");
       }
     } else {
-      if (inAuthGroup || firstSegment === "" || firstSegment === "index") {
-        if (user?.role === "admin") {
-          router.replace("/(admin)/dashboard");
-        } else {
-          router.replace("/(worker)/today");
+      if (inAuthGroup) {
+        // Fresh login: always route directly based on user's role
+        const target = user?.role === "admin" ? "/(admin)/dashboard" : "/(worker)/today";
+        AsyncStorage.setItem("@broiler_farm_last_route", target).catch(() => {});
+        router.replace(target as any);
+      } else if (firstSegment === "" || firstSegment === "index") {
+        if (Platform.OS === "web" && typeof window !== "undefined") {
+          const webPath = window.location.pathname;
+          if (webPath && webPath !== "/" && webPath !== "/index") {
+            // User refreshed on a specific page, DO NOT redirect to home!
+            return;
+          }
         }
+        AsyncStorage.getItem("@broiler_farm_last_route")
+          .then((savedRoute) => {
+            if (savedRoute && savedRoute !== "/login" && savedRoute !== "/") {
+              // Ensure route matches user role permissions
+              if (user?.role === "worker" && savedRoute.startsWith("/(admin)")) {
+                router.replace("/(worker)/today");
+              } else if (user?.role === "admin" && savedRoute.startsWith("/(worker)")) {
+                router.replace("/(admin)/dashboard");
+              } else {
+                router.replace(savedRoute as any);
+              }
+            } else {
+              router.replace(user?.role === "admin" ? "/(admin)/dashboard" : "/(worker)/today");
+            }
+          })
+          .catch(() => {
+            router.replace(user?.role === "admin" ? "/(admin)/dashboard" : "/(worker)/today");
+          });
       } else if (user?.role === "worker" && inAdminGroup) {
         // Enforce frontend route guard: worker cannot view admin routes
         router.replace("/(worker)/today");

@@ -47,6 +47,30 @@ export class ExpenseController {
     }
   }
 
+  static async updateExpense(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const expense = await Expense.findByIdAndUpdate(
+        req.params.id,
+        { ...req.body },
+        { new: true, runValidators: true }
+      );
+      if (!expense) {
+        res.status(404).json({ success: false, error: "Expense not found" });
+        return;
+      }
+      await logAuditEvent({
+        entityType: "Expense",
+        entityId: expense._id.toString(),
+        action: "UPDATE",
+        performedBy: req.user!._id,
+        newState: expense.toObject(),
+      });
+      res.json({ success: true, data: expense });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   static async deleteExpense(req: AuthRequest, res: Response): Promise<void> {
     try {
       const expense = await Expense.findByIdAndDelete(req.params.id);

@@ -65,6 +65,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       await AsyncStorage.removeItem(AUTH_USER_KEY);
       await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
       await AsyncStorage.removeItem(AUTH_REFRESH_KEY);
+      await AsyncStorage.removeItem("@broiler_farm_last_route");
       set({
         user: null,
         token: null,

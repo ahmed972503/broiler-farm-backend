@@ -6,7 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Modal,
+  Platform,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
@@ -17,7 +20,7 @@ import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
 import { bagsToKg } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
-import { changeLanguage } from "../../src/i18n";
+import { MORTALITY_REASONS } from "./today";
 
 // Real flock historical sample rows matching the farm notebook (Photos 1 & 5)
 const SAMPLE_REGISTER_ROWS = [
@@ -204,7 +207,7 @@ const SAMPLE_REGISTER_ROWS = [
 ];
 
 export default function DailyEntryScreen() {
-  const { colors, spacing, typography, borderRadius } = useTheme();
+  const { colors, spacing, typography, borderRadius, mode } = useTheme();
   const { user, token } = useAuthStore();
   const { syncWithServer } = useSyncStore();
   const router = useRouter();
@@ -214,9 +217,23 @@ export default function DailyEntryScreen() {
 
   const todayStr = new Date().toISOString().split("T")[0];
 
-  const [currentLang, setCurrentLang] = useState<"ur" | "en">(
-    (i18n.language as "ur" | "en") || "ur",
-  );
+  const rawShed = user?.assignedShedId;
+  const shedId =
+    (typeof rawShed === "object" && rawShed ? (rawShed.id || rawShed._id) : null) ||
+    (typeof rawShed === "string" ? rawShed : null) ||
+    (typeof user?.shed === "string" ? user?.shed : user?.shed?.id) ||
+    (user?.username === "worker2" || user?.name?.toLowerCase().includes("two") ? "shed_002" : "shed_001");
+
+  const isShed1 =
+    shedId === "shed_001" ||
+    shedId === "1" ||
+    user?.username === "worker1" ||
+    user?.name?.toLowerCase().includes("bashir");
+
+  const currentShedName =
+    user?.shed?.name ||
+    (shedId === "shed_002" ? "Shed 2" : "Shed 1");
+
   const [date, setDate] = useState(todayStr);
   const [shift, setShift] = useState<"day" | "night" | "full">("day");
 
@@ -224,9 +241,9 @@ export default function DailyEntryScreen() {
   const [showEntryCard, setShowEntryCard] = useState(true);
 
   // Shift-specific Feed
-  const [feedDayBags, setFeedDayBags] = useState("4");
-  const [feedNightBags, setFeedNightBags] = useState("4");
-  const [openingStockBags, setOpeningStockBags] = useState("50");
+  const [feedDayBags, setFeedDayBags] = useState("");
+  const [feedNightBags, setFeedNightBags] = useState("");
+  const [openingStockBags, setOpeningStockBags] = useState("");
   const [receivedBags, setReceivedBags] = useState("");
   const [transferredOutBags, setTransferredOutBags] = useState("");
   const [reportedClosingBags, setReportedClosingBags] = useState("");
@@ -234,10 +251,45 @@ export default function DailyEntryScreen() {
 
   // Shift-specific Mortality
   const [mortDay, setMortDay] = useState("");
-  const [mortDayCause, setMortDayCause] = useState("");
+  const [mortDayCause, setMortDayCause] = useState("Normal");
+  const [isCustomDayReason, setIsCustomDayReason] = useState(false);
+  const [customDayReasonNote, setCustomDayReasonNote] = useState("");
+
   const [mortNight, setMortNight] = useState("");
-  const [mortNightCause, setMortNightCause] = useState("");
+  const [mortNightCause, setMortNightCause] = useState("Normal");
+  const [isCustomNightReason, setIsCustomNightReason] = useState(false);
+  const [customNightReasonNote, setCustomNightReasonNote] = useState("");
+
+  const [activeReasonTarget, setActiveReasonTarget] = useState<"day" | "night" | null>(null);
   const [culls, setCulls] = useState("");
+
+  // Auto-load accurate Opening Stock from saved farm history / live calculations
+  useEffect(() => {
+    const loadOpeningStock = async () => {
+      try {
+        const storedDailyClose = await AsyncStorage.getItem(`@broiler_farm_daily_closing_stock_${shedId}`);
+        if (storedDailyClose && !isNaN(parseFloat(storedDailyClose))) {
+          setOpeningStockBags(storedDailyClose);
+          return;
+        }
+
+        const storedFeed = await AsyncStorage.getItem(`@broiler_farm_feed_log_${shedId}`);
+        if (storedFeed) {
+          const parsed = JSON.parse(storedFeed);
+          if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.remainingBags !== undefined) {
+            setOpeningStockBags(`${parsed[0].remainingBags}`);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn("Error loading opening stock", err);
+      }
+
+      setOpeningStockBags(isShed1 ? "191" : "0");
+    };
+
+    loadOpeningStock();
+  }, [shedId]);
 
   // Paper column "E.S"
   const [customColumnES, setCustomColumnES] = useState("");
@@ -276,33 +328,6 @@ export default function DailyEntryScreen() {
     };
     fetchShedBatch();
   }, [user]);
-
-  const toggleLanguage = () => {
-    const nextLang = currentLang === "ur" ? "en" : "ur";
-    changeLanguage(nextLang);
-    setCurrentLang(nextLang);
-  };
-
-  // Fast Touch Steppers
-  const adjustMortDay = (val: number) => {
-    const curr = parseInt(mortDay, 10) || 0;
-    setMortDay(Math.max(0, curr + val).toString());
-  };
-
-  const adjustMortNight = (val: number) => {
-    const curr = parseInt(mortNight, 10) || 0;
-    setMortNight(Math.max(0, curr + val).toString());
-  };
-
-  const adjustFeedDay = (val: number) => {
-    const curr = parseFloat(feedDayBags) || 0;
-    setFeedDayBags(Math.max(0, curr + val).toString());
-  };
-
-  const adjustFeedNight = (val: number) => {
-    const curr = parseFloat(feedNightBags) || 0;
-    setFeedNightBags(Math.max(0, curr + val).toString());
-  };
 
   // 24h Totals
   const numFeedDay = parseFloat(feedDayBags) || 0;
@@ -390,6 +415,10 @@ export default function DailyEntryScreen() {
 
     try {
       await OfflineStore.enqueueMutation("DAILY_RECORD", "CREATE", payload);
+      await AsyncStorage.setItem(
+        "@broiler_farm_daily_closing_stock",
+        `${reportedClosingNum}`,
+      );
       setSavedOfflineNotice(true);
 
       if (token && user) {
@@ -460,58 +489,14 @@ export default function DailyEntryScreen() {
                 },
               ]}
             >
-              {currentLang === "ur"
-                ? "Rozana Choozon Ka Khata"
-                : "Daily Flock Record"}
+              {tx("Daily Flock Record", "Rozana Choozon Ka Khata")}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
-            <Ionicons
-              name="document-text-outline"
-              size={13}
-              color={colors.textSecondary}
-              style={{ marginRight: 4 }}
-            />
-            <Text
-              style={[
-                styles.screenSubtitle,
-                {
-                  color: colors.textSecondary,
-                  fontSize: typography.sizes.xs,
-                },
-              ]}
-            >
-              16-Column Rozana Paper Register • {date}
-            </Text>
-          </View>
+
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <TouchableOpacity
-            onPress={toggleLanguage}
-            testID="language-toggle-btn"
-            style={[
-              styles.langPill,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                flexDirection: "row",
-                alignItems: "center",
-              },
-            ]}
-          >
-            <Ionicons
-              name="globe-outline"
-              size={14}
-              color={colors.primary}
-              style={{ marginRight: 4 }}
-            />
-            <Text
-              style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}
-            >
-              {currentLang === "ur" ? "English" : "Roman Urdu"}
-            </Text>
-          </TouchableOpacity>
+
 
           <TouchableOpacity
             onPress={() => setShowEntryCard(!showEntryCard)}
@@ -536,7 +521,7 @@ export default function DailyEntryScreen() {
                 fontSize: 12,
               }}
             >
-              {showEntryCard ? "Entry Chhupayein" : "Aaj Ki Entry Likhein"}
+              {showEntryCard ? tx("Hide Entry", "Entry Chhupayein") : tx("Write Daily Entry", "Rozana Entry Likhein")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -563,13 +548,16 @@ export default function DailyEntryScreen() {
             <Text
               style={{ color: colors.success, fontWeight: "700", fontSize: 14 }}
             >
-              Mehfooz Ho Gaya! (Saved Offline)
+              {tx("Saved Offline", "Mehfooz Ho Gaya")}
             </Text>
           </View>
           <Text
             style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
           >
-            Record local SQLite database mein safe hai aur online hote hi sync ho jaye ga.
+            {tx(
+              "Record saved in local offline storage and will sync when online.",
+              "Record phone mein mehfooz ho gaya hai aur online hote hi sync ho jaye ga."
+            )}
           </Text>
         </Card>
       )}
@@ -604,14 +592,12 @@ export default function DailyEntryScreen() {
                     color: colors.primary,
                   }}
                 >
-                  Aaj Ki Rozana Entry (Fast Form)
+                  {tx("Today's Daily Entry", "Aaj Ki Rozana Entry")}
                 </Text>
               </View>
-              <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 2 }}>
-                Sirf Khuraak aur Amwaat darj karein, hisab khud ho jaye ga!
-              </Text>
+
             </View>
-            <Badge label="Active Shed" variant="info" size="sm" />
+            <Badge label={tx("Active Shed", "Active Shed")} variant="info" size="sm" />
           </View>
 
           {/* Shift Switcher */}
@@ -619,7 +605,7 @@ export default function DailyEntryScreen() {
             {[
               { key: "day", label: tx("Day Shift", "Din Ka Shift") },
               { key: "night", label: tx("Night Shift", "Raat Ka Shift") },
-              { key: "full", label: tx("Full Day (24h)", "Poora Din (24h)") },
+              { key: "full", label: tx("Full Day", "Poora Din") },
             ].map((s) => (
               <TouchableOpacity
                 key={s.key}
@@ -651,7 +637,7 @@ export default function DailyEntryScreen() {
           {/* 1. Feed & Mortality Quick Inputs Side-by-Side */}
           <View style={styles.twoColumnGrid}>
             {/* Feed Column */}
-            <View style={styles.columnBox}>
+            <View style={[styles.columnBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={styles.columnHeader}>
                 <MaterialCommunityIcons
                   name="barley"
@@ -666,7 +652,7 @@ export default function DailyEntryScreen() {
                     fontSize: 13,
                   }}
                 >
-                  {t("daily.feedUsedBags")} (Khuraak Bags)
+                  {tx("Feed Used Bags", "Istemaal Shuda Feed")}
                 </Text>
               </View>
 
@@ -680,7 +666,7 @@ export default function DailyEntryScreen() {
                       styles.typeChip,
                       {
                         backgroundColor:
-                          feedType === type ? colors.primary : colors.surface,
+                          feedType === type ? colors.primary : colors.card,
                         borderColor:
                           feedType === type ? colors.primary : colors.border,
                       },
@@ -705,36 +691,13 @@ export default function DailyEntryScreen() {
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                     {tx("Used Day Feed (Bags):", "Din Ki Khorak (Borian):")}
                   </Text>
-                  <View style={styles.quickCounterRow}>
-                    <TouchableOpacity
-                      onPress={() => adjustFeedDay(1)}
-                      testID="feed-day-plus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+1 Bag</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustFeedDay(5)}
-                      testID="feed-day-plus-5"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+5 Bags</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustFeedDay(-1)}
-                      testID="feed-day-minus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>-1 Bag</Text>
-                    </TouchableOpacity>
-                  </View>
                   <Input
                     testID="feed-day-input"
                     placeholder="0"
                     value={feedDayBags}
                     onChangeText={setFeedDayBags}
                     keyboardType="numeric"
-                    suffix="Bags"
+                    suffix={tx("Bags", "Borian")}
                     inputStyle={styles.bigNumericInput}
                   />
                 </View>
@@ -745,36 +708,13 @@ export default function DailyEntryScreen() {
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                     {tx("Used Night Feed (Bags):", "Raat Ki Khorak (Borian):")}
                   </Text>
-                  <View style={styles.quickCounterRow}>
-                    <TouchableOpacity
-                      onPress={() => adjustFeedNight(1)}
-                      testID="feed-night-plus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+1 Bag</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustFeedNight(5)}
-                      testID="feed-night-plus-5"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+5 Bags</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustFeedNight(-1)}
-                      testID="feed-night-minus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>-1 Bag</Text>
-                    </TouchableOpacity>
-                  </View>
                   <Input
                     testID="feed-night-input"
                     placeholder="0"
                     value={feedNightBags}
                     onChangeText={setFeedNightBags}
                     keyboardType="numeric"
-                    suffix="Bags"
+                    suffix={tx("Bags", "Borian")}
                     inputStyle={styles.bigNumericInput}
                   />
                 </View>
@@ -783,13 +723,13 @@ export default function DailyEntryScreen() {
               <View
                 style={[
                   styles.metricCallout,
-                  { backgroundColor: colors.surface, marginTop: 6 },
+                  { backgroundColor: colors.card, borderColor: colors.border, marginTop: 6 },
                 ]}
               >
                 <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                  24h Feed:{" "}
+                  {tx("24h Feed:", "24h Feed:")}{" "}
                   <Text style={{ fontWeight: "700", color: colors.primary }}>
-                    {totalFeed24h} Bags
+                    {totalFeed24h} {tx("Bags", "Borian")}
                   </Text>{" "}
                   ({calculatedKg} kg)
                 </Text>
@@ -797,7 +737,7 @@ export default function DailyEntryScreen() {
             </View>
 
             {/* Mortality Column */}
-            <View style={styles.columnBox}>
+            <View style={[styles.columnBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={styles.columnHeader}>
                 <MaterialCommunityIcons
                   name="heart-broken"
@@ -812,7 +752,7 @@ export default function DailyEntryScreen() {
                     fontSize: 13,
                   }}
                 >
-                  {t("daily.mortality")} (Mout / Mortality)
+                  {tx("Mortality Count", "Amwaat Ki Tadaad")}
                 </Text>
               </View>
 
@@ -821,44 +761,56 @@ export default function DailyEntryScreen() {
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                     {tx("Day Mortality Count:", "Din Ki Mout:")}
                   </Text>
-                  <View style={styles.quickCounterRow}>
-                    <TouchableOpacity
-                      onPress={() => adjustMortDay(1)}
-                      testID="mort-day-plus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+1</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustMortDay(5)}
-                      testID="mort-day-plus-5"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+5</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustMortDay(-1)}
-                      testID="mort-day-minus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>-1</Text>
-                    </TouchableOpacity>
-                  </View>
                   <Input
                     testID="mort-day-input"
                     placeholder="0"
                     value={mortDay}
                     onChangeText={setMortDay}
                     keyboardType="number-pad"
-                    suffix={t("common.birds")}
+                    suffix={tx("birds", "choozay")}
                     inputStyle={styles.bigNumericInput}
                   />
-                  <Input
-                    testID="mort-day-cause-input"
-                    placeholder={tx("Day Death Reason", "Din Ki Wajah")}
-                    value={mortDayCause}
-                    onChangeText={setMortDayCause}
-                  />
+
+                  {/* Day Death Reason Dropdown */}
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setActiveReasonTarget("day")}
+                    {...(Platform.OS === "web" ? ({ onClick: () => setActiveReasonTarget("day"), cursor: "pointer" } as any) : {})}
+                    style={[
+                      styles.reasonSelectBox,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                      <Ionicons name="list" size={16} color={colors.primary} />
+                      <Text
+                        style={[
+                          styles.reasonSelectText,
+                          { color: mortDayCause ? colors.text : colors.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {mortDayCause || tx("Select Death Reason", "Mout Ki Wajah Chunein")}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+
+                  {isCustomDayReason && (
+                    <Input
+                      testID="mort-day-cause-input"
+                      placeholder={tx("Type custom reason...", "Wajah likhein...")}
+                      value={customDayReasonNote}
+                      onChangeText={(val) => {
+                        setCustomDayReasonNote(val);
+                        setMortDayCause(val);
+                      }}
+                      containerStyle={{ marginTop: 6 }}
+                    />
+                  )}
                 </View>
               )}
 
@@ -867,55 +819,67 @@ export default function DailyEntryScreen() {
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                     {tx("Night Mortality Count:", "Raat Ki Mout:")}
                   </Text>
-                  <View style={styles.quickCounterRow}>
-                    <TouchableOpacity
-                      onPress={() => adjustMortNight(1)}
-                      testID="mort-night-plus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+1</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustMortNight(5)}
-                      testID="mort-night-plus-5"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>+5</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => adjustMortNight(-1)}
-                      testID="mort-night-minus-1"
-                      style={[styles.stepperButton, { borderColor: colors.border }]}
-                    >
-                      <Text style={styles.stepperText}>-1</Text>
-                    </TouchableOpacity>
-                  </View>
                   <Input
                     testID="mort-night-input"
                     placeholder="0"
                     value={mortNight}
                     onChangeText={setMortNight}
                     keyboardType="number-pad"
-                    suffix={t("common.birds")}
+                    suffix={tx("birds", "choozay")}
                     inputStyle={styles.bigNumericInput}
                   />
-                  <Input
-                    testID="mort-night-cause-input"
-                    placeholder={tx("Night Death Reason", "Raat Ki Wajah")}
-                    value={mortNightCause}
-                    onChangeText={setMortNightCause}
-                  />
+
+                  {/* Night Death Reason Dropdown */}
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setActiveReasonTarget("night")}
+                    {...(Platform.OS === "web" ? ({ onClick: () => setActiveReasonTarget("night"), cursor: "pointer" } as any) : {})}
+                    style={[
+                      styles.reasonSelectBox,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                      <Ionicons name="list" size={16} color={colors.primary} />
+                      <Text
+                        style={[
+                          styles.reasonSelectText,
+                          { color: mortNightCause ? colors.text : colors.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {mortNightCause || tx("Select Death Reason", "Mout Ki Wajah Chunein")}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+
+                  {isCustomNightReason && (
+                    <Input
+                      testID="mort-night-cause-input"
+                      placeholder={tx("Type custom reason...", "Wajah likhein...")}
+                      value={customNightReasonNote}
+                      onChangeText={(val) => {
+                        setCustomNightReasonNote(val);
+                        setMortNightCause(val);
+                      }}
+                      containerStyle={{ marginTop: 6 }}
+                    />
+                  )}
                 </View>
               )}
 
               <Input
                 testID="culls-input"
-                label={t("daily.culls") + " (Zaya / Kamzor)"}
+                label={tx("Culls & Weak Birds", "Zaya / Kamzor Choozay")}
                 placeholder="0"
                 value={culls}
                 onChangeText={setCulls}
                 keyboardType="number-pad"
-                suffix={t("common.birds")}
+                suffix={tx("birds", "choozay")}
               />
 
               <View
@@ -935,7 +899,7 @@ export default function DailyEntryScreen() {
                     fontSize: 12,
                   }}
                 >
-                  24h Mortality Total: {totalMort24h} birds
+                  {tx("24h Mortality Total:", "24h Kul Amwaat:")} {totalMort24h} {tx("birds", "choozay")}
                 </Text>
               </View>
             </View>
@@ -962,7 +926,7 @@ export default function DailyEntryScreen() {
                   fontSize: 13,
                 }}
               >
-                Stock Feed & Remarks (Register Columns)
+                {tx("Feed Stock & Movement", "Khorak Ka Stock Aur Khata")}
               </Text>
             </View>
 
@@ -970,7 +934,7 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Input
                   testID="feed-opening-input"
-                  label="Opening Stock"
+                  label={tx("Opening Stock", "Shuru Stock")}
                   placeholder="0"
                   value={openingStockBags}
                   onChangeText={setOpeningStockBags}
@@ -980,7 +944,7 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1, marginRight: 6 }}>
                 <Input
                   testID="feed-received-input"
-                  label="+ Aamad (Received)"
+                  label={tx("+ Stock IN", "+ Feed Aayi")}
                   placeholder="0"
                   value={receivedBags}
                   onChangeText={setReceivedBags}
@@ -990,7 +954,7 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1 }}>
                 <Input
                   testID="feed-transfer-out-input"
-                  label="- Diya (Transfer)"
+                  label={tx("- Stock OUT", "- Feed Bheji")}
                   placeholder="0"
                   value={transferredOutBags}
                   onChangeText={setTransferredOutBags}
@@ -1001,18 +965,21 @@ export default function DailyEntryScreen() {
 
             <Input
               testID="feed-closing-input"
-              label="Reported Closing Stock (Shed mein bachi hui borian)"
+              label={tx("Reported Closing Stock", "Baqi Bachi Hui Feed")}
               placeholder={expectedClosing.toString()}
               value={reportedClosingBags}
               onChangeText={setReportedClosingBags}
               keyboardType="numeric"
-              suffix="Bags"
+              suffix={tx("Bags", "Borian")}
             />
 
             {hasShortage && (
               <Badge
                 testID="feed-shortage-badge"
-                label={`STOCK SHORTAGE DETECTED (Expected: ${expectedClosing} bags, Reported: ${reportedClosingNum} bags)`}
+                label={tx(
+                  `Stock Shortage Detected (Expected: ${expectedClosing} bags, Reported: ${reportedClosingNum} bags)`,
+                  `Stock Ki Kami (Chahiye: ${expectedClosing} borian, Darj: ${reportedClosingNum} borian)`
+                )}
                 variant="danger"
                 style={{ marginTop: 4, marginBottom: 4 }}
               />
@@ -1020,8 +987,8 @@ export default function DailyEntryScreen() {
 
             <Input
               testID="feed-remarks-input"
-              label="Feed In/Out Remarks"
-              placeholder="e.g. +200 bags Star Feed / -50 Dr. Ahsan"
+              label={tx("Feed Remarks", "Feed Ke Remarks")}
+              placeholder={tx("e.g. +200 bags Star Feed", "e.g. +200 borian Star Feed")}
               value={feedRemarks}
               onChangeText={setFeedRemarks}
             />
@@ -1030,7 +997,7 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1 }}>
                 <Input
                   testID="custom-column-es-input"
-                  label="Register Col 'E.S' (Extra / Remarks)"
+                  label={tx("Register Col 'E.S'", "Register Column 'E.S'")}
                   placeholder="0"
                   value={customColumnES}
                   onChangeText={setCustomColumnES}
@@ -1040,12 +1007,12 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1 }}>
                 <Input
                   testID="water-liters-input"
-                  label={t("daily.waterLiters")}
+                  label={tx("Water Consumed", "Paani Ki Miqdaar")}
                   placeholder="600"
                   value={waterLiters}
                   onChangeText={setWaterLiters}
                   keyboardType="numeric"
-                  suffix={t("common.liters")}
+                  suffix={tx("L", "Litre")}
                 />
               </View>
             </View>
@@ -1055,7 +1022,7 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1 }}>
                 <Input
                   testID="min-temp-input"
-                  label="Min Temp (°C)"
+                  label={tx("Min Temp (°C)", "Kam Tareen Temp (°C)")}
                   value={minTemp}
                   onChangeText={setMinTemp}
                   keyboardType="numeric"
@@ -1064,7 +1031,7 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1 }}>
                 <Input
                   testID="max-temp-input"
-                  label="Max Temp (°C)"
+                  label={tx("Max Temp (°C)", "Ziada Tareen Temp (°C)")}
                   value={maxTemp}
                   onChangeText={setMaxTemp}
                   keyboardType="numeric"
@@ -1074,8 +1041,8 @@ export default function DailyEntryScreen() {
 
             <Input
               testID="daily-notes-input"
-              label={t("common.notes")}
-              placeholder={t("daily.notesPlaceholder")}
+              label={tx("Notes", "Tafseelat")}
+              placeholder={tx("Any observation or symptoms", "Koi ajeeb baat ya alamaat")}
               value={notes}
               onChangeText={setNotes}
             />
@@ -1117,83 +1084,83 @@ export default function DailyEntryScreen() {
                   { color: colors.text, fontSize: typography.sizes.md },
                 ]}
               >
-                Rozana Register (16 Columns Sheet)
+                {tx("16-Column Daily Register", "Rozana 16-Column Register")}
               </Text>
             </View>
             <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 2 }}>
-              Paper notebook jesa ledger • Choozay ki rozana ki aamad o kharch
+              {tx("Farm notebook ledger • Daily flock intake & consumption", "Notebook khata • Choozay ki rozana aamad aur kharch")}
             </Text>
           </View>
-          <Badge label="Days 1 - 45" variant="neutral" size="sm" />
+          <Badge label={tx("Days 1 - 45", "Din 1 - 45")} variant="neutral" size="sm" />
         </View>
 
         {/* Horizontal Scroll Table */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={true}
-          style={[styles.tableScrollView, { borderColor: colors.border }]}
+          style={[styles.tableScrollView, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
           <View style={styles.paperTable}>
             {/* Table Header 1: Column Groups */}
             <View style={[styles.tableHeaderRow, { backgroundColor: "#1E293B" }]}>
               <View style={[styles.cellStickyHeader, { width: 90 }]}>
-                <Text style={styles.headerTextLight}>DATE</Text>
+                <Text style={styles.headerTextLight}>{tx("DATE", "TAREEKH")}</Text>
               </View>
               <View style={[styles.cellHeader, { width: 50 }]}>
-                <Text style={styles.headerTextLight}>DAY</Text>
+                <Text style={styles.headerTextLight}>{tx("DAY", "DIN")}</Text>
               </View>
               <View style={[styles.cellHeader, { width: 75 }]}>
-                <Text style={styles.headerTextLight}>SF (Open)</Text>
+                <Text style={styles.headerTextLight}>{tx("SF (Open)", "SF (Shuru)")}</Text>
               </View>
 
               {/* Feed Group */}
               <View style={[styles.cellHeaderGroup, { width: 280 }]}>
-                <Text style={styles.headerTextLight}>USED FEED (BAGS)</Text>
+                <Text style={styles.headerTextLight}>{tx("USED FEED", "ISTEMAAL FEED")}</Text>
                 <View style={styles.subHeaderRow}>
-                  <Text style={[styles.subHeaderText, { width: 65 }]}>DAY</Text>
-                  <Text style={[styles.subHeaderText, { width: 65 }]}>NIGHT</Text>
-                  <Text style={[styles.subHeaderText, { width: 75 }]}>24h Feed</Text>
-                  <Text style={[styles.subHeaderText, { width: 75 }]}>Total Feed</Text>
+                  <Text style={[styles.subHeaderText, { width: 65 }]}>{tx("DAY", "DIN")}</Text>
+                  <Text style={[styles.subHeaderText, { width: 65 }]}>{tx("NIGHT", "RAAT")}</Text>
+                  <Text style={[styles.subHeaderText, { width: 75 }]}>{tx("24h Feed", "24h Feed")}</Text>
+                  <Text style={[styles.subHeaderText, { width: 75 }]}>{tx("Total Feed", "Kul Feed")}</Text>
                 </View>
               </View>
 
               <View style={[styles.cellHeader, { width: 75 }]}>
-                <Text style={styles.headerTextLight}>SF (Close)</Text>
+                <Text style={styles.headerTextLight}>{tx("SF (Close)", "SF (Baqi)")}</Text>
               </View>
               <View style={[styles.cellHeader, { width: 140 }]}>
-                <Text style={styles.headerTextLight}>Feed In / Out</Text>
+                <Text style={styles.headerTextLight}>{tx("Stock IN / OUT", "Aamad / Rawangi")}</Text>
               </View>
               <View style={[styles.cellHeader, { width: 85 }]}>
-                <Text style={styles.headerTextLight}>S.Bird (Open)</Text>
+                <Text style={styles.headerTextLight}>{tx("Open Birds", "Shuru Chooza")}</Text>
               </View>
 
               {/* Mortality Group */}
               <View style={[styles.cellHeaderGroup, { width: 280 }]}>
-                <Text style={styles.headerTextLight}>MORTALITY</Text>
+                <Text style={styles.headerTextLight}>{tx("MORTALITY", "AMWAAT")}</Text>
                 <View style={styles.subHeaderRow}>
-                  <Text style={[styles.subHeaderText, { width: 65 }]}>DAY</Text>
-                  <Text style={[styles.subHeaderText, { width: 65 }]}>NIGHT</Text>
-                  <Text style={[styles.subHeaderText, { width: 75 }]}>24h Mort</Text>
-                  <Text style={[styles.subHeaderText, { width: 75 }]}>Total Mort</Text>
+                  <Text style={[styles.subHeaderText, { width: 65 }]}>{tx("DAY", "DIN")}</Text>
+                  <Text style={[styles.subHeaderText, { width: 65 }]}>{tx("NIGHT", "RAAT")}</Text>
+                  <Text style={[styles.subHeaderText, { width: 75 }]}>{tx("24h Mort", "24h Maut")}</Text>
+                  <Text style={[styles.subHeaderText, { width: 75 }]}>{tx("Total Mort", "Kul Maut")}</Text>
                 </View>
               </View>
 
               <View style={[styles.cellHeader, { width: 85 }]}>
-                <Text style={styles.headerTextLight}>S.Bird (Close)</Text>
+                <Text style={styles.headerTextLight}>{tx("Close Birds", "Baqi Chooza")}</Text>
               </View>
               <View style={[styles.cellHeader, { width: 60 }]}>
-                <Text style={styles.headerTextLight}>E.S</Text>
+                <Text style={styles.headerTextLight}>{tx("E.S", "E.S")}</Text>
               </View>
             </View>
 
             {/* Table Rows: Ruled ledger style */}
-            {SAMPLE_REGISTER_ROWS.map((row, idx) => {
+            {isShed1 && SAMPLE_REGISTER_ROWS.map((row, idx) => {
               const isToday = row.day === 28;
               const rowBg = isToday
-                ? "#ECFDF5"
+                ? (mode === "dark" ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5")
                 : idx % 2 === 0
-                  ? "#FFFFFF"
-                  : "#F8FAFC";
+                  ? colors.card
+                  : colors.surface;
 
               return (
                 <View
@@ -1202,104 +1169,123 @@ export default function DailyEntryScreen() {
                     styles.tableRow,
                     {
                       backgroundColor: rowBg,
-                      borderBottomColor: "#E2E8F0",
+                      borderBottomColor: colors.border,
                     },
                   ]}
                 >
-                  <View style={[styles.cellSticky, { width: 90 }]}>
+                  <View style={[styles.cellSticky, { width: 90, backgroundColor: rowBg, borderColor: colors.border }]}>
                     <Text
                       style={[
                         styles.cellTextBold,
-                        { color: isToday ? "#059669" : "#0F172A" },
+                        { color: isToday ? colors.primary : colors.text },
                       ]}
                     >
                       {row.date}
                     </Text>
                   </View>
-                  <View style={[styles.cell, { width: 50 }]}>
-                    <Text style={styles.cellTextBold}>{row.day}</Text>
+                  <View style={[styles.cell, { width: 50, borderColor: colors.border }]}>
+                    <Text style={[styles.cellTextBold, { color: colors.text }]}>{row.day}</Text>
                   </View>
-                  <View style={[styles.cell, { width: 75 }]}>
-                    <Text style={styles.cellText}>{row.sfOpen}</Text>
+                  <View style={[styles.cell, { width: 75, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.sfOpen}</Text>
                   </View>
 
                   {/* Feed columns */}
-                  <View style={[styles.cell, { width: 65 }]}>
-                    <Text style={styles.cellText}>{row.feedDay}</Text>
+                  <View style={[styles.cell, { width: 65, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.feedDay}</Text>
                   </View>
-                  <View style={[styles.cell, { width: 65 }]}>
-                    <Text style={styles.cellText}>{row.feedNight}</Text>
+                  <View style={[styles.cell, { width: 65, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.feedNight}</Text>
                   </View>
                   <View
                     style={[
                       styles.cell,
-                      { width: 75, backgroundColor: isToday ? "#D1FAE5" : "#F1F5F9" },
+                      {
+                        width: 75,
+                        borderColor: colors.border,
+                        backgroundColor: isToday
+                          ? (mode === "dark" ? "rgba(16, 185, 129, 0.3)" : "#D1FAE5")
+                          : (mode === "dark" ? "rgba(51, 65, 85, 0.5)" : "#F1F5F9"),
+                      },
                     ]}
                   >
                     <Text
                       style={[
                         styles.cellTextBold,
-                        { color: "#0F766E" },
+                        { color: mode === "dark" ? "#34D399" : "#0F766E" },
                       ]}
                     >
                       {row.feed24h}
                     </Text>
                   </View>
-                  <View style={[styles.cell, { width: 75 }]}>
-                    <Text style={styles.cellTextBold}>{row.totalFeed}</Text>
+                  <View style={[styles.cell, { width: 75, borderColor: colors.border }]}>
+                    <Text style={[styles.cellTextBold, { color: colors.text }]}>{row.totalFeed}</Text>
                   </View>
 
-                  <View style={[styles.cell, { width: 75 }]}>
-                    <Text style={styles.cellText}>{row.sfClose}</Text>
+                  <View style={[styles.cell, { width: 75, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.sfClose}</Text>
                   </View>
-                  <View style={[styles.cell, { width: 140 }]}>
+                  <View style={[styles.cell, { width: 140, borderColor: colors.border }]}>
                     <Text
                       numberOfLines={1}
-                      style={[styles.cellTextItalic, { color: "#2563EB" }]}
+                      style={[styles.cellTextItalic, { color: colors.secondary }]}
                     >
                       {row.feedRemarks || "-"}
                     </Text>
                   </View>
-                  <View style={[styles.cell, { width: 85 }]}>
-                    <Text style={styles.cellText}>{row.birdsOpen}</Text>
+                  <View style={[styles.cell, { width: 85, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.birdsOpen}</Text>
                   </View>
 
                   {/* Mortality columns */}
-                  <View style={[styles.cell, { width: 65 }]}>
-                    <Text style={[styles.cellText, { color: "#DC2626" }]}>
+                  <View style={[styles.cell, { width: 65, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.danger }]}>
                       {row.mortDay}
                     </Text>
                   </View>
-                  <View style={[styles.cell, { width: 65 }]}>
-                    <Text style={[styles.cellText, { color: "#DC2626" }]}>
+                  <View style={[styles.cell, { width: 65, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.danger }]}>
                       {row.mortNight}
                     </Text>
                   </View>
                   <View
                     style={[
                       styles.cell,
-                      { width: 75, backgroundColor: "#FEE2E2" },
+                      {
+                        width: 75,
+                        borderColor: colors.border,
+                        backgroundColor: mode === "dark" ? "rgba(239, 68, 68, 0.2)" : "#FEE2E2",
+                      },
                     ]}
                   >
-                    <Text style={[styles.cellTextBold, { color: "#B91C1C" }]}>
+                    <Text style={[styles.cellTextBold, { color: colors.danger }]}>
                       {row.mort24h}
                     </Text>
                   </View>
-                  <View style={[styles.cell, { width: 75 }]}>
-                    <Text style={[styles.cellTextBold, { color: "#991B1B" }]}>
+                  <View style={[styles.cell, { width: 75, borderColor: colors.border }]}>
+                    <Text style={[styles.cellTextBold, { color: mode === "dark" ? "#FCA5A5" : "#991B1B" }]}>
                       {row.totalMort}
                     </Text>
                   </View>
 
-                  <View style={[styles.cell, { width: 85 }]}>
-                    <Text style={styles.cellTextBold}>{row.birdsClose}</Text>
+                  <View style={[styles.cell, { width: 85, borderColor: colors.border }]}>
+                    <Text style={[styles.cellTextBold, { color: colors.text }]}>{row.birdsClose}</Text>
                   </View>
-                  <View style={[styles.cell, { width: 60 }]}>
-                    <Text style={styles.cellText}>{row.es}</Text>
+                  <View style={[styles.cell, { width: 60, borderColor: colors.border }]}>
+                    <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.es}</Text>
                   </View>
                 </View>
               );
             })}
+
+            {!isShed1 && (
+              <View style={{ padding: 24, alignItems: "center", justifyContent: "center", width: 800 }}>
+                <MaterialCommunityIcons name="information-outline" size={24} color={colors.textSecondary} />
+                <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 6, fontWeight: "600" }}>
+                  {tx(`${currentShedName} is empty. No daily records yet.`, `${currentShedName} khali hai. Rozana ka koi record nahi.`)}
+                </Text>
+              </View>
+            )}
           </View>
         </ScrollView>
 
@@ -1309,36 +1295,39 @@ export default function DailyEntryScreen() {
         <View
           style={[
             styles.catchingCard,
-            { backgroundColor: "#FEF3C7", borderColor: "#F59E0B" },
+            {
+              backgroundColor: mode === "dark" ? "rgba(245, 158, 11, 0.12)" : "#FEF3C7",
+              borderColor: mode === "dark" ? "#B45309" : "#F59E0B",
+            },
           ]}
         >
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <MaterialCommunityIcons
               name="truck-fast"
               size={20}
-              color="#B45309"
+              color={mode === "dark" ? "#FBBF24" : "#B45309"}
               style={{ marginRight: 6 }}
             />
             <Text
               style={{
                 fontWeight: "700",
-                color: "#92400E",
+                color: mode === "dark" ? "#FDE68A" : "#92400E",
                 fontSize: 14,
               }}
             >
-              CATCHING / LIFTING HISAB (Gari Ka Hisab)
+              {tx("Catching & Sales Calculation", "Gari Aur Farokht Ka Hisab")}
             </Text>
           </View>
-          <Text style={{ fontSize: 11, color: "#78350F", marginTop: 2 }}>
+          <Text style={{ fontSize: 11, color: mode === "dark" ? "#FCD34D" : "#78350F", marginTop: 2 }}>
             {tx(
               "Formula: Total Weight (kg) ÷ Average Weight (kg) = Birds Sold",
-              "Register ke aakhir mein formula: Kul Wazan ÷ Ausat Wazan = Chooza"
+              "Formula: Kul Wazan (kg) ÷ Ausat Wazan (kg) = Chooza"
             )}
           </Text>
 
           <View style={styles.catchingInputsRow}>
             <View style={{ flex: 1, marginRight: 8 }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: "#92400E" }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: mode === "dark" ? "#FDE68A" : "#92400E" }}>
                 {tx("Total Weight (kg):", "Kul Wazan (kg):")}
               </Text>
               <Input
@@ -1350,7 +1339,7 @@ export default function DailyEntryScreen() {
               />
             </View>
             <View style={{ flex: 1, marginRight: 8 }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: "#92400E" }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: mode === "dark" ? "#FDE68A" : "#92400E" }}>
                 {tx("Average Weight (kg):", "Ausat Wazan (kg):")}
               </Text>
               <Input
@@ -1364,28 +1353,155 @@ export default function DailyEntryScreen() {
             <View
               style={[
                 styles.catchingResultBox,
-                { backgroundColor: "#FDE68A", borderColor: "#D97706" },
+                {
+                  backgroundColor: mode === "dark" ? "rgba(217, 119, 6, 0.25)" : "#FDE68A",
+                  borderColor: "#D97706",
+                },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: "700", color: "#78350F" }}>
-                {tx("Birds Sold:", "Kul Chooza:")}
+              <Text style={{ fontSize: 11, fontWeight: "700", color: mode === "dark" ? "#FEF3C7" : "#78350F" }}>
+                {tx("Birds Sold:", "Gari Mein Gaye:")}
               </Text>
               <Text
                 style={{
                   fontSize: 18,
                   fontWeight: "800",
-                  color: "#92400E",
+                  color: mode === "dark" ? "#FBBF24" : "#92400E",
                 }}
               >
                 {calculatedBirds}
               </Text>
             </View>
           </View>
-          <Text style={{ fontSize: 11, color: "#92400E", fontStyle: "italic" }}>
-            Misaal: {totalKgNum} kg ÷ {avgKgNum} kg = {calculatedBirds} Chooza
+          <Text style={{ fontSize: 11, color: mode === "dark" ? "#FCD34D" : "#92400E", fontStyle: "italic" }}>
+            {tx(
+              `Example: ${totalKgNum} kg ÷ ${avgKgNum} kg = ${calculatedBirds} Birds`,
+              `Misaal: ${totalKgNum} kg ÷ ${avgKgNum} kg = ${calculatedBirds} Chooza`
+            )}
           </Text>
         </View>
       </View>
+
+      {/* Mortality Reason Dropdown Modal */}
+      <Modal
+        visible={!!activeReasonTarget}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setActiveReasonTarget(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalContent,
+              {
+                maxWidth: 440,
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderWidth: 1,
+              },
+            ]}
+          >
+            <View style={[styles.modalHeader, { backgroundColor: "#1E40AF" }]}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Ionicons name="list" size={20} color="#FFFFFF" />
+                <Text style={styles.modalTitle}>
+                  {tx(
+                    activeReasonTarget === "day" ? "Select Day Mortality Reason" : "Select Night Mortality Reason",
+                    activeReasonTarget === "day" ? "Din Ki Mout Ki Wajah Chunein" : "Raat Ki Mout Ki Wajah Chunein"
+                  )}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setActiveReasonTarget(null)}
+                {...(Platform.OS === "web" ? ({ onClick: () => setActiveReasonTarget(null), cursor: "pointer" } as any) : {})}
+              >
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ padding: 14, maxHeight: 420 }}>
+              {MORTALITY_REASONS.map((r, idx) => {
+                const reasonLabel = isUrdu ? r.ur : r.en;
+                const currentVal = activeReasonTarget === "day" ? mortDayCause : mortNightCause;
+                const isSelected = currentVal === reasonLabel;
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    onPress={() => {
+                      if (r.en === "Other / Custom") {
+                        if (activeReasonTarget === "day") {
+                          setIsCustomDayReason(true);
+                          setMortDayCause(customDayReasonNote || (isUrdu ? "Koi Aur Wajah" : "Other / Custom"));
+                        } else {
+                          setIsCustomNightReason(true);
+                          setMortNightCause(customNightReasonNote || (isUrdu ? "Koi Aur Wajah" : "Other / Custom"));
+                        }
+                      } else {
+                        if (activeReasonTarget === "day") {
+                          setIsCustomDayReason(false);
+                          setMortDayCause(reasonLabel);
+                        } else {
+                          setIsCustomNightReason(false);
+                          setMortNightCause(reasonLabel);
+                        }
+                      }
+                      setActiveReasonTarget(null);
+                    }}
+                    {...(Platform.OS === "web" ? ({ onClick: () => {
+                      if (r.en === "Other / Custom") {
+                        if (activeReasonTarget === "day") {
+                          setIsCustomDayReason(true);
+                          setMortDayCause(customDayReasonNote || (isUrdu ? "Koi Aur Wajah" : "Other / Custom"));
+                        } else {
+                          setIsCustomNightReason(true);
+                          setMortNightCause(customNightReasonNote || (isUrdu ? "Koi Aur Wajah" : "Other / Custom"));
+                        }
+                      } else {
+                        if (activeReasonTarget === "day") {
+                          setIsCustomDayReason(false);
+                          setMortDayCause(reasonLabel);
+                        } else {
+                          setIsCustomNightReason(false);
+                          setMortNightCause(reasonLabel);
+                        }
+                      }
+                      setActiveReasonTarget(null);
+                    }, cursor: "pointer" } as any) : {})}
+                    style={[
+                      styles.reasonOptionItem,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                      isSelected && [
+                        styles.reasonOptionItemActive,
+                        {
+                          backgroundColor: mode === "dark" ? "rgba(37, 99, 235, 0.2)" : "#EFF6FF",
+                          borderColor: "#3B82F6",
+                        },
+                      ],
+                    ]}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <Ionicons
+                        name={isSelected ? "radio-button-on" : (r.icon as any) || "help-circle-outline"}
+                        size={18}
+                        color={isSelected ? "#2563EB" : colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.reasonOptionText,
+                          { color: colors.text },
+                          isSelected && { color: mode === "dark" ? "#93C5FD" : "#1E40AF", fontWeight: "700" },
+                        ]}
+                      >
+                        {reasonLabel}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -1402,12 +1518,7 @@ const styles = StyleSheet.create({
   },
   screenTitle: {},
   screenSubtitle: {},
-  langPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
+
   toggleEntryBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -1454,10 +1565,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 260,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
     borderRadius: 8,
     padding: 10,
-    backgroundColor: "#FAFAFA",
   },
   columnHeader: {
     flexDirection: "row",
@@ -1480,12 +1589,10 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     borderWidth: 1,
     marginHorizontal: 2,
-    backgroundColor: "#F3F4F6",
   },
   stepperText: {
     fontWeight: "700",
     fontSize: 12,
-    color: "#1F2937",
   },
   bigNumericInput: {
     fontSize: 16,
@@ -1507,7 +1614,6 @@ const styles = StyleSheet.create({
     padding: 6,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
     alignItems: "center",
   },
   ledgerDetailsBox: {
@@ -1535,7 +1641,6 @@ const styles = StyleSheet.create({
   tableScrollView: {
     borderWidth: 1,
     borderRadius: 8,
-    backgroundColor: "#FFFFFF",
     overflow: "hidden",
   },
   paperTable: {
@@ -1595,7 +1700,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
     borderRightWidth: 1,
-    borderColor: "#E2E8F0",
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1603,19 +1707,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
     borderRightWidth: 1,
-    borderColor: "#CBD5E1",
     justifyContent: "center",
     alignItems: "center",
   },
   cellText: {
     fontSize: 11,
-    color: "#334155",
     textAlign: "center",
   },
   cellTextBold: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#0F172A",
     textAlign: "center",
   },
   cellTextItalic: {
@@ -1642,5 +1743,59 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     minWidth: 90,
+  },
+  reasonSelectBox: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 4,
+    ...(Platform.OS === "web" ? ({ cursor: "pointer", userSelect: "none" } as any) : {}),
+  },
+  reasonSelectText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  },
+  modalContent: {
+    width: "100%",
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  modalTitle: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  reasonOptionItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 8,
+    ...(Platform.OS === "web" ? ({ cursor: "pointer", userSelect: "none" } as any) : {}),
+  },
+  reasonOptionItemActive: {
+    borderWidth: 1.5,
+  },
+  reasonOptionText: {
+    fontSize: 14,
   },
 });

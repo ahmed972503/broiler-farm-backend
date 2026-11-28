@@ -9,14 +9,19 @@ import {
   Alert,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { useTranslation } from "react-i18next";
 
 export default function InventoryScreen() {
   const { colors, typography, spacing } = useTheme();
+  const { t, i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [items, setItems] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedItems = getCachedApiData("/api/inventory");
+  const [items, setItems] = useState<any[]>(cachedItems || []);
+  const [loading, setLoading] = useState(!cachedItems);
   const [refreshing, setRefreshing] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<
     "all" | "medicine" | "equipment" | "consumable"
@@ -105,6 +110,15 @@ export default function InventoryScreen() {
     return item.category === categoryFilter;
   });
 
+  if (loading && items.length === 0) {
+    return (
+      <LoadingScreen
+        message="Loading Farm Inventory..."
+        subMessage="Fetching medicine bottles, equipment and consumable stock..."
+      />
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -136,7 +150,7 @@ export default function InventoryScreen() {
               fontWeight: typography.weights.heavy,
             }}
           >
-            Farm Inventory (Samaan Ka Stock)
+            {tx("Farm Inventory", "Samaan Ka Stock")}
           </Text>
           <Text
             style={{
@@ -144,7 +158,10 @@ export default function InventoryScreen() {
               fontSize: typography.sizes.sm,
             }}
           >
-            Medicines with expiry alerts, equipment, and farm consumables
+            {tx(
+              "Medicines with expiry alerts, equipment, and farm consumables",
+              "Adwiyat, aalaat aur farm ka roz marrah samaan"
+            )}
           </Text>
         </View>
 
