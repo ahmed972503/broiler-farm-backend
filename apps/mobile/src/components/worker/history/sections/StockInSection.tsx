@@ -1,0 +1,74 @@
+import React from "react";
+import { View, Text } from "react-native";
+
+export interface StockInSectionProps {
+  feedState: any;
+  tx: (en: string, ur: string) => string;
+  colors: any;
+  mode: string;
+  styles: any;
+}
+
+export default function StockInSection({
+  feedState,
+  tx,
+  colors,
+  mode,
+  styles,
+}: StockInSectionProps) {
+  const { feedInList } = feedState;
+
+  return (
+    <View style={[styles.tableCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[styles.tableHeader, { backgroundColor: mode === "dark" ? colors.surface : "#1E293B" }]}>
+        <View style={[styles.tCol, { width: 85 }]}>
+          <Text style={styles.tHeadText}>{tx("DATE", "TAREEKH")}</Text>
+        </View>
+        <View style={[styles.tCol, { flex: 1 }]}>
+          <Text style={[styles.tHeadText, { textAlign: "left" }]}>
+            {tx("DESCRIPTION & PARTY", "TAFSEEL AUR PARTY")}
+          </Text>
+        </View>
+        <View style={[styles.tCol, { width: 75 }]}>
+          <Text style={styles.tHeadText}>{tx("BAGS", "BORIAN")}</Text>
+        </View>
+        <View style={[styles.tCol, { width: 90 }]}>
+          <Text style={styles.tHeadText}>{tx("VEHICLE", "GARI")}</Text>
+        </View>
+      </View>
+
+      {feedInList.map((item: any, idx: number) => (
+        <View
+          key={item.id}
+          style={[
+            styles.tableRow,
+            {
+              backgroundColor: idx % 2 === 0 ? colors.card : colors.surface,
+              borderBottomColor: colors.border,
+            },
+          ]}
+        >
+          <View style={[styles.tCol, { width: 85 }]}>
+            <Text style={[styles.tCellBold, { color: colors.text }]}>{item.date}</Text>
+          </View>
+          <View style={[styles.tCol, { flex: 1, alignItems: "flex-start" }]}>
+            <Text style={[styles.tCellText, { color: colors.textSecondary }]}>{item.millParty}</Text>
+          </View>
+          <View style={[styles.tCol, { width: 75 }]}>
+            <Text
+              style={[
+                styles.tCellBold,
+                { color: "#059669", fontSize: 13 },
+              ]}
+            >
+              +{item.bags}
+            </Text>
+          </View>
+          <View style={[styles.tCol, { width: 90 }]}>
+            <Text style={[styles.tCellMuted, { color: colors.textMuted }]}>{item.vehicleNo}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}

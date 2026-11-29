@@ -300,4 +300,65 @@
 
 ---
 
+### 2.4 Worker Today Components & Modals (`apps/mobile/src/components/worker/today/`)
+| Component File | Primary Exports | 1-Line Summary & UI Usage |
+| :--- | :--- | :--- |
+| `types.ts` | `DailyRegisterRow`, `FeedEntry`, `ChoozaEntry`, `DoctorContactItem`, `MedicalGuideItem`, `MortalityReasonItem`, `DeleteTarget`, `MORTALITY_REASONS`, `INITIAL_*` | TypeScript interfaces and mock/initial data fixtures matching physical notebook flock registers. |
+| `helpers.ts` | `getTodayISO`, `calculateFlockDay`, `isoToFormattedDate`, `formattedDateToISO`, `time24To12` | Pure date manipulation, flock age calculation, and 12h/24h time format conversion utilities. |
+| `modalStyles.ts` | `modalStyles` | Reusable modal overlays, headers, inputs, action buttons, and calculator summary block styles. |
+| `sectionStyles.ts` | `sectionStyles` | Screen, card, table, KPI header, and section switcher styles for worker today views. |
+| `styles/todayStyles.ts` | `styles` | Dedicated extracted styles for worker today screen (container, portionWrapper, and screen-level inputs). |
+| `FormField.tsx` | `FormField` | Accessible 2px border boxed text input with dynamic focus highlighting and custom label header. |
+| `DateSelector.tsx` | `DateSelector` | Selectable calendar picker trigger button opening the visual touch CalendarPickerModal. |
+| `CalendarPickerModal.tsx` | `CalendarPickerModal` | Visual month-grid calendar dialog for instant touch date selection with zero keyboard entry. |
+| `TimePickerModal.tsx` | `TimePickerModal` | Digital time picker dialog featuring quick presets, AM/PM shift selector, and hour/minute grids. |
+| `AddDoctorModal.tsx` | `AddDoctorModal` | Form modal for registering new veterinary doctor contacts into the farm medical directory. |
+| `AddMedicineModal.tsx` | `AddMedicineModal` | Form modal for logging new disease diagnoses, prescribed medicines, dosages, and optional costs. |
+| `MortalityReasonModal.tsx`| `MortalityReasonModal` | Modal list for selecting standardized mortality causes (Heat Stress, CRD, E.Coli, etc.) or custom reason. |
+| `DeleteConfirmModal.tsx` | `DeleteConfirmModal` | High-visibility warning dialog confirming irreversible row deletion for feed, chick, or doctor records. |
+| `EditFeedModal.tsx` | `EditFeedModal` | Dialog for amending historical feed logs, bag counts, incoming stock, and brand selections. |
+| `EditChoozaModal.tsx` | `EditChoozaModal` | Dialog for updating chick logs, day/night mortality numbers, cull counts, and death reasons. |
+| `EditDoctorModal.tsx` | `EditDoctorModal` | Dialog for modifying doctor name, phone contact, specialty, or clinic consultation hours. |
+| `EditMedicineModal.tsx` | `EditMedicineModal` | Dialog for editing existing disease treatment plans, instructions, and attending doctor details. |
+| `handlers/saveHandlers.ts` | `useSaveHandlers` | Custom hook handling daily feed, chick flock, veterinary doctor, and medicine log persistence and offline sync. |
+| `handlers/deleteHandlers.ts` | `useDeleteHandlers` | Custom hook handling deletion state and execution for feed rows, chick rows, doctor contacts, and medical guide records. |
+| `handlers/editHandlers.ts` | `useEditHandlers` | Custom hook managing full edit modal state, input fields, row updates, and doctor call actions. |
+| `handlers/index.ts` | Barrel Export | Re-exports all today action handler hooks (`useSaveHandlers`, `useDeleteHandlers`, `useEditHandlers`). |
+| `pdf/feedPdf.ts` | `exportFeedPdfHtml` | Generates printable landscape HTML report template for daily feed calculation and stock ledger. |
+| `pdf/choozaPdf.ts` | `exportChoozaPdfHtml` | Generates printable landscape HTML report template for flock daily mortality and surviving bird counts. |
+| `pdf/medicalPdf.ts` | `exportMedicalPdfHtml` | Generates printable HTML report template for veterinary doctor directory and medicine administration guide. |
+| `pdf/index.ts` | Barrel Export | Re-exports all worker today printable PDF HTML generators (`exportFeedPdfHtml`, `exportChoozaPdfHtml`, `exportMedicalPdfHtml`). |
+| `hooks/usePersistence.ts` | `usePersistence` | Custom hook managing persistent AsyncStorage keys, record loading, and saving for feed, chicks, and medical records. |
+| `hooks/useFeedState.ts` | `useFeedState` | Custom hook encapsulating all daily feed calculation state, inputs, toggles, and live derived stock totals. |
+| `hooks/useChoozaState.ts` | `useChoozaState` | Custom hook encapsulating all daily flock chick/mortality state, inputs, toggles, and surviving bird totals. |
+| `hooks/index.ts` | Barrel Export | Re-exports all worker today state and persistence hooks (`usePersistence`, `useFeedState`, `useChoozaState`). |
+| `index.ts` | Barrel Export | Clean barrel aggregator re-exporting all worker today types, helpers, inputs, modals, handler hooks, PDF generators, and state hooks. |
+
+---
+
+### 2.5 Worker History Components, Forms, Modals, Hooks, Handlers & Sections (`apps/mobile/src/components/worker/history/`)
+| Component File | Primary Exports | 1-Line Summary & UI Usage |
+| :--- | :--- | :--- |
+| `types.ts` | `WorkerExpensePreset`, `WorkerCategoryDetail`, `WorkerExpenseItem` | TypeScript interfaces for worker expense presets, category definitions, and petty cash entries. |
+| `helpers.ts` | `getWorkerCategoryDetails`, `toggleMonthCollapse`, `toggleAllMonths`, `toggleHideExpense` | Pure category styling helpers and month/item collapse and hide/unhide state management utilities. |
+| `forms/FeedTransactionFormCard.tsx` | `FeedTransactionFormCard` | Collapsible form card for recording incoming feed deliveries (Stock IN) and inter-shed transfers (Stock OUT). |
+| `forms/NewExpenseFormCard.tsx` | `NewExpenseFormCard` | Collapsible form card for logging petty cash expenses with 1-tap quick presets and category selector. |
+| `forms/index.ts` | Barrel Export | Re-exports history entry form cards (`FeedTransactionFormCard`, `NewExpenseFormCard`). |
+| `modals/EditExpenseModal.tsx` | `EditExpenseModal` | Modal dialog for editing existing petty cash expense amount, category, description, and paid-to recipient. |
+| `hooks/useFeedTransactionState.ts` | `useFeedTransactionState`, `INITIAL_REAL_FEED_IN`, `INITIAL_REAL_FEED_OUT` | Encapsulates all feed stock IN/OUT transactions, available closing stock, form inputs, and bag totals. |
+| `hooks/useExpenseState.ts` | `useExpenseState`, `WORKER_ROZMARRA_PRESETS`, `INITIAL_WORKER_EXPENSES` | Encapsulates petty cash expenses, CRUD form modals, filters, monthly grouping, privacy masking, and hidden archive. |
+| `hooks/useDailyLogState.ts` | `useDailyLogState` | Encapsulates daily farm log history, offline cache fallbacks, loading, and refresh states. |
+| `hooks/index.ts` | Barrel Export | Re-exports history state hooks (`useFeedTransactionState`, `useExpenseState`, `useDailyLogState`). |
+| `handlers/saveHandlers.ts` | `useSaveHandlers` | Custom hook managing save execution for feed transactions (stock in/out) and daily petty cash expenses with offline sync. |
+| `handlers/editDeleteHandlers.ts` | `useEditDeleteHandlers` | Custom hook managing open, update, and delete actions for petty cash expenses with API persistence. |
+| `handlers/index.ts` | Barrel Export | Re-exports history action handler hooks (`useSaveHandlers`, `useEditDeleteHandlers`). |
+| `sections/StockInSection.tsx` | `StockInSection` | Extracted JSX section for Stock IN tab displaying incoming feed table. |
+| `sections/StockOutSection.tsx` | `StockOutSection` | Extracted JSX section for Stock OUT tab displaying outgoing feed table. |
+| `sections/ExpenseSection.tsx` | `ExpenseSection` | Extracted JSX section for Roz-Marra Kharcha tab with KPI banner, filters, month accordions, and edit modal. |
+| `sections/DailyLogSection.tsx` | `DailyLogSection` | Extracted JSX section for Daily Log tab displaying historical daily entry cards. |
+| `sections/index.ts` | Barrel Export | Re-exports history tab section components (`StockInSection`, `StockOutSection`, `ExpenseSection`, `DailyLogSection`). |
+| `index.ts` | Barrel Export | Unified barrel exporting worker history types, helpers, forms, hooks, handlers, sections, and EditExpenseModal. |
+
+---
+
 *Last Updated: 2026-11-29 — All backend routes and mobile screens/components verified and indexed.*

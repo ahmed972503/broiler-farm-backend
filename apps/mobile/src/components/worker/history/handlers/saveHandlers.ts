@@ -1,0 +1,217 @@
+import { Alert } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiFetch, invalidateApiCache } from "../../../../api/client";
+
+export interface UseSaveHandlersProps {
+  feedState: any;
+  expenseState: any;
+  token?: string | null;
+  user?: any;
+  tx: (en: string, ur: string) => string;
+  showToast: (options: any) => void;
+  API_BASE_URL: string;
+  OfflineStore: any;
+  syncWithServer: (baseUrl: string, token: string, userId: string) => Promise<any>;
+  assignedShedId?: string;
+  isShed1?: boolean;
+}
+
+export function useSaveHandlers({
+  feedState,
+  expenseState,
+  token,
+  user,
+  tx,
+  showToast,
+  API_BASE_URL,
+  OfflineStore,
+  syncWithServer,
+  assignedShedId = "shed_001",
+  isShed1 = true,
+}: UseSaveHandlersProps) {
+  // Save Feed Transaction (Stock IN or Stock OUT)
+  const handleSaveTransaction = async () => {
+    const numBags = parseInt(feedState.bagCount, 10);
+    if (!feedState.partyName.trim() || !numBags || numBags <= 0) {
+      showToast({
+        type: "warning",
+        title: "Tafseel Darj Karein",
+        message: "Party ka naam aur borian darj karein.",
+      });
+      Alert.alert("Required", "Party ka naam aur borian darj karein.");
+      return;
+    }
+
+    feedState.setSubmitting(true);
+    const todayStr = new Date().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
+    try {
+      if (feedState.transType === "in") {
+        const newIn = {
+          id: `in-${Date.now()}`,
+          date: todayStr,
+          millParty: feedState.partyName.trim(),
+          bags: numBags,
+          vehicleNo: feedState.transRemarks.trim() || "Local Transport",
+          receivedBy: user?.name || (isShed1 ? "Bashir Ahmed" : "Ahmed Two"),
+        };
+        const updated = [newIn, ...feedState.feedInList];
+        feedState.setFeedInList(updated);
+        await AsyncStorage.setItem(feedState.STORAGE_KEY_FEED_IN, JSON.stringify(updated));
+        const newStock = feedState.availableStockBags + numBags;
+        feedState.setAvailableStockBags(newStock);
+        await AsyncStorage.setItem(feedState.STORAGE_KEY_CLOSING_STOCK, `${newStock}`);
+      } else {
+        const newOut = {
+          id: `out-${Date.now()}`,
+          date: todayStr,
+          recipientParty: feedState.partyName.trim(),
+          bags: numBags,
+          reason: feedState.transRemarks.trim() || "Farm Transfer",
+        };
+        const updated = [newOut, ...feedState.feedOutList];
+        feedState.setFeedOutList(updated);
+        await AsyncStorage.setItem(feedState.STORAGE_KEY_FEED_OUT, JSON.stringify(updated));
+        const newStock = Math.max(0, feedState.availableStockBags - numBags);
+        feedState.setAvailableStockBags(newStock);
+        await AsyncStorage.setItem(feedState.STORAGE_KEY_CLOSING_STOCK, `${newStock}`);
+      }
+
+      await OfflineStore.enqueueMutation("FEED_TRANSFER", "CREATE", {
+        type: feedState.transType,
+        party: feedState.partyName.trim(),
+        bags: numBags,
+        date: todayStr,
+        remarks: feedState.transRemarks.trim(),
+        shedId: assignedShedId,
+      });
+
+      if (token && user) {
+        syncWithServer(API_BASE_URL, token, user.id).catch((e: any) =>
+          console.warn(e),
+        );
+      }
+
+      showToast({
+        type: "success",
+        title: tx("Feed Transaction Saved!", "Feed Transaction Mehfooz!"),
+        message: tx(
+          `${numBags} bags recorded in ${feedState.transType === "in" ? "Feed In" : "Feed Out"}.`,
+          `${numBags} borian ${feedState.transType === "in" ? "Aamad" : "Rawangi"} mein darj ho gayi hain.`
+        ),
+      });
+
+      Alert.alert(
+        tx("Saved!", "Mehfooz Ho Gaya!"),
+        tx(
+          `${numBags} bags recorded in ${feedState.transType === "in" ? "Feed In" : "Feed Out"}.`,
+          `${numBags} borian ${feedState.transType === "in" ? "Aamad" : "Rawangi"} mein darj ho gayi hain.`
+        ),
+      );
+      feedState.setShowAddModal(false);
+      feedState.setPartyName("");
+      feedState.setBagCount("");
+      feedState.setTransRemarks("");
+    } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Save Failed",
+        message: err.message || "Failed to save transaction",
+      });
+      Alert.alert("Error", err.message || "Failed to save transaction");
+    } finally {
+      feedState.setSubmitting(false);
+    }
+  };
+
+  // Save new Roz-Marra Petty Cash expense (Chai, Khana, Diesel, Safai, etc.)
+  const handleSaveExpense = async () => {
+    const numAmt = parseFloat(expenseState.expAmount);
+    if (isNaN(numAmt) || numAmt <= 0) {
+      showToast({
+        type: "warning",
+        title: tx("Enter Valid Amount", "Sahi Raqam Darj Karein"),
+        message: tx("Amount must be greater than 0.", "Raqam 0 se zyada honi chahiye."),
+      });
+      Alert.alert("Required", "Raqam (Rs.) darj karein.");
+      return;
+    }
+
+    expenseState.setExpSubmitting(true);
+    const todayISO = new Date().toISOString().split("T")[0];
+    const todayFormatted = new Date().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
+    const newExpItem = {
+      _id: `exp-${Date.now()}`,
+      id: `exp-${Date.now()}`,
+      category: expenseState.expCategory,
+      amount: numAmt,
+      description: expenseState.expDesc.trim() || (tx("Daily farm petty expense", "Roz-marra farm kharcha")),
+      paidTo: expenseState.expPaidTo.trim() || user?.name || (isShed1 ? "Bashir Ahmed (Worker)" : "Worker"),
+      paymentMethod: "cash",
+      date: todayISO,
+      formattedDate: todayFormatted,
+      loggedBy: user?.name || (isShed1 ? "Bashir Ahmed" : "Worker"),
+    };
+
+    try {
+      const updated = [newExpItem, ...expenseState.expensesList];
+      expenseState.setExpensesList(updated);
+      await AsyncStorage.setItem(expenseState.STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(updated));
+
+      // Sync with API
+      apiFetch("/api/expenses", {
+        method: "POST",
+        body: JSON.stringify({
+          category: expenseState.expCategory,
+          amount: numAmt,
+          description: newExpItem.description,
+          paidTo: newExpItem.paidTo,
+          paymentMethod: "cash",
+          date: todayISO,
+        }),
+      }).catch((e: any) => console.warn("Offline expense will sync later", e));
+
+      invalidateApiCache("/api/expenses");
+
+      showToast({
+        type: "success",
+        title: tx("Expense Recorded!", "Kharcha Darj Ho Gaya!"),
+        message: `Rs. ${numAmt.toLocaleString()} ${newExpItem.description}`,
+      });
+
+      Alert.alert(
+        tx("Saved!", "Mehfooz Ho Gaya!"),
+        tx(`Rs. ${numAmt.toLocaleString()} recorded in Roz-Marra Khata.`, `Rs. ${numAmt.toLocaleString()} Roz-Marra Khata mein mehfooz ho gaye.`)
+      );
+
+      expenseState.setShowExpenseModal(false);
+      expenseState.setExpAmount("");
+      expenseState.setExpDesc("");
+      expenseState.setExpPaidTo("");
+      expenseState.setExpCategory("food_tea");
+    } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "Save Failed",
+        message: err.message || "Failed to save expense",
+      });
+      Alert.alert("Error", err.message || "Failed to save expense");
+    } finally {
+      expenseState.setExpSubmitting(false);
+    }
+  };
+
+  return {
+    handleSaveTransaction,
+    handleSaveExpense,
+  };
+}

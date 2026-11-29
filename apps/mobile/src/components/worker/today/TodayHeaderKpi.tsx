@@ -1,0 +1,113 @@
+import React from "react";
+import { View, Text, TouchableOpacity } from "react-native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useTheme } from "../../../theme";
+import { useTranslation } from "react-i18next";
+import { sectionStyles as styles } from "./sectionStyles";
+import { TodayHeaderKpiProps } from "./types";
+
+export function TodayHeaderKpi({
+  isShed1,
+  currentShedName,
+  feedLog,
+  choozaLog,
+  currentFeedStock,
+  currentLiveBirds,
+  doctorsList,
+  onCallDoctor,
+}: TodayHeaderKpiProps) {
+  const { colors, mode } = useTheme();
+  const { i18n } = useTranslation();
+  const isUrdu = i18n.language === "ur";
+  const tx = (en: string, ur: string) => (isUrdu ? ur : en);
+
+  const primaryDoctor = doctorsList[0];
+  const doctorPhone = primaryDoctor?.phone || "0300-5551234";
+  const doctorName = primaryDoctor?.name || "Dr. Ahsan";
+
+  return (
+    <>
+      {/* 1. PROFESSIONAL TOP HEADER */}
+      <View style={styles.topHeaderCard}>
+        <View style={{ flex: 1, minWidth: 180, marginRight: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <MaterialCommunityIcons name="home-analytics" size={24} color="#A7F3D0" />
+            <Text style={styles.farmTitle}>AL-BARAKAH BROILER FARM</Text>
+          </View>
+        </View>
+
+        <View style={styles.batchBadge}>
+          <Text style={styles.batchBadgeText}>
+            {isShed1
+              ? tx("Batch: Cobb 500 • Day 29", "Batch: Cobb 500 • Din 29")
+              : (feedLog.length > 0 || choozaLog.length > 0)
+              ? `${currentShedName} • ${tx("Active Flock", "Active Flock")}`
+              : `${currentShedName} • ${tx("Empty (No Active Flock)", "Khali (Koi Active Flock Nahi)")}`}
+          </Text>
+        </View>
+      </View>
+
+      {/* 2. STATS & KPI BAR */}
+      <View style={styles.kpiRow}>
+        <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: "#059669" }]}>
+          <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>{tx("REMAINING FEED STOCK", "BAQI FEED STOCK")}</Text>
+          <Text style={[styles.kpiValue, { color: mode === "dark" ? "#6EE7B7" : "#065F46" }]}>
+            {currentFeedStock} {tx("Bags", "Borian")}
+          </Text>
+        </View>
+
+        <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: "#2563EB" }]}>
+          <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>{tx("LIVE BIRDS", "ZINDA CHOOZAY")}</Text>
+          <Text style={[styles.kpiValue, { color: mode === "dark" ? "#93C5FD" : "#1E40AF" }]}>
+            {currentLiveBirds.toLocaleString()}
+          </Text>
+        </View>
+
+        <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: "#7C3AED" }]}>
+          <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>{tx("DOCTOR ON CALL", "DOCTOR SE RABTA")}</Text>
+          <Text style={[styles.kpiValue, { color: mode === "dark" ? "#C4B5FD" : "#7C3AED", fontSize: 15 }]}>
+            {doctorName}
+          </Text>
+          <TouchableOpacity
+            onPress={() => onCallDoctor(doctorPhone, doctorName)}
+            style={styles.quickCallPill}
+          >
+            <Ionicons name="call" size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
+            <Text style={styles.quickCallText}>{tx(`Direct Call (${doctorPhone})`, `Direct Call (${doctorPhone})`)}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Empty Shed Notification Card */}
+      {!isShed1 && feedLog.length === 0 && choozaLog.length === 0 && (
+        <View
+          style={{
+            marginHorizontal: 16,
+            marginBottom: 16,
+            padding: 14,
+            borderRadius: 12,
+            backgroundColor: mode === "dark" ? "#064E3B22" : "#ECFDF5",
+            borderWidth: 1,
+            borderColor: mode === "dark" ? "#065F46" : "#A7F3D0",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <MaterialCommunityIcons name="information" size={24} color="#059669" />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: mode === "dark" ? "#6EE7B7" : "#065F46" }}>
+              {tx(`${currentShedName} is Currently Empty`, `${currentShedName} is Waqt Khali Hai`)}
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+              {tx(
+                "No active flock currently placed in this shed. Stock is 0 bags and 0 birds. When chicks arrive, record placement below.",
+                "Is shedd mein is waqt koi active flock mojud nahi hai. Stock 0 borian aur 0 chooze hain. Jab naya chooza aaye to neeche diye gaye hisab se shuru karein."
+              )}
+            </Text>
+          </View>
+        </View>
+      )}
+    </>
+  );
+}
