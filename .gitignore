@@ -22,3 +22,6 @@ coverage/
 data/
 .neon
 *.apk
+
+# workspace symlink created by postinstall (not a real directory, so node_modules/ misses it)
+apps/mobile/node_modules

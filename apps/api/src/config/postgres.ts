@@ -11,14 +11,17 @@ export function getPostgresPool(): Pool | null {
   }
 
   if (!pool) {
+    // Managed providers (Neon, Supabase, RDS, ...) require TLS, while a local
+    // Postgres instance used for development typically has SSL disabled.
+    // Only force TLS when the connection string asks for it or the host is remote.
+    const isLocalHost = /(@|\/\/)(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(url);
+
     pool = new Pool({
       connectionString: url,
       max: process.env.VERCEL ? 3 : 10,
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 10000,
-      ssl: {
-        rejectUnauthorized: false,
-      },
+      ssl: isLocalHost ? undefined : { rejectUnauthorized: false },
     });
 
     pool.on("error", (err) => {
@@ -266,10 +269,26 @@ export interface NeonShed {
   updatedAt: Date;
 }
 
+export interface ShedScope {
+  /** Restrict to sheds assigned to this worker (users.id). */
+  workerId?: string;
+  /** Restrict to this specific shed (sheds.id). */
+  shedId?: string;
+}
+
 export class NeonShedRepository {
-  static async findAll(workerId?: string): Promise<any[]> {
+  /**
+   * List sheds. Pass a scope to enforce worker-level isolation: a worker sees
+   * the shed they are assigned to, matched either by assigned_worker_id or by
+   * the shed id recorded on the user record.
+   */
+  static async findAll(scope?: string | ShedScope): Promise<any[]> {
     const p = getPostgresPool();
     if (!p) return [];
+    // Backwards compatibility: a bare string means "restrict by worker id".
+    const { workerId, shedId } =
+      typeof scope === "string" ? { workerId: scope, shedId: undefined } : scope || {};
+
     let query = `
       SELECT s.id, s.id as "_id", s.shed_number as "shedNumber", s.name, s.capacity, 
              s.assigned_worker_id as "assignedWorkerId", s.current_batch_id as "currentBatchId", 
@@ -279,9 +298,17 @@ export class NeonShedRepository {
       LEFT JOIN users u ON s.assigned_worker_id = u.id
     `;
     const params: any[] = [];
+    const conditions: string[] = [];
     if (workerId) {
-      query += ` WHERE s.assigned_worker_id = $1`;
       params.push(workerId);
+      conditions.push(`s.assigned_worker_id = $${params.length}`);
+    }
+    if (shedId) {
+      params.push(shedId);
+      conditions.push(`s.id = $${params.length}`);
+    }
+    if (conditions.length > 0) {
+      query += ` WHERE (${conditions.join(" OR ")})`;
     }
     query += ` ORDER BY s.shed_number ASC`;
     const res = await p.query(query, params);

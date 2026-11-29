@@ -1,6 +1,25 @@
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '.env.local') });
+require('dotenv').config({ path: path.resolve(__dirname, 'apps/api/.env') });
+
+const connectionString =
+  process.env.DATABASE_URL ||
+  process.env.DATABASE_URL_UNPOOLED ||
+  process.env.POSTGRES_URL;
+
+if (!connectionString) {
+  console.error(
+    'Missing DATABASE_URL. Set it in the environment or in .env.local at the repo root.'
+  );
+  process.exit(1);
+}
+
 const { Pool } = require('pg');
 const pool = new Pool({
-  connectionString: 'postgresql://neondb_owner:npg_B9c8DCUSoHib@ep-aged-flower-bdou1t6x-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require'
+  connectionString,
+  ssl: /neon\.tech|sslmode=require/.test(connectionString)
+    ? { rejectUnauthorized: false }
+    : undefined,
 });
 
 async function createAllTables() {

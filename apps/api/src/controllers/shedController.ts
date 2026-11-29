@@ -7,9 +7,20 @@ import { NeonShedRepository } from "../config/postgres";
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const workerId = req.user?.role === "worker" ? (req.user.assignedShedId || req.user.id || req.user._id?.toString()) : undefined;
+      // Workers are restricted to their own shed. The repository filters on
+      // users.id (assigned_worker_id), so never pass assignedShedId as the
+      // worker id — attach it as a shed scope instead.
+      const isWorker = req.user?.role === "worker";
+      const workerId = isWorker
+        ? req.user!.id || req.user!._id?.toString()
+        : undefined;
+      const shedId = isWorker
+        ? req.user!.assignedShedId?.toString()
+        : undefined;
 
-      const neonSheds = await NeonShedRepository.findAll(workerId);
+      const neonSheds = await NeonShedRepository.findAll(
+        isWorker ? { workerId, shedId } : undefined,
+      );
       const todayStr = new Date().toISOString().split("T")[0];
 
       const enrichedSheds = await Promise.all(

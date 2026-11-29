@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { initNeonDatabase } from "../config/postgres";
+import { getPostgresPool, initNeonDatabase } from "../config/postgres";
 import {
   User,
   Shed,
@@ -46,6 +46,42 @@ export async function seedDatabase() {
   console.log("[Seed] Connecting to Neon Cloud PostgreSQL...");
   if (config.databaseUrl) {
     await initNeonDatabase();
+  }
+
+  // Wipe existing application data so the seed can be re-run safely.
+  // Without this, unique constraints (e.g. sheds.shed_number) collide with the
+  // minimal rows created by initNeonDatabase() and the seed aborts halfway.
+  const pool = getPostgresPool();
+  if (pool) {
+    const tables = [
+      "batches",
+      "daily_records",
+      "weight_records",
+      "vaccination_templates",
+      "vaccination_tasks",
+      "medicine_records",
+      "daily_medicine_sheets",
+      "feed_purchases",
+      "feed_issues",
+      "feed_stock",
+      "feed_transfers",
+      "inventory_items",
+      "expenses",
+      "sales",
+      "buyer_payments",
+      "staff",
+      "attendance",
+      "staff_advances",
+      "alerts",
+      "audit_logs",
+      "farm_settings",
+      "sheds",
+      "users",
+    ];
+    await pool.query(
+      `TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
+    );
+    console.log(`[Seed] Wiped existing data from ${tables.length} tables.`);
   }
 
   console.log("[Seed] Seeding Farm Settings...");
