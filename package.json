@@ -16,6 +16,7 @@
     "dev:web": "npm --workspace=@broiler/mobile run web",
     "build:shared": "npm --workspace=@broiler/shared run build",
     "build:api": "npm --workspace=@broiler/api run build",
+    "build:web": "npm run build:shared && npm --workspace=@broiler/mobile run build:web",
     "build:apk": "npm --workspace=@broiler/mobile run build:apk",
     "build:apk:local": "powershell -ExecutionPolicy Bypass -File scripts/build-apk-local.ps1",
     "build:apk:release": "powershell -ExecutionPolicy Bypass -File scripts/build-apk-release.ps1",

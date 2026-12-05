@@ -7,7 +7,7 @@ import {
   Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Input } from "../../../components/ui";
+import { Input } from "../../../ui";
 
 export interface EditExpenseModalProps {
   editingExpense: any;

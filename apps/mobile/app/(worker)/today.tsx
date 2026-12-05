@@ -22,6 +22,7 @@ import { useSyncStore } from "../../src/store/useSyncStore";
 import { API_BASE_URL } from "../../src/api/client";
 import { showToast } from "../../src/store/useToastStore";
 import { useTranslation } from "react-i18next";
+import { resolveWorkerShed } from "../../src/utils/shedHelper";
 import {
   getFeedBrands,
   DEFAULT_FEED_BRANDS,
@@ -133,22 +134,11 @@ export default function UserDashboardScreen() {
   // -------------------------------------------------------------------------
   // SHED ASSIGNMENT & PER-SHED DATA ISOLATION
   // -------------------------------------------------------------------------
-  const rawShed = user?.assignedShedId;
-  const assignedShedId =
-    (typeof rawShed === "object" && rawShed ? (rawShed.id || rawShed._id) : null) ||
-    (typeof rawShed === "string" ? rawShed : null) ||
-    (typeof user?.shed === "string" ? user?.shed : user?.shed?.id) ||
-    (user?.username === "worker2" || user?.name?.toLowerCase().includes("ahmed two") ? "shed_002" : "shed_001");
-
-  const isShed1 =
-    assignedShedId === "shed_001" ||
-    assignedShedId === "1" ||
-    user?.username === "worker1" ||
-    user?.name?.toLowerCase().includes("bashir");
-
-  const currentShedName =
-    user?.shed?.name ||
-    (assignedShedId === "shed_002" ? "Shed 2" : "Shed 1");
+  const {
+    shedId: assignedShedId,
+    shedName: currentShedName,
+    isShed1,
+  } = resolveWorkerShed(user);
 
   // 3 Distinct Section Tabs: Feed, Chooza, Doctor
   const [activeTab, setActiveTab] = useState<"feed" | "chooza" | "doctor">("feed");

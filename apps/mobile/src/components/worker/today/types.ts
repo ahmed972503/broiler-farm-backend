@@ -82,7 +82,7 @@ export interface MortalityReasonItem {
 
 export interface DeleteTarget {
   id: string;
-  type: "feed" | "chooza" | "doctor" | "doctor_contact";
+  type: "feed" | "chooza" | "doctor" | "doctor_contact" | "expense";
   title: string;
   subtitle: string;
 }

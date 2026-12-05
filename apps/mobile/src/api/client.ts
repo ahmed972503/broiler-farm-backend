@@ -313,7 +313,7 @@ export async function apiFetch<T = any>(
   }
 
   // 1. GET requests: Client-Side Cache & Stale-While-Revalidate
-  if (isGet && !options.skipCache) {
+  if (isGet && !options.skipCache && !options.forceRefresh) {
     const cached = memoryCache.get(normPath);
     if (cached) {
       const isFresh = Date.now() - cached.timestamp < DEFAULT_STALE_TIME_MS;
@@ -361,6 +361,7 @@ export async function apiFetch<T = any>(
           invalidateApiCache("/api/dashboard");
         } else if (normPath.includes("/sales")) {
           invalidateApiCache("/api/sales");
+          invalidateApiCache("/api/sheets");
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/reports");

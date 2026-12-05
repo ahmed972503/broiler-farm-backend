@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
   View,
   Text,
   Modal,
   TouchableOpacity,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../theme";
@@ -29,6 +30,27 @@ export function DeleteConfirmModal({
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
+  // Web: dismiss on Escape. On native, `onRequestClose` already handles the
+  // hardware back button.
+  useEffect(() => {
+    if (!visible || Platform.OS !== "web" || typeof document === "undefined") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [visible, onClose]);
+
+  // Web-only backdrop click; native taps use the explicit Cancel button.
+  const overlayWebProps: any =
+    Platform.OS === "web"
+      ? {
+          onClick: (event: any) => {
+            if (event.target === event.currentTarget) onClose();
+          },
+        }
+      : {};
+
   return (
     <Modal
       visible={visible}
@@ -36,7 +58,7 @@ export function DeleteConfirmModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.modalOverlay}>
+      <View style={styles.modalOverlay} {...overlayWebProps}>
         <View style={[styles.modalContent, { maxWidth: 460, padding: 0, overflow: "hidden", backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
           <View style={[styles.modalHeader, { backgroundColor: "#DC2626" }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

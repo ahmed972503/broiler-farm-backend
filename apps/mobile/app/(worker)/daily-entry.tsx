@@ -21,6 +21,7 @@ import { useSyncStore } from "../../src/store/useSyncStore";
 import { bagsToKg } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { MORTALITY_REASONS } from "./today";
+import { resolveWorkerShed } from "../../src/utils/shedHelper";
 
 // Real flock historical sample rows matching the farm notebook (Photos 1 & 5)
 const SAMPLE_REGISTER_ROWS = [
@@ -217,22 +218,7 @@ export default function DailyEntryScreen() {
 
   const todayStr = new Date().toISOString().split("T")[0];
 
-  const rawShed = user?.assignedShedId;
-  const shedId =
-    (typeof rawShed === "object" && rawShed ? (rawShed.id || rawShed._id) : null) ||
-    (typeof rawShed === "string" ? rawShed : null) ||
-    (typeof user?.shed === "string" ? user?.shed : user?.shed?.id) ||
-    (user?.username === "worker2" || user?.name?.toLowerCase().includes("two") ? "shed_002" : "shed_001");
-
-  const isShed1 =
-    shedId === "shed_001" ||
-    shedId === "1" ||
-    user?.username === "worker1" ||
-    user?.name?.toLowerCase().includes("bashir");
-
-  const currentShedName =
-    user?.shed?.name ||
-    (shedId === "shed_002" ? "Shed 2" : "Shed 1");
+  const { shedId, shedName: currentShedName, isShed1 } = resolveWorkerShed(user);
 
   const [date, setDate] = useState(todayStr);
   const [shift, setShift] = useState<"day" | "night" | "full">("day");

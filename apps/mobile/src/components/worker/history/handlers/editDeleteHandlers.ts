@@ -1,6 +1,8 @@
-import { Alert } from "react-native";
+import { useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch, invalidateApiCache } from "../../../../api/client";
+import { expenseItemId, isLocalExpenseId } from "../../../../utils/expenseIds";
+import type { DeleteTarget } from "../../today/types";
 
 export interface UseEditDeleteHandlersProps {
   expenseState: any;
@@ -19,6 +21,9 @@ export function useEditDeleteHandlers({
   API_BASE_URL,
   loadExpensesData,
 }: UseEditDeleteHandlersProps) {
+  // Shared delete-confirmation modal state (reuses the Today tab's modal).
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+
   // Open Edit Expense Modal
   const handleOpenEditExpense = (item: any) => {
     expenseState.setEditingExpense(item);
@@ -98,37 +103,90 @@ export function useEditDeleteHandlers({
     }
   };
 
-  // Delete a Roz-Marra expense item
-  const handleDeleteExpense = async (id: string) => {
-    Alert.alert(
-      tx("Delete Expense?", "Kharcha Khatam Karein?"),
-      tx("Are you sure you want to remove this expense record?", "Kya aap waqayi yeh kharcha delete karna chahte hain?"),
-      [
-        { text: tx("Cancel", "Radd Karein"), style: "cancel" },
-        {
-          text: tx("Delete", "Delete"),
-          style: "destructive",
-          onPress: async () => {
-            const filtered = expenseState.expensesList.filter(
-              (e: any) => (e._id || e.id) !== id
-            );
-            expenseState.setExpensesList(filtered);
-            await AsyncStorage.setItem(
-              expenseState.STORAGE_KEY_OFFLINE_EXPENSES,
-              JSON.stringify(filtered)
-            );
-            apiFetch(`/api/expenses/${id}`, { method: "DELETE" }).catch((e: any) =>
-              console.warn(e)
-            );
-            invalidateApiCache("/api/expenses");
-            showToast({
-              type: "info",
-              title: tx("Expense Removed", "Kharcha Khatam Ho Gaya"),
-              message: tx("Record removed from ledger.", "Record khata se nikaal diya gaya."),
-            });
-          },
-        },
-      ]
+  // Delete flow: the row's trash button only OPENS the shared confirmation
+  // modal; the actual delete runs from handleConfirmDeleteExpense below.
+  const handleDeleteExpense = (item: any) => {
+    const itemId = expenseItemId(item);
+    const description = item?.description || "-";
+    const amount = Number(item?.amount) || 0;
+    const date = item?.formattedDate ||
+      (item?.date ? String(item.date).slice(0, 10) : "-");
+
+    const target: DeleteTarget = {
+      id: itemId,
+      type: "expense",
+      title: tx("Delete Expense?", "Kharcha Delete Karein?"),
+      subtitle: tx(
+        `${description} • Paid to: ${item?.paidTo || "-"} • Rs. ${amount.toLocaleString()} • ${date}`,
+        `${description} • Ada kiye: ${item?.paidTo || "-"} • Rs. ${amount.toLocaleString()} • ${date}`
+      ),
+    };
+    // Keep the resolved row on the target for the confirm step.
+    (target as any).item = item;
+    setDeleteTarget(target);
+  };
+
+  const handleConfirmDeleteExpense = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    const item = (deleteTarget as any).item as any;
+    setDeleteTarget(null);
+
+    const filtered = expenseState.expensesList.filter(
+      (e: any) => expenseItemId(e) !== id
+    );
+    expenseState.setExpensesList(filtered);
+    await AsyncStorage.setItem(
+      expenseState.STORAGE_KEY_OFFLINE_EXPENSES,
+      JSON.stringify(filtered)
+    );
+
+    // Tombstone every ID we know for this row so a later server refresh
+    // cannot bring it back.
+    const idsToRemove = Array.from(
+      new Set([id, item?._id, item?.id, item?.serverId].filter(Boolean))
+    ) as string[];
+    if (expenseState.markExpenseDeleted) {
+      await expenseState.markExpenseDeleted(idsToRemove);
+    }
+    if (expenseState.setHiddenExpenseIds) {
+      expenseState.setHiddenExpenseIds(
+        (expenseState.hiddenExpenseIds || []).filter(
+          (hiddenId: string) => !idsToRemove.includes(hiddenId)
+        )
+      );
+    }
+
+    // Locally created rows may not exist on the server yet (or at all).
+    const serverId = item?.serverId || (!isLocalExpenseId(id) ? id : null);
+    let serverError = false;
+    if (serverId) {
+      const res = await apiFetch(`/api/expenses/${serverId}`, {
+        method: "DELETE",
+      });
+      serverError = !res.success;
+      if (serverError) console.warn("Delete expense API error", res.error);
+      invalidateApiCache("/api/expenses");
+    }
+
+    showToast(
+      serverError
+        ? {
+            type: "warning",
+            title: tx("Removed on this device", "Is device se hata diya gaya"),
+            message: tx(
+              "The server could not be updated. This entry will stay hidden from your ledger.",
+              "Server update nahi ho saka. Ye entry aapke khata mein wapas nahi aayegi."
+            ),
+          }
+        : {
+            type: "info",
+            title: tx("Expense Removed", "Kharcha Khatam Ho Gaya"),
+            message: tx(
+              "Record removed from ledger.",
+              "Record khata se nikaal diya gaya."
+            ),
+          }
     );
   };
 
@@ -136,5 +194,8 @@ export function useEditDeleteHandlers({
     handleOpenEditExpense,
     handleUpdateExpense,
     handleDeleteExpense,
+    handleConfirmDeleteExpense,
+    deleteTarget,
+    setDeleteTarget,
   };
 }

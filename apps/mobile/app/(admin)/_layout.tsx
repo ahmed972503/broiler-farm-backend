@@ -27,6 +27,24 @@ interface NavItem {
   path: string;
 }
 
+/** Expo strips route groups from pathname — match without `/(admin)`. */
+function stripRouteGroups(path: string): string {
+  return path.replace(/\/\([^/]+\)/g, "") || "/";
+}
+
+function isNavActive(pathname: string, itemPath: string): boolean {
+  const current = stripRouteGroups(pathname);
+  const target = stripRouteGroups(itemPath);
+  if (target === "/" || target === "/dashboard") {
+    return (
+      current === "/" ||
+      current === "/dashboard" ||
+      current.startsWith("/dashboard/")
+    );
+  }
+  return current === target || current.startsWith(`${target}/`);
+}
+
 const NAV_ITEMS: NavItem[] = [
   {
     name: "dashboard",
@@ -81,6 +99,15 @@ const NAV_ITEMS: NavItem[] = [
       <Ionicons name="cash-outline" size={18} color={color} />
     ),
     path: "/(admin)/sales",
+  },
+  {
+    name: "sheets",
+    labelKey: "nav.sheets",
+    fallbackLabel: "Nayi Sheets",
+    renderIcon: (color) => (
+      <Ionicons name="documents-outline" size={18} color={color} />
+    ),
+    path: "/(admin)/sheets",
   },
   {
     name: "reports",
@@ -144,8 +171,8 @@ export default function AdminLayout() {
   const renderNavList = () => (
     <ScrollView style={{ flex: 1 }}>
       {NAV_ITEMS.map((item) => {
-        const isActive = pathname.startsWith(item.path);
-        const itemColor = isActive ? colors.primary : colors.textSecondary;
+        const isActive = isNavActive(pathname, item.path);
+        const itemColor = isActive ? "#FFFFFF" : colors.textSecondary;
         return (
           <TouchableOpacity
             key={item.name}
@@ -157,8 +184,8 @@ export default function AdminLayout() {
             style={[
               styles.navItem,
               {
-                backgroundColor: isActive ? colors.surface : "transparent",
-                borderColor: isActive ? colors.primary : "transparent",
+                backgroundColor: isActive ? colors.primary : "transparent",
+                borderLeftColor: isActive ? colors.primaryDark : "transparent",
                 borderRadius: borderRadius.md,
                 paddingVertical: spacing.sm + 2,
                 paddingHorizontal: spacing.md,
@@ -172,13 +199,14 @@ export default function AdminLayout() {
               style={[
                 styles.navLabel,
                 {
-                  color: isActive ? colors.primary : colors.text,
+                  color: isActive ? "#FFFFFF" : colors.text,
                   fontWeight: isActive
                     ? typography.weights.bold
                     : typography.weights.medium,
                   fontSize: typography.sizes.sm,
                 },
               ]}
+              numberOfLines={1}
             >
               {t(item.labelKey, item.fallbackLabel)}
             </Text>

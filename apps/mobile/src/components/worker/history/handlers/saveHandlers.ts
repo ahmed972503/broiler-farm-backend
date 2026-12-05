@@ -82,11 +82,16 @@ export function useSaveHandlers({
       }
 
       await OfflineStore.enqueueMutation("FEED_TRANSFER", "CREATE", {
-        type: feedState.transType,
-        party: feedState.partyName.trim(),
+        type: feedState.transType === "in" ? "transfer_in" : "transfer_out",
+        partyName: feedState.partyName.trim(),
+        feedType: "grower",
+        brand: "Star Feed",
         bags: numBags,
-        date: todayStr,
-        remarks: feedState.transRemarks.trim(),
+        bagWeightKg: 50,
+        date: new Date().toISOString().split("T")[0],
+        notes:
+          feedState.transRemarks.trim() ||
+          (feedState.transType === "in" ? "Shed Stock IN" : "Shed Transfer OUT"),
         shedId: assignedShedId,
       });
 
@@ -167,8 +172,9 @@ export function useSaveHandlers({
       expenseState.setExpensesList(updated);
       await AsyncStorage.setItem(expenseState.STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(updated));
 
-      // Sync with API
-      apiFetch("/api/expenses", {
+      // Sync with API. Keep the server ID on the local record so later
+      // edit/delete actions target the real server document.
+      const syncRes = await apiFetch("/api/expenses", {
         method: "POST",
         body: JSON.stringify({
           category: expenseState.expCategory,
@@ -178,7 +184,12 @@ export function useSaveHandlers({
           paymentMethod: "cash",
           date: todayISO,
         }),
-      }).catch((e: any) => console.warn("Offline expense will sync later", e));
+      });
+      if (syncRes.success && syncRes.data?._id && expenseState.applyServerExpenseId) {
+        await expenseState.applyServerExpenseId(newExpItem._id, syncRes.data._id, updated);
+      } else if (!syncRes.success) {
+        console.warn("Offline expense will sync later", syncRes.error);
+      }
 
       invalidateApiCache("/api/expenses");
 

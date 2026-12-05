@@ -19,6 +19,7 @@ import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
 import { useTranslation } from "react-i18next";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { resolveWorkerShed } from "../../src/utils/shedHelper";
 import {
   WorkerExpensePreset,
   getWorkerCategoryDetails,
@@ -42,6 +43,8 @@ import {
   ExpenseSection,
   DailyLogSection,
 } from "../../src/components/worker/history/sections";
+import { DeleteConfirmModal } from "../../src/components/worker/today/DeleteConfirmModal";
+import { ROZ_MARRA_LEDGER_ENABLED } from "../../src/features/flags";
 
 export { WorkerExpensePreset, getWorkerCategoryDetails };
 
@@ -350,29 +353,14 @@ export default function WorkerHistoryScreen() {
   // -------------------------------------------------------------------------
   // SHED ASSIGNMENT & PER-SHED DATA ISOLATION (INITIALIZED BEFORE STATE)
   // -------------------------------------------------------------------------
-  const rawShed = user?.assignedShedId;
-  const shedId =
-    (typeof rawShed === "object" && rawShed ? (rawShed.id || rawShed._id) : null) ||
-    (typeof rawShed === "string" ? rawShed : null) ||
-    (typeof user?.shed === "string" ? user?.shed : user?.shed?.id) ||
-    (user?.username === "worker2" || user?.name?.toLowerCase().includes("two") ? "shed_002" : "shed_001");
-
-  const isShed1 =
-    shedId === "shed_001" ||
-    shedId === "1" ||
-    user?.username === "worker1" ||
-    user?.name?.toLowerCase().includes("bashir");
-
-  const currentShedName =
-    user?.shed?.name ||
-    (shedId === "shed_002" ? "Shed 2" : "Shed 1");
+  const { shedId, shedName: currentShedName, isShed1 } = resolveWorkerShed(user);
 
   const [activeTab, setActiveTab] = useState<"in" | "out" | "expenses" | "daily">("in");
 
   // -------------------------------------------------------------------------
   // EXTRACTED STATE HOOKS (FEED TRANSACTIONS, EXPENSES & DAILY LOGS)
   // -------------------------------------------------------------------------
-  const feedState = useFeedTransactionState({ isShed1, assignedShedId: shedId });
+  const feedState = useFeedTransactionState({ isShed1, assignedShedId: shedId, token });
   const expenseState = useExpenseState({ isShed1, assignedShedId: shedId, isUrdu });
   const dailyState = useDailyLogState({ assignedShedId: shedId, token, isShed1, userName: user?.name });
 
@@ -472,7 +460,10 @@ export default function WorkerHistoryScreen() {
     try {
       await feedState.loadFeedData();
       await dailyState.fetchDailyRecords();
-      await expenseState.loadExpensesData();
+      // Roz-Marra paused via feature flag — keep code, skip network
+      if (ROZ_MARRA_LEDGER_ENABLED) {
+        await expenseState.loadExpensesData();
+      }
     } catch (err) {
       console.warn("Error loading ledger data", err);
     } finally {
@@ -480,6 +471,13 @@ export default function WorkerHistoryScreen() {
       dailyState.setRefreshing(false);
     }
   };
+
+  // If flag is off, never stay stuck on the hidden expenses tab
+  useEffect(() => {
+    if (!ROZ_MARRA_LEDGER_ENABLED && activeTab === "expenses") {
+      setActiveTab("in");
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     loadData();
@@ -502,7 +500,14 @@ export default function WorkerHistoryScreen() {
     isShed1,
   });
 
-  const { handleOpenEditExpense, handleUpdateExpense, handleDeleteExpense } = useEditDeleteHandlers({
+  const {
+    handleOpenEditExpense,
+    handleUpdateExpense,
+    handleDeleteExpense,
+    handleConfirmDeleteExpense,
+    deleteTarget,
+    setDeleteTarget,
+  } = useEditDeleteHandlers({
     expenseState,
     token,
     tx,
@@ -775,36 +780,40 @@ export default function WorkerHistoryScreen() {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={() => setActiveTab("expenses")}
-          style={[
-            styles.tabItem,
-            activeTab === "expenses" && {
-              borderBottomColor: "#D97706",
-              borderBottomWidth: 3,
-            },
-          ]}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Ionicons
-              name="cafe-outline"
-              size={14}
-              color={activeTab === "expenses" ? "#D97706" : colors.textMuted}
-              style={{ marginRight: 4 }}
-            />
-            <Text
-              style={[
-                styles.tabText,
-                {
-                  color: activeTab === "expenses" ? "#D97706" : colors.textMuted,
-                  fontWeight: activeTab === "expenses" ? "800" : "600",
-                },
-              ]}
-            >
-              {tx("Roz-Marra Kharcha", "Roz-Marra Kharcha")} ({rozMarraList.length})
-            </Text>
-          </View>
-        </TouchableOpacity>
+        {ROZ_MARRA_LEDGER_ENABLED ? (
+          <TouchableOpacity
+            onPress={() => setActiveTab("expenses")}
+            style={[
+              styles.tabItem,
+              activeTab === "expenses" && {
+                borderBottomColor: "#D97706",
+                borderBottomWidth: 3,
+              },
+            ]}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Ionicons
+                name="cafe-outline"
+                size={14}
+                color={activeTab === "expenses" ? "#D97706" : colors.textMuted}
+                style={{ marginRight: 4 }}
+              />
+              <Text
+                style={[
+                  styles.tabText,
+                  {
+                    color:
+                      activeTab === "expenses" ? "#D97706" : colors.textMuted,
+                    fontWeight: activeTab === "expenses" ? "800" : "600",
+                  },
+                ]}
+              >
+                {tx("Roz-Marra Kharcha", "Roz-Marra Kharcha")} (
+                {rozMarraList.length})
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity
           onPress={() => setActiveTab("daily")}
@@ -878,9 +887,9 @@ export default function WorkerHistoryScreen() {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 4: ROZ-MARRA KHARCHA (DAILY PETTY CASH EXPENSES WITH MONTH FILTER & CRUD) */}
+      {/* TAB 4: ROZ-MARRA KHARCHA — gated by ROZ_MARRA_LEDGER_ENABLED (code kept) */}
       {/* ========================================================================= */}
-      {activeTab === "expenses" && (
+      {ROZ_MARRA_LEDGER_ENABLED && activeTab === "expenses" ? (
         <ExpenseSection
           expenseState={expenseState}
           handleSaveExpense={handleSaveExpense}
@@ -893,7 +902,16 @@ export default function WorkerHistoryScreen() {
           mode={mode}
           styles={styles}
         />
-      )}
+      ) : null}
+
+      {ROZ_MARRA_LEDGER_ENABLED ? (
+        <DeleteConfirmModal
+          visible={!!deleteTarget}
+          target={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onConfirmDelete={handleConfirmDeleteExpense}
+        />
+      ) : null}
     </ScrollView>
   );
 }

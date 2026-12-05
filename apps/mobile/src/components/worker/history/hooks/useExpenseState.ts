@@ -1,6 +1,11 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../../../../api/client";
+import { expenseItemId, isLocalExpenseId } from "../../../../utils/expenseIds";
+import {
+  currentYearMonth,
+  expenseYearMonth,
+} from "../../../../utils/expenseFilters";
 import {
   WorkerExpensePreset,
   toggleMonthCollapse as toggleMonthCollapseHelper,
@@ -10,6 +15,7 @@ import {
 
 export const STORAGE_KEY_OFFLINE_EXPENSES = "@broiler_farm_offline_expenses_v2";
 export const STORAGE_KEY_HIDDEN_EXPENSES = "@broiler_farm_hidden_expenses_v1";
+export const STORAGE_KEY_DELETED_EXPENSES = "@broiler_farm_deleted_expenses_v1";
 
 export const WORKER_ROZMARRA_PRESETS: WorkerExpensePreset[] = [
   {
@@ -267,6 +273,7 @@ export function useExpenseState({
   isUrdu = false,
 }: UseExpenseStateProps) {
   // Roz-Marra Expenses List
+  // UI gated by ROZ_MARRA_LEDGER_ENABLED in apps/mobile/src/features/flags.ts
   const [expensesList, setExpensesList] = useState<any[]>(isShed1 ? INITIAL_WORKER_EXPENSES : []);
   const [expLoading, setExpLoading] = useState<boolean>(false);
 
@@ -278,8 +285,20 @@ export function useExpenseState({
   const [expPaidTo, setExpPaidTo] = useState<string>("");
   const [expSubmitting, setExpSubmitting] = useState<boolean>(false);
 
-  // Month & Category Filter + Search Query
-  const [selectedExpMonth, setSelectedExpMonth] = useState<string>("all");
+  // Year / Month / Category Filter + Search Query.
+  // `selectedExpMonth` is the month number ("01".."12") or "all"; the year is
+  // kept separately so 60+ months render as two compact dropdowns instead of
+  // an overflowing pill row. "This Month" is the default view on load.
+  const initialYearMonth = useMemo(() => currentYearMonth(), []);
+  const [selectedExpYear, setSelectedExpYear] = useState<string>(
+    initialYearMonth.slice(0, 4)
+  );
+  const [selectedExpMonth, setSelectedExpMonth] = useState<string>(
+    initialYearMonth.slice(5, 7)
+  );
+  const [quickFilter, setQuickFilter] = useState<"thisMonth" | "allTime" | "custom">(
+    "thisMonth"
+  );
   const [selectedExpCategory, setSelectedExpCategory] = useState<string>("all");
   const [expSearchQuery, setExpSearchQuery] = useState<string>("");
 
@@ -287,6 +306,8 @@ export function useExpenseState({
   const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
   const [hideAmounts, setHideAmounts] = useState<boolean>(false);
   const [hiddenExpenseIds, setHiddenExpenseIds] = useState<string[]>([]);
+  const [deletedExpenseIds, setDeletedExpenseIds] = useState<string[]>([]);
+  const deletedIdsRef = useRef<string[]>([]);
   const [showHiddenOnly, setShowHiddenOnly] = useState<boolean>(false);
 
   // Edit Expense Modal State
@@ -326,24 +347,26 @@ export function useExpenseState({
     return Array.from(monthsMap.values()).sort((a, b) => b.key.localeCompare(a.key));
   }, [rozMarraList]);
 
-  // Filtered List based on month, category, search query, and hidden toggle
+  // Unique years present in the data (plus the current year) for the dropdown.
+  const availableYears = useMemo(() => {
+    const years = new Set<string>([initialYearMonth.slice(0, 4)]);
+    for (const item of rozMarraList) {
+      const key = expenseYearMonth(item);
+      if (key) years.add(key.slice(0, 4));
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [rozMarraList, initialYearMonth]);
+
+  // Filtered List based on quick preset / year / month / category / search.
   const filteredRozMarraList = useMemo(() => {
     return rozMarraList.filter((item) => {
-      const itemId = item._id || item.id;
-      const isHidden = hiddenExpenseIds.includes(itemId);
+      const key = expenseYearMonth(item);
 
-      if (showHiddenOnly) {
-        if (!isHidden) return false;
-      } else {
-        if (isHidden) return false;
-      }
-
-      if (selectedExpMonth !== "all") {
-        const d = item.date ? new Date(item.date) : new Date();
-        if (!isNaN(d.getTime())) {
-          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-          if (key !== selectedExpMonth) return false;
-        }
+      if (quickFilter === "thisMonth") {
+        if (key !== initialYearMonth) return false;
+      } else if (quickFilter === "custom") {
+        if (selectedExpYear !== "all" && (!key || key.slice(0, 4) !== selectedExpYear)) return false;
+        if (selectedExpMonth !== "all" && (!key || key.slice(5, 7) !== selectedExpMonth)) return false;
       }
 
       if (selectedExpCategory !== "all") {
@@ -359,7 +382,15 @@ export function useExpenseState({
       }
       return true;
     });
-  }, [rozMarraList, selectedExpMonth, selectedExpCategory, expSearchQuery, hiddenExpenseIds, showHiddenOnly]);
+  }, [
+    rozMarraList,
+    quickFilter,
+    initialYearMonth,
+    selectedExpYear,
+    selectedExpMonth,
+    selectedExpCategory,
+    expSearchQuery,
+  ]);
 
   const filteredRozMarraTotal = useMemo(() => {
     return filteredRozMarraList.reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
@@ -392,6 +423,25 @@ export function useExpenseState({
   }, [groupedRozMarraByMonth, collapsedMonths]);
 
   // Actions
+  /** Apply an explicit year + month selection from the dropdowns or matrix. */
+  const applyExpenseDateFilter = (year: string, month: string) => {
+    setSelectedExpYear(year);
+    setSelectedExpMonth(month);
+    setQuickFilter("custom");
+  };
+
+  /** "This Month" / "All Time" quick presets. */
+  const applyExpenseQuickFilter = (mode: "thisMonth" | "allTime") => {
+    setQuickFilter(mode);
+    if (mode === "thisMonth") {
+      setSelectedExpYear(initialYearMonth.slice(0, 4));
+      setSelectedExpMonth(initialYearMonth.slice(5, 7));
+    } else {
+      setSelectedExpYear("all");
+      setSelectedExpMonth("all");
+    }
+  };
+
   const toggleMonthCollapse = (monthKey: string) => {
     toggleMonthCollapseHelper(setCollapsedMonths, monthKey);
   };
@@ -404,27 +454,98 @@ export function useExpenseState({
     toggleHideExpenseHelper(itemId, hiddenExpenseIds, setHiddenExpenseIds, STORAGE_KEY_HIDDEN_EXPENSES, tx);
   };
 
+  // Remember deleted IDs so server data cannot resurrect a removed expense.
+  const markExpenseDeleted = async (ids: string[]) => {
+    const next = Array.from(new Set([...deletedIdsRef.current, ...ids.filter(Boolean)]));
+    deletedIdsRef.current = next;
+    setDeletedExpenseIds(next);
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_DELETED_EXPENSES, JSON.stringify(next));
+    } catch (e) {
+      console.warn("Could not save deleted expenses", e);
+    }
+  };
+
+  // Map a locally created expense to the real ID returned by the API so that
+  // later edit/delete calls target the server record instead of a 404.
+  const applyServerExpenseId = async (
+    tempId: string,
+    serverId: string,
+    sourceList?: any[]
+  ) => {
+    const base = sourceList || expensesList;
+    const updated = base.map((e: any) =>
+      expenseItemId(e) === tempId
+        ? { ...e, _id: serverId, id: serverId, serverId, clientMutationId: tempId }
+        : e
+    );
+    const updatedHidden = hiddenExpenseIds.map((id) => (id === tempId ? serverId : id));
+    setExpensesList(updated);
+    setHiddenExpenseIds(updatedHidden);
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(updated));
+      await AsyncStorage.setItem(STORAGE_KEY_HIDDEN_EXPENSES, JSON.stringify(updatedHidden));
+    } catch (e) {
+      console.warn("Could not persist server expense ID", e);
+    }
+  };
+
   // Load offline and remote expenses
   const loadExpensesData = async () => {
     setExpLoading(true);
+    let localList: any[] = [];
+    let deletedIds: string[] = [];
+
     try {
       const storedExp = await AsyncStorage.getItem(STORAGE_KEY_OFFLINE_EXPENSES);
-      if (storedExp) {
-        const parsed = JSON.parse(storedExp);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setExpensesList(parsed);
-        } else {
-          setExpensesList(isShed1 ? INITIAL_WORKER_EXPENSES : []);
-        }
-      } else {
-        setExpensesList(isShed1 ? INITIAL_WORKER_EXPENSES : []);
-      }
+      const parsed = storedExp ? JSON.parse(storedExp) : null;
+      localList = Array.isArray(parsed)
+        ? parsed
+        : (isShed1 ? INITIAL_WORKER_EXPENSES : []);
+      setExpensesList(localList);
+    } catch (e) {
+      console.warn("Could not load offline expenses", e);
+      localList = isShed1 ? INITIAL_WORKER_EXPENSES : [];
+      setExpensesList(localList);
+    }
 
-      // Try API
+    // Load tombstones before merging with the server list.
+    try {
+      const storedDeleted = await AsyncStorage.getItem(STORAGE_KEY_DELETED_EXPENSES);
+      if (storedDeleted) {
+        const parsedDeleted = JSON.parse(storedDeleted);
+        if (Array.isArray(parsedDeleted)) {
+          deletedIds = parsedDeleted;
+          deletedIdsRef.current = parsedDeleted;
+          setDeletedExpenseIds(parsedDeleted);
+        }
+      }
+    } catch (e) {
+      console.warn("Could not load deleted expenses", e);
+    }
+
+    // Merge server data without resurrecting deleted entries or dropping
+    // expenses that only exist on this device (offline / 403 responses).
+    try {
       const apiRes = await apiFetch("/api/expenses");
-      if (apiRes.success && Array.isArray(apiRes.data) && apiRes.data.length > 0) {
-        setExpensesList(apiRes.data);
-        await AsyncStorage.setItem(STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(apiRes.data));
+      if (apiRes.success && Array.isArray(apiRes.data)) {
+        const serverItems = apiRes.data.filter((e: any) => {
+          const id = expenseItemId(e);
+          return !!id && !deletedIds.includes(id);
+        });
+        const serverIds = new Set(serverItems.map((e: any) => expenseItemId(e)));
+        const pendingLocal = localList.filter((e: any) => {
+          const id = expenseItemId(e);
+          return (
+            !!id &&
+            isLocalExpenseId(id) &&
+            !deletedIds.includes(id) &&
+            !serverIds.has(id)
+          );
+        });
+        const merged = [...pendingLocal, ...serverItems];
+        setExpensesList(merged);
+        await AsyncStorage.setItem(STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(merged));
       }
     } catch (e) {
       console.warn("Could not sync expenses from API", e);
@@ -438,7 +559,7 @@ export function useExpenseState({
       if (storedHidden) {
         const parsed = JSON.parse(storedHidden);
         if (Array.isArray(parsed)) {
-          setHiddenExpenseIds(parsed);
+          setHiddenExpenseIds(parsed.filter((id) => !deletedIds.includes(id)));
         }
       }
     } catch (e) {
@@ -470,12 +591,18 @@ export function useExpenseState({
     setExpSubmitting,
 
     // Filtering & Search
+    selectedExpYear,
+    setSelectedExpYear,
     selectedExpMonth,
     setSelectedExpMonth,
+    quickFilter,
+    setQuickFilter,
     selectedExpCategory,
     setSelectedExpCategory,
     expSearchQuery,
     setExpSearchQuery,
+    applyExpenseDateFilter,
+    applyExpenseQuickFilter,
 
     // Privacy & Collapse State & aliases
     collapsedMonths,
@@ -510,6 +637,7 @@ export function useExpenseState({
     rozMarraList,
     totalRozMarraExpenses,
     availableMonths,
+    availableYears,
     filteredRozMarraList,
     filteredRozMarraTotal,
     groupedRozMarraByMonth,
@@ -522,9 +650,14 @@ export function useExpenseState({
     toggleAllMonths,
     toggleHideExpense,
     loadExpensesData,
+    markExpenseDeleted,
+    applyServerExpenseId,
 
     // Storage keys
     STORAGE_KEY_OFFLINE_EXPENSES,
     STORAGE_KEY_HIDDEN_EXPENSES,
+    STORAGE_KEY_DELETED_EXPENSES,
+    deletedExpenseIds,
+    setDeletedExpenseIds,
   };
 }

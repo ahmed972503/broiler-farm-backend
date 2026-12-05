@@ -1,5 +1,18 @@
-import React from "react";
-import { View, Text, TouchableOpacity, ScrollView, TextInput } from "react-native";
+/**
+ * Worker Ledger → Roz-Marra Kharcha UI.
+ * Paused from Ledger tabs via:
+ *   apps/mobile/src/features/flags.ts → ROZ_MARRA_LEDGER_ENABLED = false
+ * Set that flag to true to show again. Keep this file — do not delete.
+ */
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  TextInput,
+  Modal,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../../../theme";
@@ -8,18 +21,153 @@ import { getWorkerCategoryDetails } from "../helpers";
 import { NewExpenseFormCard } from "../forms";
 import EditExpenseModal from "../modals/EditExpenseModal";
 import { WORKER_ROZMARRA_PRESETS } from "../hooks";
+import {
+  MONTH_LABELS,
+  expenseDateValue,
+  expenseYearMonth,
+  formatCompactAmount,
+} from "../../../../utils/expenseFilters";
 
 export interface ExpenseSectionProps {
   expenseState: any;
   handleSaveExpense: () => void;
   handleOpenEditExpense: (item: any) => void;
   handleUpdateExpense: () => void;
-  handleDeleteExpense: (itemId: string) => void;
+  handleDeleteExpense: (item: any) => void;
   isShed1?: boolean;
   tx: (en: string, ur: string) => string;
   colors: any;
   mode: string;
   styles: any;
+}
+
+interface FilterOption {
+  value: string;
+  label: string;
+}
+
+/** Small custom dropdown (no new native dependency, works on web + mobile). */
+function FilterDropdown({
+  id,
+  label,
+  value,
+  options,
+  onSelect,
+  onToggle,
+  onClose,
+  open,
+  colors,
+  styles,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: FilterOption[];
+  onSelect: (value: string) => void;
+  onToggle: (id: string) => void;
+  onClose: () => void;
+  open: boolean;
+  colors: any;
+  styles: any;
+}) {
+  const selected = options.find((option) => option.value === value);
+
+  return (
+    <View
+      testID={`filter-dropdown-${id}`}
+      style={{
+        position: "relative",
+        flexGrow: 1,
+        flexBasis: 96,
+        minWidth: 96,
+        zIndex: open ? 9999 : 0,
+      }}
+    >
+      <Text
+        numberOfLines={1}
+        style={{ fontSize: 10, fontWeight: "700", color: colors.textSecondary, marginBottom: 3 }}
+      >
+        {label}
+      </Text>
+      <TouchableOpacity
+        onPress={() => onToggle(id)}
+        accessibilityLabel={`${label}: ${selected?.label || value}`}
+        style={[
+          styles.searchBox,
+          {
+            backgroundColor: colors.surface,
+            borderColor: open ? "#D97706" : colors.border,
+          },
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={{ flex: 1, fontSize: 12, fontWeight: "600", color: colors.text }}
+        >
+          {selected?.label || value}
+        </Text>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={14}
+          color={colors.textMuted}
+        />
+      </TouchableOpacity>
+
+      {open && (
+        <View
+          style={{
+            position: "absolute",
+            top: "100%",
+            left: 0,
+            right: 0,
+            zIndex: 9999,
+            elevation: 12,
+            marginTop: 2,
+            maxHeight: 240,
+            overflow: "hidden",
+            backgroundColor: "#FFFFFF",
+            borderColor: "#CBD5E1",
+            borderWidth: 1,
+            borderRadius: 8,
+            shadowColor: "#000000",
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.2,
+            shadowRadius: 6,
+          }}
+        >
+          <ScrollView style={{ maxHeight: 238 }} nestedScrollEnabled>
+            {options.map((option) => {
+              const isSelected = option.value === value;
+              return (
+                <TouchableOpacity
+                  key={option.value}
+                  onPress={() => {
+                    onSelect(option.value);
+                    onClose();
+                  }}
+                  style={{
+                    paddingVertical: 8,
+                    paddingHorizontal: 10,
+                    backgroundColor: isSelected ? "#FEF3C7" : "#FFFFFF",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: isSelected ? "#B45309" : "#1E293B",
+                      fontWeight: isSelected ? "800" : "500",
+                    }}
+                  >
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
 }
 
 export default function ExpenseSection({
@@ -50,18 +198,15 @@ export default function ExpenseSection({
     expPaidTo,
     setExpPaidTo,
     expSubmitting,
+    selectedExpYear,
     selectedExpMonth,
-    setSelectedExpMonth,
+    quickFilter,
     selectedExpCategory,
     setSelectedExpCategory,
     expSearchQuery,
     setExpSearchQuery,
-    collapsedMonths,
-    hideAmounts,
-    setHideAmounts,
-    hiddenExpenseIds,
-    showHiddenOnly,
-    setShowHiddenOnly,
+    applyExpenseDateFilter,
+    applyExpenseQuickFilter,
     editingExpense,
     setEditingExpense,
     editExpAmount,
@@ -74,22 +219,130 @@ export default function ExpenseSection({
     setEditExpCategory,
     editSubmitting,
     rozMarraList,
-    availableMonths,
+    availableYears,
     filteredRozMarraList,
     filteredRozMarraTotal,
-    groupedRozMarraByMonth,
-    areAllMonthsCollapsed,
-    toggleMonthCollapse,
-    toggleAllMonths,
   } = expenseState;
 
-  const toggleHideExpense = (itemId: string) => {
-    expenseState.toggleHideExpense(itemId, tx);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [page, setPage] = useState(0);
+  const [summaryVisible, setSummaryVisible] = useState(false);
+  // Only one filter dropdown may be open at a time.
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+
+  // Close the open dropdown when the user taps anywhere outside it (web).
+  useEffect(() => {
+    if (!openDropdown) return;
+    const doc = (globalThis as any).document;
+    if (!doc) return;
+    const handleOutsidePress = (event: any) => {
+      const target = event.target;
+      if (!target || !target.closest || !target.closest('[data-testid^="filter-dropdown-"]')) {
+        setOpenDropdown(null);
+      }
+    };
+    doc.addEventListener("pointerdown", handleOutsidePress);
+    return () => doc.removeEventListener("pointerdown", handleOutsidePress);
+  }, [openDropdown]);
+
+  // Sort newest first for a stable, paginated table.
+  const sortedExpenses = useMemo(
+    () => [...filteredRozMarraList].sort((a, b) => expenseDateValue(b) - expenseDateValue(a)),
+    [filteredRozMarraList]
+  );
+
+  const totalRows = sortedExpenses.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / rowsPerPage));
+
+  useEffect(() => {
+    setPage(0);
+  }, [rowsPerPage, quickFilter, selectedExpYear, selectedExpMonth, selectedExpCategory, expSearchQuery]);
+
+  const safePage = Math.min(page, totalPages - 1);
+  const pageRows = sortedExpenses.slice(safePage * rowsPerPage, (safePage + 1) * rowsPerPage);
+  const showingFrom = totalRows === 0 ? 0 : safePage * rowsPerPage + 1;
+  const showingTo = Math.min((safePage + 1) * rowsPerPage, totalRows);
+
+  // Dropdown option lists.
+  const yearOptions: FilterOption[] = useMemo(
+    () => [
+      { value: "all", label: tx("All Years", "Tamam Saal") },
+      ...availableYears.map((year: string) => ({ value: year, label: year })),
+    ],
+    [availableYears, tx]
+  );
+
+  const monthOptions: FilterOption[] = useMemo(
+    () => [
+      { value: "all", label: tx("All Months", "Tamam Maheenay") },
+      ...MONTH_LABELS.map((label, index) => ({
+        value: String(index + 1).padStart(2, "0"),
+        label,
+      })),
+    ],
+    [tx]
+  );
+
+  const categoryOptions: FilterOption[] = useMemo(
+    () => [
+      { value: "all", label: tx("All Categories", "Tamam Qisamein") },
+      { value: "food_tea", label: tx("Tea & Meals", "Chai / Khana") },
+      { value: "fuel_generator", label: tx("Generator Diesel", "Diesel") },
+      { value: "cleaning_disinfection", label: tx("Safai / Choona", "Safai / Choona") },
+      { value: "maintenance", label: tx("Maintenance", "Marammat") },
+      { value: "transport", label: tx("Transport", "Kiraya") },
+      { value: "misc", label: tx("Misc", "Mutafarriq") },
+    ],
+    [tx]
+  );
+
+  // Scope label for the amber summary banner.
+  const scopeLabel = useMemo(() => {
+    if (quickFilter === "thisMonth") return tx("THIS MONTH", "IS MAHEENA");
+    if (quickFilter === "allTime") return tx("ALL TIME", "TAMAM WAQT");
+    const parts: string[] = [];
+    if (selectedExpYear !== "all") parts.push(selectedExpYear);
+    if (selectedExpMonth !== "all") {
+      parts.push(MONTH_LABELS[Number(selectedExpMonth) - 1] || selectedExpMonth);
+    }
+    return parts.length ? parts.join(" ") : tx("ALL TIME", "TAMAM WAQT");
+  }, [quickFilter, selectedExpYear, selectedExpMonth, tx]);
+
+  const categoryScope =
+    selectedExpCategory === "all"
+      ? ""
+      : ` • ${isUrdu
+          ? getWorkerCategoryDetails(selectedExpCategory).labelUr
+          : getWorkerCategoryDetails(selectedExpCategory).labelEn}`;
+
+  // Year x Month matrix, aggregated from the full (unfiltered) expense array.
+  const monthlyMatrix = useMemo(() => {
+    return availableYears.map((year: string) => {
+      const months = Array(12).fill(0) as number[];
+      let total = 0;
+      for (const item of rozMarraList) {
+        const key = expenseYearMonth(item);
+        if (!key || key.slice(0, 4) !== year) continue;
+        const index = Number(key.slice(5, 7)) - 1;
+        if (index >= 0 && index < 12) {
+          const amount = Number(item.amount) || 0;
+          months[index] += amount;
+          total += amount;
+        }
+      }
+      return { year, months, total };
+    });
+  }, [availableYears, rozMarraList]);
+
+  const resetFilters = () => {
+    applyExpenseQuickFilter("allTime");
+    setSelectedExpCategory("all");
+    setExpSearchQuery("");
   };
 
   return (
     <View style={{ marginTop: 4 }}>
-      {/* Roz-Marra Summary KPI Banner */}
+      {/* Roz-Marra Summary KPI Banner (reflects the active filters) */}
       <View
         style={[
           styles.rozmarraKpiBanner,
@@ -99,78 +352,26 @@ export default function ExpenseSection({
           },
         ]}
       >
-        <View style={{ flex: 1, marginRight: 8 }}>
+        <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Ionicons name="receipt" size={18} color="#D97706" />
             <Text style={{ fontSize: 11, fontWeight: "800", color: "#B45309", letterSpacing: 0.5 }}>
-              {showHiddenOnly
-                ? tx("CHHUPI HUI ENTRIES (ARCHIVE)", "CHHUPI HUI ENTRIES (ARCHIVE)")
-                : selectedExpMonth === "all"
-                ? tx("ROZ-MARRA KHATA (ALL MONTHS)", "ROZ-MARRA KHATA (TAMAM MAHEENAY)")
-                : `${tx("ROZ-MARRA KHATA", "ROZ-MARRA KHATA")} • ${availableMonths.find((m: any) => m.key === selectedExpMonth)?.label || selectedExpMonth}`}
+              {`ROZ-MARRA KHATA • ${scopeLabel}${categoryScope}`}
             </Text>
           </View>
           <Text style={{ fontSize: 24, fontWeight: "900", color: "#92400E", marginTop: 4 }}>
-            {hideAmounts ? "Rs. •••••••" : `Rs. ${filteredRozMarraTotal.toLocaleString()}`}
+            Rs. {filteredRozMarraTotal.toLocaleString()}
           </Text>
           <Text style={{ fontSize: 11, color: "#B45309", marginTop: 2 }}>
             {tx(
-              `${filteredRozMarraList.length} expenses • Avg: ${hideAmounts ? "Rs. ••••" : `Rs. ${Math.round(filteredRozMarraTotal / (filteredRozMarraList.length || 1)).toLocaleString()}`} / entry`,
-              `${filteredRozMarraList.length} kharche • Ausat: ${hideAmounts ? "Rs. ••••" : `Rs. ${Math.round(filteredRozMarraTotal / (filteredRozMarraList.length || 1)).toLocaleString()}`} / entry`
+              `${filteredRozMarraList.length} expenses • Avg: Rs. ${Math.round(filteredRozMarraTotal / (filteredRozMarraList.length || 1)).toLocaleString()} / entry`,
+              `${filteredRozMarraList.length} kharche • Ausat: Rs. ${Math.round(filteredRozMarraTotal / (filteredRozMarraList.length || 1)).toLocaleString()} / entry`
             )}
           </Text>
         </View>
-
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          {/* Privacy Eye Toggle */}
-          <TouchableOpacity
-            onPress={() => setHideAmounts(!hideAmounts)}
-            style={[
-              styles.privacyToggleBtn,
-              {
-                backgroundColor: hideAmounts ? (mode === "dark" ? "#78350F" : "#FEF3C7") : "rgba(217, 119, 6, 0.15)",
-                borderColor: "#D97706",
-              },
-            ]}
-            accessibilityLabel={hideAmounts ? "Show Amounts" : "Hide Amounts"}
-          >
-            <Ionicons
-              name={hideAmounts ? "eye-off" : "eye-outline"}
-              size={16}
-              color="#92400E"
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setShowExpenseModal(!showExpenseModal)}
-            style={[
-              styles.quickAddExpBtn,
-              {
-                backgroundColor: showExpenseModal ? colors.surface : "#D97706",
-                borderColor: "#D97706",
-              },
-            ]}
-          >
-            <Ionicons
-              name={showExpenseModal ? "close-circle-outline" : "add-circle-outline"}
-              size={16}
-              color={showExpenseModal ? "#D97706" : "#FFFFFF"}
-              style={{ marginRight: 4 }}
-            />
-            <Text
-              style={{
-                color: showExpenseModal ? "#D97706" : "#FFFFFF",
-                fontWeight: "700",
-                fontSize: 12,
-              }}
-            >
-              {showExpenseModal ? tx("Close", "Band Karein") : tx("+ Add Expense", "+ Naya Kharcha")}
-            </Text>
-          </TouchableOpacity>
-        </View>
       </View>
 
-      {/* Quick Expense Logging Form */}
+      {/* Quick Expense Logging Form (unchanged) */}
       <NewExpenseFormCard
         visible={showExpenseModal}
         expCategory={expCategory}
@@ -192,133 +393,92 @@ export default function ExpenseSection({
         mode={mode}
       />
 
-      {/* Month Selector Pills (4-Month History Tabs) */}
-      <View style={{ marginBottom: 10 }}>
-        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textSecondary, marginBottom: 5 }}>
-          {tx("Filter by Month (Maheena Chunein):", "Maheena ke Hisab se Filter Karein:")}
+      {/* Compact filter bar: Year | Month | Category | Monthly Summary.
+          Elevate the WHOLE row while a dropdown is open: on react-native-web a
+          child z-index cannot escape a lower stacking context created by this
+          row, so the search input / table below would otherwise paint on top. */}
+      <View
+        style={{
+          marginBottom: 10,
+          position: "relative",
+          zIndex: openDropdown ? 9999 : 10,
+          elevation: openDropdown ? 9999 : 1,
+        }}
+      >
+        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textSecondary, marginBottom: 6 }}>
+          {tx("Filter Khata", "Khata Filter Karein")}
         </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {/* All Months Pill */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 6 }}>
+          <FilterDropdown
+            id="year"
+            label={tx("Year", "Saal")}
+            value={selectedExpYear}
+            options={yearOptions}
+            onSelect={(year) => applyExpenseDateFilter(year, selectedExpMonth)}
+            onToggle={(id) => setOpenDropdown((current) => (current === id ? null : id))}
+            onClose={() => setOpenDropdown(null)}
+            open={openDropdown === "year"}
+            colors={colors}
+            styles={styles}
+          />
+          <FilterDropdown
+            id="month"
+            label={tx("Month", "Maheena")}
+            value={selectedExpMonth}
+            options={monthOptions}
+            onSelect={(month) => applyExpenseDateFilter(selectedExpYear, month)}
+            onToggle={(id) => setOpenDropdown((current) => (current === id ? null : id))}
+            onClose={() => setOpenDropdown(null)}
+            open={openDropdown === "month"}
+            colors={colors}
+            styles={styles}
+          />
+          <FilterDropdown
+            id="category"
+            label={tx("Category", "Qisam")}
+            value={selectedExpCategory}
+            options={categoryOptions}
+            onSelect={setSelectedExpCategory}
+            onToggle={(id) => setOpenDropdown((current) => (current === id ? null : id))}
+            onClose={() => setOpenDropdown(null)}
+            open={openDropdown === "category"}
+            colors={colors}
+            styles={styles}
+          />
           <TouchableOpacity
-            onPress={() => setSelectedExpMonth("all")}
-            style={[
-              styles.monthPill,
-              {
-                backgroundColor: selectedExpMonth === "all" ? "#D97706" : colors.surface,
-                borderColor: selectedExpMonth === "all" ? "#D97706" : colors.border,
-              },
-            ]}
+            onPress={() => setSummaryVisible(true)}
+            accessibilityLabel={tx("Monthly Summary", "Mahinawar Khulasa")}
+            style={{
+              marginTop: 15,
+              paddingVertical: 6,
+              paddingHorizontal: 8,
+              minWidth: 58,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: "#D97706",
+              backgroundColor: mode === "dark" ? "rgba(217, 119, 6, 0.2)" : "#FEF3C7",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            <Ionicons
-              name="calendar"
-              size={13}
-              color={selectedExpMonth === "all" ? "#FFFFFF" : colors.textSecondary}
-              style={{ marginRight: 4 }}
-            />
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: selectedExpMonth === "all" ? "800" : "600",
-                color: selectedExpMonth === "all" ? "#FFFFFF" : colors.text,
-              }}
-            >
-              {tx("All Months", "Tamam Maheenay")} ({rozMarraList.length})
+            <Ionicons name="grid-outline" size={15} color="#B45309" />
+            <Text style={{ fontSize: 9, fontWeight: "800", color: "#B45309", marginTop: 1 }}>
+              {tx("Summary", "Khulasa")}
             </Text>
           </TouchableOpacity>
+        </View>
 
-          {/* Individual Month Pills */}
-          {availableMonths.map((m: any) => {
-            const isSel = selectedExpMonth === m.key;
-            return (
-              <TouchableOpacity
-                key={m.key}
-                onPress={() => setSelectedExpMonth(m.key)}
-                style={[
-                  styles.monthPill,
-                  {
-                    backgroundColor: isSel ? "#D97706" : colors.surface,
-                    borderColor: isSel ? "#D97706" : colors.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: isSel ? "800" : "600",
-                    color: isSel ? "#FFFFFF" : colors.text,
-                  }}
-                >
-                  {m.label} ({m.count})
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 10,
-                    fontWeight: "700",
-                    color: isSel ? "#FEF3C7" : "#D97706",
-                    marginLeft: 4,
-                  }}
-                >
-                  Rs. {m.total >= 1000 ? `${(m.total / 1000).toFixed(1)}k` : m.total}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Category Filter Pills & Search Bar */}
-      <View style={{ marginBottom: 12 }}>
-        {/* Category Pills */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 8 }}>
-          {[
-            { id: "all", label: tx("All Categories", "Tamam Qisamein"), icon: "apps-outline" },
-            { id: "food_tea", label: tx("Tea & Meals", "Chai / Khana"), icon: "cafe-outline" },
-            { id: "fuel_generator", label: tx("Generator Diesel", "Diesel"), icon: "speedometer-outline" },
-            { id: "cleaning_disinfection", label: tx("Safai / Choona", "Safai / Choona"), icon: "sparkles-outline" },
-            { id: "maintenance", label: tx("Maintenance", "Marammat"), icon: "hammer-outline" },
-            { id: "transport", label: tx("Transport", "Kiraya"), icon: "bicycle-outline" },
-            { id: "misc", label: tx("Misc", "Mutafarriq"), icon: "receipt-outline" },
-          ].map((cat) => {
-            const isSel = selectedExpCategory === cat.id;
-            return (
-              <TouchableOpacity
-                key={cat.id}
-                onPress={() => setSelectedExpCategory(cat.id)}
-                style={[
-                  styles.catFilterChip,
-                  {
-                    backgroundColor: isSel ? (mode === "dark" ? "#334155" : "#1E293B") : colors.surface,
-                    borderColor: isSel ? (mode === "dark" ? "#64748B" : "#0F172A") : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={cat.icon as any}
-                  size={12}
-                  color={isSel ? "#FFFFFF" : colors.textSecondary}
-                  style={{ marginRight: 4 }}
-                />
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: isSel ? "700" : "500",
-                    color: isSel ? "#FFFFFF" : colors.text,
-                  }}
-                >
-                  {cat.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {/* Search Input Box */}
+        {/* Search bar (existing search behaviour) — kept below the filter row
+            in the stacking order so it never covers an open dropdown. */}
         <View
           style={[
             styles.searchBox,
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
+              marginTop: 8,
+              position: "relative",
+              zIndex: 1,
             },
           ]}
         >
@@ -336,9 +496,55 @@ export default function ExpenseSection({
             </TouchableOpacity>
           )}
         </View>
+
+        {/* Quick toggles — "This Month" is active by default on first load */}
+        <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+          <TouchableOpacity
+            onPress={() => applyExpenseQuickFilter("thisMonth")}
+            accessibilityLabel={tx("This Month", "Is Maheena")}
+            style={[
+              styles.catFilterChip,
+              {
+                backgroundColor: quickFilter === "thisMonth" ? "#D97706" : colors.surface,
+                borderColor: quickFilter === "thisMonth" ? "#D97706" : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: quickFilter === "thisMonth" ? "800" : "600",
+                color: quickFilter === "thisMonth" ? "#FFFFFF" : colors.text,
+              }}
+            >
+              {tx("This Month", "Is Maheena")}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => applyExpenseQuickFilter("allTime")}
+            accessibilityLabel={tx("All Time", "Tamam Waqt")}
+            style={[
+              styles.catFilterChip,
+              {
+                backgroundColor: quickFilter === "allTime" ? "#D97706" : colors.surface,
+                borderColor: quickFilter === "allTime" ? "#D97706" : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: quickFilter === "allTime" ? "800" : "600",
+                color: quickFilter === "allTime" ? "#FFFFFF" : colors.text,
+              }}
+            >
+              {tx("All Time", "Tamam Waqt")}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* Edit Expense Modal */}
+      {/* Edit Expense Modal (unchanged) */}
       <EditExpenseModal
         editingExpense={editingExpense}
         editExpAmount={editExpAmount}
@@ -357,303 +563,329 @@ export default function ExpenseSection({
         mode={mode}
       />
 
-      {/* Grouped Month-wise Expenses List */}
-      {groupedRozMarraByMonth.length === 0 ? (
+      {/* Paginated compact table */}
+      {totalRows === 0 ? (
         <Card style={{ padding: 24, alignItems: "center", borderColor: colors.border }}>
           <Ionicons name="receipt-outline" size={32} color={colors.textMuted} style={{ marginBottom: 6 }} />
           <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: "600" }}>
-            {showHiddenOnly
-              ? tx("No hidden expenses in archive.", "Archive mein koi chhupi hui entry nahi hai.")
-              : tx("No expenses match your filter.", "Aap ke filter ke mutabiq koi kharcha nahi mila.")}
+            {tx("No expenses match your filter.", "Aap ke filter ke mutabiq koi kharcha nahi mila.")}
           </Text>
-          {(selectedExpMonth !== "all" || selectedExpCategory !== "all" || expSearchQuery.length > 0 || showHiddenOnly) && (
-            <TouchableOpacity
-              onPress={() => {
-                setSelectedExpMonth("all");
-                setSelectedExpCategory("all");
-                setExpSearchQuery("");
-                setShowHiddenOnly(false);
-              }}
-              style={{ marginTop: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.surface, borderRadius: 6 }}
-            >
-              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "700" }}>
-                {tx("Reset Filters", "Tamam Filters Khatam Karein")}
-              </Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={resetFilters}
+            style={{ marginTop: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.surface, borderRadius: 6 }}
+          >
+            <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "700" }}>
+              {tx("Reset Filters", "Tamam Filters Khatam Karein")}
+            </Text>
+          </TouchableOpacity>
         </Card>
       ) : (
-        <View>
-          {/* Hide / Unhide Control Bar */}
-          <View style={styles.hideSectionBar}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Ionicons name="layers-outline" size={15} color={colors.textSecondary} />
-              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
-                {showHiddenOnly
-                  ? tx("Hidden Entries Archive", "Chhupi Hui Entries Ka Khata")
-                  : `${tx("Monthly Sections", "Mahinawar Khata")} (${groupedRozMarraByMonth.length})`}
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {/* Hide / Unhide All Months Toggle */}
-              <TouchableOpacity
-                onPress={toggleAllMonths}
+        <View
+          style={[
+            styles.tableCard,
+            { borderColor: colors.border, position: "relative", zIndex: 1 },
+          ]}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ width: "100%" }}
+            contentContainerStyle={{ flexGrow: 1, minWidth: 680 }}
+          >
+            <View style={{ flexGrow: 1 }}>
+              {/* Table Header — dark slate so white header text stays readable */}
+              <View
                 style={[
-                  styles.hideToggleBtn,
+                  styles.tableHeader,
                   {
-                    backgroundColor: areAllMonthsCollapsed ? (mode === "dark" ? "#334155" : "#E2E8F0") : colors.surface,
-                    borderColor: areAllMonthsCollapsed ? "#D97706" : colors.border,
+                    backgroundColor: "#1E293B",
+                    borderBottomWidth: 1,
+                    borderBottomColor: "#1E293B",
                   },
                 ]}
               >
-                <Ionicons
-                  name={areAllMonthsCollapsed ? "eye-outline" : "eye-off-outline"}
-                  size={13}
-                  color={areAllMonthsCollapsed ? "#D97706" : colors.textSecondary}
-                />
-                <Text
+                <Text style={[styles.tHeadText, { flex: 1.1, textAlign: "left", paddingLeft: 8 }]}>
+                  {tx("Date", "Tareekh")}
+                </Text>
+                <Text style={[styles.tHeadText, { flex: 1.2, textAlign: "left" }]}>
+                  {tx("Category", "Qisam")}
+                </Text>
+                <Text style={[styles.tHeadText, { flex: 3, textAlign: "left" }]}>
+                  {tx("Description & Paid To", "Tafseel / Ada kiye")}
+                </Text>
+                <Text style={[styles.tHeadText, { flex: 1.15, textAlign: "right", paddingRight: 8 }]}>
+                  {tx("Amount (Rs.)", "Raqam (Rs.)")}
+                </Text>
+                <Text style={[styles.tHeadText, { flex: 0.9 }]}>
+                  {tx("Actions", "Amal")}
+                </Text>
+              </View>
+
+              {/* Table Rows */}
+              {pageRows.map((item: any) => {
+                const details = getWorkerCategoryDetails(item.category);
+                const itemId = item._id || item.id;
+                const dateStr =
+                  item.formattedDate ||
+                  (item.date
+                    ? new Date(item.date).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "Today");
+
+                return (
+                  <View
+                    key={itemId}
+                    style={[styles.tableRow, { borderBottomColor: colors.border }]}
+                  >
+                    <View style={{ flex: 1.1, paddingHorizontal: 8 }}>
+                      <Text style={[styles.tCellMuted, { color: colors.textSecondary }]} numberOfLines={2}>
+                        {dateStr}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1.2, paddingHorizontal: 4, alignItems: "flex-start" }}>
+                      <Badge label={isUrdu ? details.labelUr : details.labelEn} variant="warning" size="sm" />
+                    </View>
+                    <View style={{ flex: 3, paddingHorizontal: 4 }}>
+                      <Text numberOfLines={1} style={[styles.tCellBold, { color: colors.text, textAlign: "left" }]}>
+                        {item.description || (isUrdu ? details.labelUr : details.labelEn)}
+                      </Text>
+                      <Text numberOfLines={1} style={[styles.tCellMuted, { color: colors.textMuted, textAlign: "left" }]}>
+                        {tx("Paid to:", "Ada kiye:")} {item.paidTo || (isShed1 ? "Bashir Ahmed" : "Worker")}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1.15, paddingHorizontal: 8, alignItems: "flex-end" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: "#D97706" }}>
+                        {(item.amount || 0).toLocaleString()}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 0.9, flexDirection: "row", justifyContent: "center", gap: 4 }}>
+                      <TouchableOpacity
+                        onPress={() => handleOpenEditExpense(item)}
+                        style={[styles.cardActionBtn, { backgroundColor: `${colors.primary}15` }]}
+                        accessibilityLabel={tx("Edit", "Tabdeel")}
+                      >
+                        <Ionicons name="pencil-outline" size={14} color={colors.primary} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteExpense(item)}
+                        style={[styles.cardActionBtn, { backgroundColor: `${colors.danger}15` }]}
+                        accessibilityLabel={tx("Delete", "Delete")}
+                      >
+                        <Ionicons name="trash-outline" size={14} color={colors.danger} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </ScrollView>
+
+          {/* Pagination */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 8,
+              paddingHorizontal: 8,
+              paddingVertical: 8,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Text style={{ fontSize: 11, color: colors.textSecondary, marginRight: 2 }}>
+                {tx("Rows:", "Indraj:")}
+              </Text>
+              {[10, 25, 50].map((count) => (
+                <TouchableOpacity
+                  key={count}
+                  onPress={() => setRowsPerPage(count)}
+                  accessibilityLabel={`${count} rows per page`}
                   style={{
-                    fontSize: 11,
-                    fontWeight: "700",
-                    color: areAllMonthsCollapsed ? "#D97706" : colors.text,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: rowsPerPage === count ? "#D97706" : colors.border,
+                    backgroundColor: rowsPerPage === count ? "#D97706" : colors.surface,
                   }}
                 >
-                  {areAllMonthsCollapsed
-                    ? tx("Unhide All", "Tamam Dikhayein")
-                    : tx("Hide All", "Tamam Chhupayein")}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Toggle Hidden Archive View */}
-              {(hiddenExpenseIds.length > 0 || showHiddenOnly) && (
-                <TouchableOpacity
-                  onPress={() => setShowHiddenOnly(!showHiddenOnly)}
-                  style={[
-                    styles.hideToggleBtn,
-                    {
-                      backgroundColor: showHiddenOnly ? "#DC2626" : (mode === "dark" ? "rgba(220, 38, 38, 0.2)" : "#FEE2E2"),
-                      borderColor: "#DC2626",
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={showHiddenOnly ? "eye" : "eye-off"}
-                    size={13}
-                    color={showHiddenOnly ? "#FFFFFF" : "#DC2626"}
-                  />
                   <Text
                     style={{
                       fontSize: 11,
                       fontWeight: "700",
-                      color: showHiddenOnly ? "#FFFFFF" : "#DC2626",
+                      color: rowsPerPage === count ? "#FFFFFF" : colors.textSecondary,
                     }}
                   >
-                    {showHiddenOnly
-                      ? tx("Active Khata", "Active Khata")
-                      : `${tx("Hidden", "Chhupi")} (${hiddenExpenseIds.length})`}
+                    {count}
                   </Text>
                 </TouchableOpacity>
-              )}
+              ))}
+            </View>
+
+            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+              {tx(`Showing ${showingFrom}–${showingTo} of ${totalRows}`, `Dikha rahe hain ${showingFrom}–${showingTo} / ${totalRows}`)}
+            </Text>
+
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => setPage((current) => Math.max(0, current - 1))}
+                disabled={safePage === 0}
+                accessibilityLabel={tx("Prev", "Pichla")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  opacity: safePage === 0 ? 0.4 : 1,
+                }}
+              >
+                <Ionicons name="chevron-back-outline" size={13} color={colors.text} />
+                <Text style={{ fontSize: 11, color: colors.text }}>{tx("Prev", "Pichla")}</Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                {safePage + 1} / {totalPages}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+                disabled={safePage >= totalPages - 1}
+                accessibilityLabel={tx("Next", "Agla")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  opacity: safePage >= totalPages - 1 ? 0.4 : 1,
+                }}
+              >
+                <Text style={{ fontSize: 11, color: colors.text }}>{tx("Next", "Agla")}</Text>
+                <Ionicons name="chevron-forward-outline" size={13} color={colors.text} />
+              </TouchableOpacity>
             </View>
           </View>
+        </View>
+      )}
 
-          {/* Grouped Months */}
-          {groupedRozMarraByMonth.map((group: any) => {
-            const isCollapsed = !!collapsedMonths[group.key];
-            return (
-              <View key={group.key} style={{ marginBottom: 14 }}>
-                {/* Month Section Header (Interactive Hide / Unhide) */}
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => toggleMonthCollapse(group.key)}
+      {/* Monthly Summary drawer: Year x Month matrix aggregated from all expenses */}
+      <Modal
+        visible={summaryVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSummaryVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalContainer,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                width: "100%",
+                maxWidth: 760,
+                maxHeight: "85%",
+              },
+            ]}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: colors.text }}>
+                {tx("Monthly Summary", "Mahinawar Khulasa")}
+              </Text>
+              <TouchableOpacity onPress={() => setSummaryVisible(false)} accessibilityLabel={tx("Close", "Band Karein")}>
+                <Ionicons name="close-circle-outline" size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 8 }}>
+              {tx(
+                "Tap any month cell to filter the khata.",
+                "Khata filter karne ke liye kisi bhi maheene ke cell par tap karein."
+              )}
+            </Text>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ width: "100%" }}
+              contentContainerStyle={{ flexGrow: 1, minWidth: 790 }}
+            >
+              <View style={{ flexGrow: 1 }}>
+                <View
                   style={[
-                    styles.monthSectionHeader,
+                    styles.tableHeader,
                     {
-                      backgroundColor: isCollapsed
-                        ? (mode === "dark" ? "rgba(30, 41, 59, 0.45)" : "#F8FAFC")
-                        : (mode === "dark" ? "rgba(30, 41, 59, 0.75)" : "#F1F5F9"),
-                      borderColor: isCollapsed ? colors.border : (mode === "dark" ? "#64748B" : "#CBD5E1"),
-                      borderLeftWidth: 3.5,
-                      borderLeftColor: isCollapsed ? colors.textMuted : "#D97706",
+                      backgroundColor: "#1E293B",
+                      borderBottomWidth: 1,
+                      borderBottomColor: "#1E293B",
                     },
                   ]}
                 >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-                    <Ionicons name="calendar-outline" size={15} color="#D97706" />
-                    <Text style={{ fontSize: 13, fontWeight: "800", color: colors.text }}>
-                      {group.monthLabel}
+                  <Text style={[styles.tHeadText, { width: 62, textAlign: "left", paddingLeft: 6 }]}>
+                    {tx("Year", "Saal")}
+                  </Text>
+                  {MONTH_LABELS.map((label) => (
+                    <Text key={label} style={[styles.tHeadText, { width: 54 }]}>
+                      {label}
                     </Text>
-                    {isCollapsed && (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 3,
-                          backgroundColor: mode === "dark" ? "rgba(217, 119, 6, 0.2)" : "#FEF3C7",
-                          paddingHorizontal: 6,
-                          paddingVertical: 1,
-                          borderRadius: 10,
-                          borderWidth: 0.5,
-                          borderColor: "#D97706",
+                  ))}
+                  <Text style={[styles.tHeadText, { width: 72 }]}>
+                    {tx("Total", "Kul")}
+                  </Text>
+                </View>
+
+                {monthlyMatrix.map((row) => (
+                  <View key={row.year} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+                    <Text style={{ width: 62, paddingLeft: 6, fontSize: 11, fontWeight: "800", color: colors.text }}>
+                      {row.year}
+                    </Text>
+                    {row.months.map((amount, index) => (
+                      <TouchableOpacity
+                        key={index}
+                        onPress={() => {
+                          applyExpenseDateFilter(row.year, String(index + 1).padStart(2, "0"));
+                          setSummaryVisible(false);
                         }}
+                        style={{ width: 54, paddingVertical: 8, alignItems: "center" }}
                       >
-                        <Ionicons name="eye-off-outline" size={10} color="#D97706" />
-                        <Text style={{ fontSize: 9, fontWeight: "700", color: "#D97706" }}>
-                          {tx("Hidden", "Chhupa")}
+                        <Text style={{ fontSize: 10, color: amount ? colors.text : colors.textMuted }}>
+                          {formatCompactAmount(amount)}
                         </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                      {group.items.length} {tx("entries", "indraj")}
-                    </Text>
-                    <Text style={{ fontSize: 13, fontWeight: "800", color: "#D97706" }}>
-                      {hideAmounts ? "Rs. ••••" : `Rs. ${group.total.toLocaleString()}`}
-                    </Text>
-
-                    {/* Hide / Unhide Indicator with Eye & Chevron */}
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 2,
-                        backgroundColor: isCollapsed
-                          ? (mode === "dark" ? "rgba(255,255,255,0.06)" : "#E2E8F0")
-                          : (mode === "dark" ? "rgba(217, 119, 6, 0.2)" : "#FEF3C7"),
-                        paddingHorizontal: 6,
-                        paddingVertical: 3,
-                        borderRadius: 6,
+                      </TouchableOpacity>
+                    ))}
+                    <TouchableOpacity
+                      onPress={() => {
+                        applyExpenseDateFilter(row.year, "all");
+                        setSummaryVisible(false);
                       }}
+                      style={{ width: 72, paddingVertical: 8, alignItems: "center" }}
                     >
-                      <Ionicons
-                        name={isCollapsed ? "eye-off-outline" : "eye-outline"}
-                        size={12}
-                        color={isCollapsed ? colors.textMuted : "#D97706"}
-                      />
-                      <Ionicons
-                        name={isCollapsed ? "chevron-forward" : "chevron-down"}
-                        size={14}
-                        color={isCollapsed ? colors.textMuted : "#D97706"}
-                      />
-                    </View>
+                      <Text style={{ fontSize: 10, fontWeight: "800", color: "#B45309" }}>
+                        {formatCompactAmount(row.total)}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                </TouchableOpacity>
-
-                {/* Items in this month (Hidden when isCollapsed is true) */}
-                {!isCollapsed && (
-                  <View>
-                    {group.items.map((item: any) => {
-                      const details = getWorkerCategoryDetails(item.category);
-                      const itemId = item._id || item.id;
-                      const isItemHidden = hiddenExpenseIds.includes(itemId);
-                      const dateStr =
-                        item.formattedDate ||
-                        (item.date
-                          ? new Date(item.date).toLocaleDateString("en-GB", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                            })
-                          : "Today");
-
-                      return (
-                        <Card
-                          key={itemId}
-                          style={{
-                            marginVertical: 4,
-                            padding: 12,
-                            borderColor: isItemHidden ? "#DC2626" : colors.border,
-                          }}
-                          elevated
-                        >
-                          <View
-                            style={{
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              alignItems: "flex-start",
-                            }}
-                          >
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, marginRight: 8 }}>
-                              <View style={[styles.catIconCircle, { backgroundColor: `${details.color}20` }]}>
-                                <Ionicons name={details.icon as any} size={16} color={details.color} />
-                              </View>
-                              <View style={{ flex: 1 }}>
-                                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                                  <Badge label={isUrdu ? details.labelUr : details.labelEn} variant="warning" size="sm" />
-                                  {isItemHidden && (
-                                    <Badge label={tx("Hidden", "Chhupa")} variant="neutral" size="sm" />
-                                  )}
-                                  <Text style={{ fontSize: 10, color: colors.textMuted }}>{dateStr}</Text>
-                                </View>
-                                <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text, marginTop: 3 }}>
-                                  {item.description || (isUrdu ? details.labelUr : details.labelEn)}
-                                </Text>
-                                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
-                                  {tx("Paid to:", "Ada kiye:")}{" "}
-                                  <Text style={{ fontWeight: "600", color: colors.text }}>
-                                    {item.paidTo || (isShed1 ? "Bashir Ahmed" : "Worker")}
-                                  </Text>
-                                </Text>
-                              </View>
-                            </View>
-
-                            <View style={{ alignItems: "flex-end" }}>
-                              <Text style={{ fontSize: 16, fontWeight: "800", color: "#D97706" }}>
-                                {hideAmounts ? "Rs. ••••" : `Rs. ${(item.amount || 0).toLocaleString()}`}
-                              </Text>
-
-                              {/* Action Buttons: Edit, Hide/Unhide & Delete */}
-                              <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
-                                <TouchableOpacity
-                                  onPress={() => handleOpenEditExpense(item)}
-                                  style={[styles.cardActionBtn, { backgroundColor: `${colors.primary}15` }]}
-                                  accessibilityLabel={tx("Edit", "Tabdeel")}
-                                >
-                                  <Ionicons name="pencil-outline" size={14} color={colors.primary} />
-                                </TouchableOpacity>
-
-                                <TouchableOpacity
-                                  onPress={() => toggleHideExpense(itemId)}
-                                  style={[
-                                    styles.cardActionBtn,
-                                    {
-                                      backgroundColor: isItemHidden
-                                        ? (mode === "dark" ? "rgba(217, 119, 6, 0.25)" : "#FEF3C7")
-                                        : `${colors.textMuted}15`,
-                                    },
-                                  ]}
-                                  accessibilityLabel={isItemHidden ? tx("Unhide", "Dikhayein") : tx("Hide", "Chhupayein")}
-                                >
-                                  <Ionicons
-                                    name={isItemHidden ? "eye" : "eye-off-outline"}
-                                    size={14}
-                                    color={isItemHidden ? "#D97706" : colors.textMuted}
-                                  />
-                                </TouchableOpacity>
-
-                                <TouchableOpacity
-                                  onPress={() => handleDeleteExpense(itemId)}
-                                  style={[styles.cardActionBtn, { backgroundColor: `${colors.danger}15` }]}
-                                  accessibilityLabel={tx("Delete", "Delete")}
-                                >
-                                  <Ionicons name="trash-outline" size={14} color={colors.danger} />
-                                </TouchableOpacity>
-                              </View>
-                            </View>
-                          </View>
-                        </Card>
-                      );
-                    })}
-                  </View>
-                )}
+                ))}
               </View>
-            );
-          })}
+            </ScrollView>
+
+            <TouchableOpacity
+              onPress={() => setSummaryVisible(false)}
+              style={[styles.modalSaveBtn, { backgroundColor: "#D97706", marginTop: 12 }]}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFFFFF" }}>
+                {tx("Close", "Band Karein")}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      )}
+      </Modal>
     </View>
   );
 }

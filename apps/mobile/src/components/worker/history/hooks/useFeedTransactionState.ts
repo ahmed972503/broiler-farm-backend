@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiFetch } from "../../../../api/client";
 
 export const INITIAL_REAL_FEED_IN = [
   {
@@ -48,11 +49,30 @@ export const INITIAL_REAL_FEED_OUT = [
 export interface UseFeedTransactionStateProps {
   isShed1?: boolean;
   assignedShedId?: string;
+  token?: string | null;
+}
+
+function formatShortFeedDate(rawDate?: string): string {
+  if (!rawDate) {
+    return new Date().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+  const d = new Date(rawDate);
+  if (isNaN(d.getTime())) return rawDate;
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export function useFeedTransactionState({
   isShed1 = true,
   assignedShedId = "shed_001",
+  token = null,
 }: UseFeedTransactionStateProps) {
   const STORAGE_KEY_FEED_IN = `@broiler_farm_feed_in_${assignedShedId}`;
   const STORAGE_KEY_FEED_OUT = `@broiler_farm_feed_out_${assignedShedId}`;
@@ -80,36 +100,142 @@ export function useFeedTransactionState({
     return feedOutList.reduce((sum, item) => sum + (Number(item.bags) || 0), 0);
   }, [feedOutList]);
 
-  // Load feed transactions & closing stock from persistent AsyncStorage
+  // Load feed transactions & closing stock from persistent AsyncStorage + live server sync
   const loadFeedData = async () => {
     try {
-      // 1. Load Real Feed IN from storage
+      // 1. Load cached local Feed IN / OUT first for instant offline rendering
+      let localIn: any[] = [];
+      let localOut: any[] = [];
+
       const storedIn = await AsyncStorage.getItem(STORAGE_KEY_FEED_IN);
       if (storedIn) {
         const parsed = JSON.parse(storedIn);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setFeedInList(parsed);
-        } else {
-          setFeedInList(isShed1 ? INITIAL_REAL_FEED_IN : []);
+          localIn = parsed;
         }
-      } else {
-        setFeedInList(isShed1 ? INITIAL_REAL_FEED_IN : []);
       }
 
-      // 2. Load Real Feed OUT from storage
       const storedOut = await AsyncStorage.getItem(STORAGE_KEY_FEED_OUT);
       if (storedOut) {
         const parsed = JSON.parse(storedOut);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setFeedOutList(parsed);
-        } else {
-          setFeedOutList(isShed1 ? INITIAL_REAL_FEED_OUT : []);
+          localOut = parsed;
         }
-      } else {
-        setFeedOutList(isShed1 ? INITIAL_REAL_FEED_OUT : []);
       }
 
-      // 3. Load Available Closing Stock from farm register
+      // 2. If authenticated, fetch authoritative server feed issues, transfers & daily usage
+      if (token) {
+        try {
+          const [issuesRes, transfersRes, dailyRes] = await Promise.all([
+            apiFetch("/api/feed/issues").catch(() => null),
+            apiFetch("/api/feed/transfers").catch(() => null),
+            apiFetch(`/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`).catch(() => null),
+          ]);
+
+          const hasServerFeed = Boolean(issuesRes?.success || transfersRes?.success);
+          if (hasServerFeed) {
+            const rawIssues = Array.isArray(issuesRes?.data) ? issuesRes.data : [];
+            const rawTransfers = Array.isArray(transfersRes?.data) ? transfersRes.data : [];
+            const rawDaily = Array.isArray(dailyRes?.data)
+              ? dailyRes.data
+              : Array.isArray(dailyRes?.data?.records)
+                ? dailyRes.data.records
+                : [];
+
+            const shedIssues = rawIssues.filter((issue: any) => {
+              const sId =
+                typeof issue.shedId === "object" && issue.shedId
+                  ? issue.shedId.id || issue.shedId._id
+                  : issue.shedId;
+              return !sId || sId === assignedShedId;
+            });
+
+            const shedTransfers = rawTransfers.filter(
+              (t: any) => !t.shedId || t.shedId === assignedShedId,
+            );
+
+            const serverIn = [
+              ...shedIssues.map((issue: any) => ({
+                id: issue._id || issue.id,
+                date: formatShortFeedDate(issue.date),
+                millParty: `Admin Issue (${issue.feedType || "grower"})`,
+                bags: Number(issue.bags) || 0,
+                vehicleNo: issue.notes || "Main Godown",
+                receivedBy: "Admin",
+                fromServer: true,
+              })),
+              ...shedTransfers
+                .filter((t: any) => t.type === "transfer_in")
+                .map((t: any) => ({
+                  id: t._id || t.id,
+                  date: formatShortFeedDate(t.date),
+                  millParty: t.partyName || "Transfer IN",
+                  bags: Number(t.bags) || 0,
+                  vehicleNo: t.notes || "Transfer",
+                  receivedBy: t.recordedBy?.name || "Worker",
+                  fromServer: true,
+                })),
+            ];
+
+            const serverOut = shedTransfers
+              .filter((t: any) => t.type === "transfer_out")
+              .map((t: any) => ({
+                id: t._id || t.id,
+                date: formatShortFeedDate(t.date),
+                recipientParty: t.partyName || "Transfer OUT",
+                bags: Number(t.bags) || 0,
+                reason: t.notes || "Transfer",
+                fromServer: true,
+              }));
+
+            // Keep any unsynced local-only entries that haven't appeared on server yet
+            const unsyncedIn = localIn.filter(
+              (loc) =>
+                !loc.fromServer &&
+                !serverIn.some(
+                  (srv) =>
+                    srv.id === loc.id ||
+                    (srv.bags === loc.bags && srv.millParty === loc.millParty && srv.date === loc.date),
+                ),
+            );
+            const unsyncedOut = localOut.filter(
+              (loc) =>
+                !loc.fromServer &&
+                !serverOut.some(
+                  (srv) =>
+                    srv.id === loc.id ||
+                    (srv.bags === loc.bags && srv.recipientParty === loc.recipientParty && srv.date === loc.date),
+                ),
+            );
+
+            const mergedIn = [...unsyncedIn, ...serverIn];
+            const mergedOut = [...unsyncedOut, ...serverOut];
+
+            setFeedInList(mergedIn);
+            setFeedOutList(mergedOut);
+            await AsyncStorage.setItem(STORAGE_KEY_FEED_IN, JSON.stringify(mergedIn));
+            await AsyncStorage.setItem(STORAGE_KEY_FEED_OUT, JSON.stringify(mergedOut));
+
+            const totalIn = mergedIn.reduce((s, i) => s + (Number(i.bags) || 0), 0);
+            const totalOut = mergedOut.reduce((s, i) => s + (Number(i.bags) || 0), 0);
+            const totalUsed = rawDaily.reduce(
+              (s: number, r: any) => s + (Number(r.feedUsedBags) || 0),
+              0,
+            );
+            const computedStock = Math.max(0, totalIn - totalOut - totalUsed);
+            setAvailableStockBags(computedStock);
+            await AsyncStorage.setItem(STORAGE_KEY_CLOSING_STOCK, `${computedStock}`);
+            return;
+          }
+        } catch (syncErr) {
+          console.warn("Server feed sync fallback to local cache:", syncErr);
+        }
+      }
+
+      // 3. Offline / fallback state from AsyncStorage
+      setFeedInList(localIn.length > 0 ? localIn : isShed1 ? INITIAL_REAL_FEED_IN : []);
+      setFeedOutList(localOut.length > 0 ? localOut : isShed1 ? INITIAL_REAL_FEED_OUT : []);
+
       const storedStock = await AsyncStorage.getItem(STORAGE_KEY_CLOSING_STOCK);
       if (storedStock) {
         const numStock = parseInt(storedStock, 10);

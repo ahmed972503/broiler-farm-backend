@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { changeLanguage } from "../../src/i18n";
 import { SyncStatusBanner } from "../../src/components/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveWorkerShed } from "../../src/utils/shedHelper";
 
 export default function WorkerLayout() {
   const { colors, typography, spacing, mode, toggleTheme } = useTheme();
@@ -34,16 +35,7 @@ export default function WorkerLayout() {
 
   const isUrdu = i18n.language === "ur";
 
-  const rawShed = user?.assignedShedId;
-  const shedIdStr =
-    (typeof rawShed === "object" && rawShed ? (rawShed.id || rawShed._id) : null) ||
-    (typeof rawShed === "string" ? rawShed : null) ||
-    (typeof user?.shed === "string" ? user?.shed : user?.shed?.id) ||
-    "";
-  const assignedShedName =
-    (typeof rawShed === "object" && rawShed ? rawShed.name : null) ||
-    user?.shed?.name ||
-    (shedIdStr.includes("004") ? "Shed 4" : shedIdStr.includes("003") ? "Shed 3" : shedIdStr.includes("002") || user?.username === "worker2" ? "Shed 2" : "Shed 1");
+  const { shedName: assignedShedName } = resolveWorkerShed(user);
 
   return (
     <View
@@ -244,6 +236,15 @@ export default function WorkerLayout() {
             title: t("tabs.history", isUrdu ? "Khata" : "Ledger"),
             tabBarIcon: ({ color }: { color: string }) => (
               <Ionicons name="clipboard-outline" size={20} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="kharcha"
+          options={{
+            title: t("tabs.kharcha", isUrdu ? "Kharcha" : "Expense"),
+            tabBarIcon: ({ color }: { color: string }) => (
+              <Ionicons name="wallet-outline" size={20} color={color} />
             ),
           }}
         />
