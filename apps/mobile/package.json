@@ -10,6 +10,7 @@
     "web": "expo start --web --offline",
     "build:web": "expo export --platform web",
     "build:apk": "npx --yes eas-cli build -p android --profile preview",
+    "update:apk": "npx --yes eas-cli update --branch preview --message \"OTA update\"",
     "type-check": "tsc --noEmit",
     "test": "jest --runInBand --forceExit"
   },
@@ -26,6 +27,7 @@
     "expo-secure-store": "~13.0.2",
     "expo-sqlite": "~14.0.6",
     "expo-status-bar": "~1.12.1",
+    "expo-updates": "~0.25.28",
     "i18next": "^23.12.2",
     "lucide-react-native": "^1.70.0",
     "react": "18.2.0",
