@@ -544,6 +544,16 @@ export default function LoginScreen() {
             </View>
           )}
         </Card>
+        <Text
+          style={{
+            textAlign: "center",
+            color: colors.textMuted,
+            fontSize: 11,
+            marginTop: 14,
+          }}
+        >
+          v1.0.1 · OTA Live
+        </Text>
       </ScrollView>
 
       {/* Server Configuration Modal */}
