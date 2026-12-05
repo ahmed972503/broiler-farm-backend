@@ -1101,6 +1101,99 @@ const FarmSettingsSchema = new Schema<IFarmSettings>(
   { timestamps: true },
 );
 
+// ---------------------------------------------------------------------------
+// New Sheets models (REQUIREMENTS §2 / §4) — do not replace existing modules
+// ---------------------------------------------------------------------------
+
+export interface IDailyKharchaEntry extends Document {
+  date: string;
+  description: string;
+  amount: number;
+  batchId?: string | null;
+  notes?: string;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const DailyKharchaEntrySchema = new Schema<IDailyKharchaEntry>(
+  {
+    date: { type: String, required: true, index: true },
+    description: { type: String, required: true, trim: true },
+    amount: { type: Number, required: true, min: 0 },
+    batchId: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
+    notes: { type: String, default: "" },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { timestamps: true },
+);
+
+export interface IMedicineReceive extends Document {
+  date: string;
+  supplier: string;
+  medicineName: string;
+  quantity: number;
+  unit: string;
+  amount: number;
+  receivedBy?: string;
+  signed?: boolean;
+  notes?: string;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const MedicineReceiveSchema = new Schema<IMedicineReceive>(
+  {
+    date: { type: String, required: true, index: true },
+    supplier: { type: String, required: true, trim: true },
+    medicineName: { type: String, required: true, trim: true, index: true },
+    quantity: { type: Number, required: true, min: 0 },
+    unit: { type: String, default: "litre" },
+    amount: { type: Number, default: 0, min: 0 },
+    receivedBy: { type: String, default: "" },
+    signed: { type: Boolean, default: false },
+    notes: { type: String, default: "" },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { timestamps: true },
+);
+
+export interface IMedicineOut extends Document {
+  date: string;
+  medicineName: string;
+  quantity: number;
+  unit: string;
+  destinationFarm: string;
+  reason?: string;
+  chargedTo?: string;
+  linkReceiveId?: string | null;
+  notes?: string;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const MedicineOutSchema = new Schema<IMedicineOut>(
+  {
+    date: { type: String, required: true, index: true },
+    medicineName: { type: String, required: true, trim: true, index: true },
+    quantity: { type: Number, required: true, min: 0 },
+    unit: { type: String, default: "litre" },
+    destinationFarm: { type: String, required: true, trim: true },
+    reason: { type: String, default: "" },
+    chargedTo: { type: String, default: "" },
+    linkReceiveId: {
+      type: Schema.Types.ObjectId,
+      ref: "MedicineReceive",
+      default: null,
+    },
+    notes: { type: String, default: "" },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { timestamps: true },
+);
+
 import { createNeonModel, NeonModel } from "../config/neonModel";
 
 export const User: NeonModel<IUser> = createNeonModel<IUser>("users");
@@ -1126,3 +1219,9 @@ export const StaffAdvance: NeonModel<IStaffAdvance> = createNeonModel<IStaffAdva
 export const Alert: NeonModel<IAlert> = createNeonModel<IAlert>("alerts");
 export const AuditLog: NeonModel<IAuditLog> = createNeonModel<IAuditLog>("audit_logs");
 export const FarmSettings: NeonModel<IFarmSettings> = createNeonModel<IFarmSettings>("farm_settings");
+export const DailyKharchaEntry: NeonModel<IDailyKharchaEntry> =
+  createNeonModel<IDailyKharchaEntry>("daily_kharcha_entries");
+export const MedicineReceive: NeonModel<IMedicineReceive> =
+  createNeonModel<IMedicineReceive>("medicine_receives");
+export const MedicineOut: NeonModel<IMedicineOut> =
+  createNeonModel<IMedicineOut>("medicine_outs");

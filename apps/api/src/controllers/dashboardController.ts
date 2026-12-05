@@ -29,98 +29,127 @@ export class DashboardController {
         .populate("assignedWorkerId", "name phone")
         .sort({ shedNumber: 1 });
 
-      // 1. Process 5 Sheds Live Cards
-      const shedCards = await Promise.all(
-        sheds.map(async (shed) => {
-          let currentBatchData = null;
+      // Batch-load batches / daily records / weights (avoid per-shed N+1)
+      const batchIds = sheds
+        .map((s: any) =>
+          String(s.currentBatchId?.id || s.currentBatchId?._id || s.currentBatchId || ""),
+        )
+        .filter(Boolean);
 
-          if (shed.currentBatchId) {
-            const batch = await Batch.findById(shed.currentBatchId);
-            if (batch) {
-              const placement = new Date(batch.placementDate);
-              const today = new Date();
-              const ageInDays = Math.max(
-                1,
-                Math.ceil(
-                  (today.getTime() - placement.getTime()) /
-                    (1000 * 60 * 60 * 24),
-                ),
-              );
+      const [batches, allDailyForBatches, allWeights] = await Promise.all([
+        batchIds.length
+          ? Batch.find({ id: { $in: batchIds } })
+          : Promise.resolve([]),
+        batchIds.length
+          ? DailyRecord.find({ batchId: { $in: batchIds } })
+          : Promise.resolve([]),
+        batchIds.length
+          ? WeightRecord.find({ batchId: { $in: batchIds } }).sort({
+              ageInDays: -1,
+            })
+          : Promise.resolve([]),
+      ]);
 
-              const allRecords = await DailyRecord.find({ batchId: batch._id });
-              const cumulativeMortality = allRecords.reduce(
-                (sum, r) => sum + r.mortalityCount,
-                0,
-              );
-              const cumulativeCulls = allRecords.reduce(
-                (sum, r) => sum + r.culls,
-                0,
-              );
-              const birdsRemaining = calculateBirdsRemaining(
-                batch.chicksPlaced,
-                cumulativeMortality,
-                cumulativeCulls,
-                0,
-              );
-              const mortalityPercent = calculateMortalityPercent(
-                batch.chicksPlaced,
-                cumulativeMortality,
-                false,
-              );
-
-              const todayRecord = allRecords.find((r) => r.date === todayStr);
-
-              const latestWeightRecord = await WeightRecord.findOne({
-                batchId: batch._id,
-              }).sort({ ageInDays: -1 });
-
-              const totalFeedConsumedKg = allRecords.reduce(
-                (sum, r) => sum + r.feedUsedKg,
-                0,
-              );
-              const latestWeightGrams =
-                latestWeightRecord?.averageWeightGrams || 0;
-              const liveWeightKg = (birdsRemaining * latestWeightGrams) / 1000;
-              const fcrEstimate = calculateFCR(
-                totalFeedConsumedKg,
-                liveWeightKg,
-              );
-
-              currentBatchData = {
-                batchId: batch._id.toString(),
-                batchNumber: batch.batchNumber,
-                ageInDays,
-                chicksPlaced: batch.chicksPlaced,
-                birdsRemaining,
-                cumulativeMortality,
-                mortalityPercent,
-                feedConsumedTodayKg: todayRecord ? todayRecord.feedUsedKg : 0,
-                waterConsumedTodayLiters: todayRecord
-                  ? todayRecord.waterLiters
-                  : 0,
-                latestAvgWeightGrams: latestWeightGrams,
-                fcrEstimate,
-                lastEntryTime: todayRecord
-                  ? (
-                      todayRecord.updatedAt || todayRecord.createdAt
-                    ).toISOString()
-                  : undefined,
-                hasEntryToday: !!todayRecord,
-                missingEntryWarning: !todayRecord,
-              };
-            }
-          }
-
-          return {
-            shedId: shed._id.toString(),
-            shedName: shed.name,
-            shedNumber: shed.shedNumber,
-            status: shed.status,
-            workerName: (shed.assignedWorkerId as any)?.name || "Admin",
-            currentBatch: currentBatchData,
-          };
-        }),
+      const batchMap = new Map(
+        (batches as any[]).map((b) => [String(b._id || b.id), b]),
       );
+      const recordsByBatch = new Map<string, any[]>();
+      for (const r of allDailyForBatches as any[]) {
+        const key = String(r.batchId?.id || r.batchId?._id || r.batchId || "");
+        if (!recordsByBatch.has(key)) recordsByBatch.set(key, []);
+        recordsByBatch.get(key)!.push(r);
+      }
+      const latestWeightByBatch = new Map<string, any>();
+      for (const w of allWeights as any[]) {
+        const key = String(w.batchId?.id || w.batchId?._id || w.batchId || "");
+        if (!latestWeightByBatch.has(key)) latestWeightByBatch.set(key, w);
+      }
+
+      const shedCards = sheds.map((shed: any) => {
+        let currentBatchData = null;
+        const bid = String(
+          shed.currentBatchId?.id ||
+            shed.currentBatchId?._id ||
+            shed.currentBatchId ||
+            "",
+        );
+        const batch = bid ? batchMap.get(bid) : null;
+
+        if (batch) {
+          const placement = new Date(batch.placementDate);
+          const today = new Date();
+          const ageInDays = Math.max(
+            1,
+            Math.ceil(
+              (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
+            ),
+          );
+
+          const allRecords = recordsByBatch.get(String(batch._id || batch.id)) || [];
+          const cumulativeMortality = allRecords.reduce(
+            (sum, r) => sum + (r.mortalityCount || 0),
+            0,
+          );
+          const cumulativeCulls = allRecords.reduce(
+            (sum, r) => sum + (r.culls || 0),
+            0,
+          );
+          const birdsRemaining = calculateBirdsRemaining(
+            batch.chicksPlaced,
+            cumulativeMortality,
+            cumulativeCulls,
+            0,
+          );
+          const mortalityPercent = calculateMortalityPercent(
+            batch.chicksPlaced,
+            cumulativeMortality,
+            false,
+          );
+
+          const todayRecord = allRecords.find((r) => r.date === todayStr);
+          const latestWeightRecord = latestWeightByBatch.get(
+            String(batch._id || batch.id),
+          );
+
+          const totalFeedConsumedKg = allRecords.reduce(
+            (sum, r) => sum + (r.feedUsedKg || 0),
+            0,
+          );
+          const latestWeightGrams = latestWeightRecord?.averageWeightGrams || 0;
+          const liveWeightKg = (birdsRemaining * latestWeightGrams) / 1000;
+          const fcrEstimate = calculateFCR(totalFeedConsumedKg, liveWeightKg);
+
+          currentBatchData = {
+            batchId: String(batch._id || batch.id),
+            batchNumber: batch.batchNumber,
+            ageInDays,
+            chicksPlaced: batch.chicksPlaced,
+            birdsRemaining,
+            cumulativeMortality,
+            mortalityPercent,
+            feedConsumedTodayKg: todayRecord ? todayRecord.feedUsedKg : 0,
+            waterConsumedTodayLiters: todayRecord
+              ? todayRecord.waterLiters
+              : 0,
+            latestAvgWeightGrams: latestWeightGrams,
+            fcrEstimate,
+            lastEntryTime: todayRecord
+              ? (todayRecord.updatedAt || todayRecord.createdAt).toISOString()
+              : undefined,
+            hasEntryToday: !!todayRecord,
+            missingEntryWarning: !todayRecord,
+          };
+        }
+
+        return {
+          shedId: String(shed._id || shed.id),
+          shedName: shed.name,
+          shedNumber: shed.shedNumber,
+          status: shed.status,
+          workerName: (shed.assignedWorkerId as any)?.name || "Admin",
+          currentBatch: currentBatchData,
+        };
+      });
 
       // 2. Active Alerts
       const alerts = await Alert.find({ isResolved: false }).sort({

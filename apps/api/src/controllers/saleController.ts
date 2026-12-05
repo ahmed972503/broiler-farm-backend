@@ -301,4 +301,215 @@ export class SaleController {
       res.status(500).json({ success: false, error: err.message });
     }
   }
+
+  static async updateSale(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const sale = await Sale.findById(req.params.id);
+      if (!sale) {
+        res.status(404).json({ success: false, error: "Sale not found" });
+        return;
+      }
+
+      const prevState = sale.toObject();
+      const {
+        batchId,
+        shedId,
+        buyerName,
+        date,
+        totalLiveWeightKg,
+        ratePerKg,
+        notes,
+      } = req.body;
+
+      if (batchId !== undefined) sale.batchId = batchId;
+      if (shedId !== undefined) sale.shedId = shedId;
+      if (buyerName !== undefined && String(buyerName).trim()) {
+        sale.buyerName = String(buyerName).trim();
+      }
+      if (date !== undefined) sale.date = date;
+      if (notes !== undefined) sale.notes = notes;
+
+      if (totalLiveWeightKg !== undefined) {
+        const w = Number(totalLiveWeightKg);
+        if (!w || w <= 0) {
+          res.status(400).json({ success: false, error: "Invalid weight" });
+          return;
+        }
+        sale.totalLiveWeightKg = w;
+        if (sale.averageWeightKg && sale.averageWeightKg > 0) {
+          sale.birdsSold = Math.max(1, Math.round(w / sale.averageWeightKg));
+        }
+      }
+
+      if (ratePerKg !== undefined) {
+        const r = Number(ratePerKg);
+        if (!r || r <= 0) {
+          res.status(400).json({ success: false, error: "Invalid rate" });
+          return;
+        }
+        sale.ratePerKg = r;
+      }
+
+      sale.totalAmount = roundTo(sale.totalLiveWeightKg * sale.ratePerKg, 2);
+      sale.balanceAmount = roundTo(
+        Math.max(0, sale.totalAmount - (sale.amountPaid || 0)),
+        2,
+      );
+      if (sale.balanceAmount === 0) {
+        sale.paymentStatus = "paid";
+      } else if ((sale.amountPaid || 0) > 0) {
+        sale.paymentStatus = "partial";
+      } else {
+        sale.paymentStatus = "pending";
+      }
+
+      await sale.save();
+
+      logAuditEvent({
+        entityType: "Sale",
+        entityId: String(sale._id || sale.id),
+        action: "UPDATE",
+        performedBy: req.user!._id,
+        previousState: prevState,
+        newState: sale.toObject(),
+      });
+
+      res.json({ success: true, data: sale });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async deleteSale(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const sale = await Sale.findByIdAndDelete(req.params.id);
+      if (!sale) {
+        res.status(404).json({ success: false, error: "Sale not found" });
+        return;
+      }
+
+      logAuditEvent({
+        entityType: "Sale",
+        entityId: String(sale._id || sale.id),
+        action: "DELETE",
+        performedBy: req.user!._id,
+        previousState: sale.toObject ? sale.toObject() : sale,
+      });
+
+      res.json({ success: true, message: "Sale deleted" });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async updateBuyerPayment(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const payment = await BuyerPayment.findById(req.params.id);
+      if (!payment) {
+        res.status(404).json({ success: false, error: "Payment not found" });
+        return;
+      }
+
+      const prevState = payment.toObject();
+      const oldAmount = Number(payment.amount) || 0;
+      const { date, amount, paymentMethod, notes } = req.body;
+
+      if (date !== undefined) payment.date = date;
+      if (paymentMethod !== undefined) payment.paymentMethod = paymentMethod;
+      if (notes !== undefined) payment.notes = notes;
+      if (amount !== undefined) {
+        const amt = Number(amount);
+        if (!amt || amt <= 0) {
+          res.status(400).json({ success: false, error: "Invalid amount" });
+          return;
+        }
+        payment.amount = amt;
+      }
+
+      await payment.save();
+
+      if (payment.saleId && amount !== undefined) {
+        const delta = (Number(payment.amount) || 0) - oldAmount;
+        if (delta !== 0) {
+          const sale = await Sale.findById(payment.saleId);
+          if (sale) {
+            sale.amountPaid = roundTo(Math.max(0, sale.amountPaid + delta), 2);
+            sale.balanceAmount = roundTo(
+              Math.max(0, sale.totalAmount - sale.amountPaid),
+              2,
+            );
+            sale.paymentStatus =
+              sale.balanceAmount === 0
+                ? "paid"
+                : sale.amountPaid > 0
+                  ? "partial"
+                  : "pending";
+            await sale.save();
+          }
+        }
+      }
+
+      logAuditEvent({
+        entityType: "BuyerPayment",
+        entityId: String(payment._id || payment.id),
+        action: "UPDATE",
+        performedBy: req.user!._id,
+        previousState: prevState,
+        newState: payment.toObject(),
+      });
+
+      res.json({ success: true, data: payment });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async deleteBuyerPayment(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const payment = await BuyerPayment.findByIdAndDelete(req.params.id);
+      if (!payment) {
+        res.status(404).json({ success: false, error: "Payment not found" });
+        return;
+      }
+
+      if (payment.saleId) {
+        const sale = await Sale.findById(payment.saleId);
+        if (sale) {
+          sale.amountPaid = roundTo(
+            Math.max(0, sale.amountPaid - (Number(payment.amount) || 0)),
+            2,
+          );
+          sale.balanceAmount = roundTo(
+            Math.max(0, sale.totalAmount - sale.amountPaid),
+            2,
+          );
+          sale.paymentStatus =
+            sale.balanceAmount === 0
+              ? "paid"
+              : sale.amountPaid > 0
+                ? "partial"
+                : "pending";
+          await sale.save();
+        }
+      }
+
+      logAuditEvent({
+        entityType: "BuyerPayment",
+        entityId: String(payment._id || payment.id),
+        action: "DELETE",
+        performedBy: req.user!._id,
+        previousState: payment.toObject ? payment.toObject() : payment,
+      });
+
+      res.json({ success: true, message: "Payment deleted" });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
 }

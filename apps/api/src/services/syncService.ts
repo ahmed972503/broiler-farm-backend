@@ -461,26 +461,43 @@ export class SyncService {
     userId: string,
   ): Promise<string> {
     const payload = item.payload;
+    const normalizedType =
+      payload.type === "in"
+        ? "transfer_in"
+        : payload.type === "out"
+          ? "transfer_out"
+          : payload.type || "transfer_out";
+    const partyName = (payload.partyName || payload.party || "Local Transfer").trim();
+    const feedType = payload.feedType || "grower";
     const brand = payload.brand || payload.feedBrand || "Star Feed";
+    const bagWeightKg = payload.bagWeightKg || 50;
+    const bags = Number(payload.bags) || 0;
+
     const transfer = await FeedTransfer.create({
       ...payload,
+      type: normalizedType,
+      partyName,
+      feedType,
       brand,
+      bags,
+      bagWeightKg,
+      notes: payload.notes ?? payload.remarks ?? "",
       recordedBy: userId,
       clientUpdatedAt: item.clientTimestamp,
     });
 
     // Adjust feed stock: transfer_in increases stock, transfer_out decreases stock
-    const multiplier = payload.type === "transfer_in" ? 1 : -1;
-    const bagWeightKg = payload.bagWeightKg || 50;
-    const bagsDelta = payload.bags * multiplier;
+    const multiplier = normalizedType === "transfer_in" ? 1 : -1;
+    const bagsDelta = bags * multiplier;
     const kgDelta = bagsDelta * bagWeightKg;
 
     await FeedStock.findOneAndUpdate(
-      { feedType: payload.feedType },
+      { feedType },
       {
         $inc: { currentBags: bagsDelta, currentKg: kgDelta },
         $set: { lastUpdated: new Date() },
       },
+      { upsert: true, new: true },
     );
 
     return transfer._id.toString();

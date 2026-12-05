@@ -294,6 +294,11 @@ export class FeedController {
       const query: any = {};
       if (req.query.partyName) query.partyName = req.query.partyName;
       if (req.query.type) query.type = req.query.type;
+      if (req.user?.role === "worker" && req.user.assignedShedId) {
+        query.shedId = req.user.assignedShedId;
+      } else if (req.query.shedId) {
+        query.shedId = req.query.shedId;
+      }
 
       const transfers = await FeedTransfer.find(query)
         .populate("recordedBy", "name username")
@@ -330,12 +335,20 @@ export class FeedController {
     }
   }
 
-  static async getIssues(_req: AuthRequest, res: Response): Promise<void> {
+  static async getIssues(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const issues = await FeedIssue.find()
+      const query: any = {};
+      if (req.user?.role === "worker" && req.user.assignedShedId) {
+        query.shedId = req.user.assignedShedId;
+      } else if (req.query.shedId) {
+        query.shedId = req.query.shedId;
+      }
+
+      // Single populate pass is batched in neonModel; avoid double-await waterfalls
+      const issues = await FeedIssue.find(query)
         .populate("shedId", "name shedNumber")
         .populate("batchId", "batchNumber")
-        .sort({ date: -1, createdAt: -1 });
+        .sort({ date: -1 });
       res.json({ success: true, data: issues });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });

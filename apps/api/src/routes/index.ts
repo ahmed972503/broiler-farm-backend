@@ -15,6 +15,7 @@ import alertRoutes from "./alert.routes";
 import reportRoutes from "./report.routes";
 import settingsRoutes from "./settings.routes";
 import syncRoutes from "./sync.routes";
+import sheetsRoutes from "./sheets.routes";
 
 const router = Router();
 
@@ -34,5 +35,6 @@ router.use("/alerts", alertRoutes);
 router.use("/reports", reportRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/sync", syncRoutes);
+router.use("/sheets", sheetsRoutes);
 
 export default router;

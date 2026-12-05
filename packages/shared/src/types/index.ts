@@ -367,6 +367,53 @@ export interface Expense {
   updatedAt?: string;
 }
 
+/** Blank daily kharcha sheet entry (REQUIREMENTS §4) */
+export interface DailyKharchaEntry {
+  id: string;
+  date: string;
+  description: string;
+  amount: number;
+  batchId?: string | null;
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** Medicine stock receive (REQUIREMENTS §2) */
+export interface MedicineReceive {
+  id: string;
+  date: string;
+  supplier: string;
+  medicineName: string;
+  quantity: number;
+  unit: string;
+  amount: number;
+  receivedBy?: string;
+  signed?: boolean;
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** Medicine stock out / transfer (REQUIREMENTS §2) */
+export interface MedicineOut {
+  id: string;
+  date: string;
+  medicineName: string;
+  quantity: number;
+  unit: string;
+  destinationFarm: string;
+  reason?: string;
+  chargedTo?: string;
+  linkReceiveId?: string | null;
+  notes?: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Sale {
   id: string;
   batchId: string;

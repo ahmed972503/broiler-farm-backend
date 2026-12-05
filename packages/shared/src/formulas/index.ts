@@ -282,6 +282,100 @@ export function calculateBuyerBalance(
   };
 }
 
+/** Excel-style buyer khata row (Credit=sale, Debit=payment). */
+export interface BuyerKhataSourceRow {
+  id: string;
+  date: string;
+  kind: "sale" | "payment";
+  batchId?: string;
+  createdAt?: string | Date;
+  description?: string;
+  weight?: number;
+  rate?: number;
+  debit?: number;
+  credit?: number;
+}
+
+/**
+ * Running balance: sale (credit) decreases balance; payment (debit) increases.
+ * Negative (paren) = party owes farm — matches sample Excel khata.
+ */
+export function buildBuyerKhataRows(
+  rows: BuyerKhataSourceRow[],
+  openingBalance: number = 0,
+): Array<BuyerKhataSourceRow & { balance: number }> {
+  const sorted = [...rows].sort((a, b) => {
+    const d = String(a.date).localeCompare(String(b.date));
+    if (d !== 0) return d;
+    const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (ta && tb && ta !== tb) return ta - tb;
+    return 0;
+  });
+  let balance = Number(openingBalance) || 0;
+  return sorted.map((row) => {
+    const debit = Number(row.debit) || 0;
+    const credit = Number(row.credit) || 0;
+    balance = roundTo(balance + debit - credit, 2);
+    return { ...row, balance };
+  });
+}
+
+/** Running + grand total for blank daily kharcha sheet. */
+export function buildKharchaRunningTotals(
+  entries: Array<{ amount: number; date?: string }>,
+): { rows: Array<{ amount: number; runningTotal: number }>; grandTotal: number } {
+  const sorted = [...entries].sort((a, b) =>
+    String(a.date || "").localeCompare(String(b.date || "")),
+  );
+  let running = 0;
+  const rows = sorted.map((e) => {
+    running = roundTo(running + (Number(e.amount) || 0), 2);
+    return { amount: Number(e.amount) || 0, runningTotal: running };
+  });
+  return { rows, grandTotal: running };
+}
+
+/** Medicine stock = received − out (by medicine name, case-insensitive). */
+export function calculateMedicineSheetStock(
+  receives: Array<{ medicineName: string; quantity: number }>,
+  outs: Array<{ medicineName: string; quantity: number }>,
+): Array<{ medicineName: string; received: number; out: number; balance: number }> {
+  const map = new Map<
+    string,
+    { medicineName: string; received: number; out: number }
+  >();
+  const keyOf = (n: string) => n.trim().toLowerCase();
+  for (const r of receives) {
+    const k = keyOf(r.medicineName || "");
+    if (!k) continue;
+    const cur = map.get(k) || {
+      medicineName: r.medicineName.trim(),
+      received: 0,
+      out: 0,
+    };
+    cur.received += Number(r.quantity) || 0;
+    map.set(k, cur);
+  }
+  for (const o of outs) {
+    const k = keyOf(o.medicineName || "");
+    if (!k) continue;
+    const cur = map.get(k) || {
+      medicineName: o.medicineName.trim(),
+      received: 0,
+      out: 0,
+    };
+    cur.out += Number(o.quantity) || 0;
+    map.set(k, cur);
+  }
+  return Array.from(map.values()).map((v) => ({
+    medicineName: v.medicineName,
+    received: roundTo(v.received, 3),
+    out: roundTo(v.out, 3),
+    balance: roundTo(v.received - v.out, 3),
+  }));
+}
+
 /**
  * Calculates staff wage breakdown for attendance
  */

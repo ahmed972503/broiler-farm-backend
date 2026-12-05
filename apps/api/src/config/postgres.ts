@@ -11,24 +11,35 @@ export function getPostgresPool(): Pool | null {
   }
 
   if (!pool) {
+    // Prefer Neon *pooler* URL when available — fewer cold TCP handshakes.
+    const pooledUrl =
+      process.env.DATABASE_URL ||
+      process.env.POSTGRES_URL ||
+      process.env.DATABASE_URL_UNPOOLED ||
+      url;
+
     pool = new Pool({
-      connectionString: url,
-      max: process.env.VERCEL ? 3 : 10,
-      idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 10000,
+      connectionString: pooledUrl,
+      max: process.env.VERCEL ? 5 : 12,
+      // 45s idle retires sockets before Neon's pooler drops them (prevents ECONNRESET)
+      idleTimeoutMillis: 45000,
+      connectionTimeoutMillis: 20000,
+      allowExitOnIdle: false,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
       ssl: {
         rejectUnauthorized: false,
       },
     });
 
     pool.on("error", (err) => {
-      console.error("[Neon Postgres] Pool error:", err);
+      console.warn("[Neon Postgres] Pool idle client error:", err?.message || err);
     });
   }
   return pool;
 }
 
-export async function initNeonDatabase(): Promise<void> {
+export async function initNeonDatabase(attempt = 1): Promise<void> {
   const p = getPostgresPool();
   if (!p) {
     console.log("[Neon Postgres] DATABASE_URL not set, skipping Neon initialization.");
@@ -115,11 +126,23 @@ export async function initNeonDatabase(): Promise<void> {
         console.log("[Neon Postgres] Seeded initial 5 sheds (Shed 1 to 5)");
       }
 
+      // Keep one warm connection so the first API hit isn't a Neon cold start
+      await client.query("SELECT 1");
+
       console.log("[Neon Postgres] Initialized successfully. Tables 'users' and 'sheds' verified.");
     } finally {
       client.release();
     }
   } catch (err: any) {
+    const msg = String(err?.message || "");
+    if (
+      attempt < 2 &&
+      (msg.includes("Connection terminated") || msg.includes("ECONNRESET"))
+    ) {
+      console.warn("[Neon Postgres] Cold/reset connection, retrying in 1.5s...");
+      await new Promise((r) => setTimeout(r, 1500));
+      return initNeonDatabase(attempt + 1);
+    }
     console.error("[Neon Postgres] Initialization failed:", err.message);
   }
 }
@@ -240,12 +263,9 @@ export class NeonUserRepository {
     );
     const row = res.rows[0];
 
-    // If worker was assigned a shed during creation, link shed to worker
+    // If worker was assigned a shed during creation, keep sheds & other users in 2-way sync
     if (user.assignedShedId) {
-      await p.query(
-        `UPDATE sheds SET assigned_worker_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-        [id, user.assignedShedId]
-      );
+      await this.assignShed(id, user.assignedShedId);
     }
 
     return { ...row, _id: row.id };
@@ -314,15 +334,19 @@ export class NeonUserRepository {
       await p.query(query, values);
     }
 
-    // If assignedShedId was changed, sync sheds table
+    // If assignedShedId was changed, keep sheds & other users in 2-way sync
     if (updates.assignedShedId !== undefined) {
       await p.query(
-        `UPDATE sheds SET assigned_worker_id = NULL WHERE assigned_worker_id = $1`,
+        `UPDATE sheds SET assigned_worker_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE assigned_worker_id = $1`,
         [id]
       );
       if (updates.assignedShedId) {
         await p.query(
-          `UPDATE sheds SET assigned_worker_id = $1 WHERE id = $2`,
+          `UPDATE users SET assigned_shed_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE assigned_shed_id = $1 AND id != $2`,
+          [updates.assignedShedId, id]
+        );
+        await p.query(
+          `UPDATE sheds SET assigned_worker_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
           [id, updates.assignedShedId]
         );
       }
@@ -447,13 +471,17 @@ export class NeonShedRepository {
     const res = await p.query(
       `INSERT INTO sheds (id, shed_number, name, capacity, assigned_worker_id, notes, status)
        VALUES ($1, $2, $3, $4, $5, $6, 'active')
-       ON CONFLICT (shed_number) DO UPDATE SET name = EXCLUDED.name, capacity = EXCLUDED.capacity, assigned_worker_id = EXCLUDED.assigned_worker_id
+       ON CONFLICT (shed_number) DO UPDATE SET
+         name = EXCLUDED.name,
+         capacity = EXCLUDED.capacity,
+         assigned_worker_id = COALESCE(EXCLUDED.assigned_worker_id, sheds.assigned_worker_id),
+         updated_at = CURRENT_TIMESTAMP
        RETURNING id, shed_number as "shedNumber", name, capacity, assigned_worker_id as "assignedWorkerId", status`,
       [id, nextNum, name, capacity, assignedWorkerId, shed.notes || ""]
     );
 
     if (assignedWorkerId) {
-      await p.query("UPDATE users SET assigned_shed_id = $1 WHERE id = $2", [id, assignedWorkerId]);
+      await this.assignWorker(res.rows[0].id, assignedWorkerId);
     }
 
     return { ...res.rows[0], _id: res.rows[0].id };

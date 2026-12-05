@@ -13,6 +13,9 @@ import {
   calculateEstimatedLiveWeightKg,
   compareWithTargetWeight,
   calculateBuyerBalance,
+  buildBuyerKhataRows,
+  buildKharchaRunningTotals,
+  calculateMedicineSheetStock,
   calculateStaffWage,
   roundTo,
 } from "./index";
@@ -239,6 +242,55 @@ describe("Broiler Business Formulas Unit Tests", () => {
     it("handles negative or zero parameters", () => {
       const result = calculateBuyerBalance(0, 0);
       expect(result.balanceAmount).toBe(0);
+    });
+  });
+
+  describe("buildBuyerKhataRows", () => {
+    it("applies debit/credit running balance like Excel sample", () => {
+      const rows = buildBuyerKhataRows(
+        [
+          {
+            id: "1",
+            date: "2026-11-14",
+            kind: "sale",
+            credit: 7799055,
+            weight: 21485,
+            rate: 363,
+          },
+          {
+            id: "2",
+            date: "2026-11-17",
+            kind: "payment",
+            debit: 5000000,
+            description: "Paid Online",
+          },
+        ],
+        1478547,
+      );
+      expect(rows[0].balance).toBe(1478547 - 7799055);
+      expect(rows[1].balance).toBe(1478547 - 7799055 + 5000000);
+    });
+  });
+
+  describe("buildKharchaRunningTotals", () => {
+    it("adds daily amounts into running and grand total", () => {
+      const { rows, grandTotal } = buildKharchaRunningTotals([
+        { amount: 8000, date: "2026-11-01" },
+        { amount: 4000, date: "2026-11-02" },
+      ]);
+      expect(rows[0].runningTotal).toBe(8000);
+      expect(rows[1].runningTotal).toBe(12000);
+      expect(grandTotal).toBe(12000);
+    });
+  });
+
+  describe("calculateMedicineSheetStock", () => {
+    it("computes received minus out per medicine", () => {
+      const stock = calculateMedicineSheetStock(
+        [{ medicineName: "Electrolyte", quantity: 10 }],
+        [{ medicineName: "Electrolyte", quantity: 2 }],
+      );
+      expect(stock[0].balance).toBe(8);
     });
   });
 

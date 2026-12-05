@@ -491,3 +491,44 @@ export const UpdateFarmSettingsSchema = z.object({
     .optional(),
 });
 export type UpdateFarmSettingsInput = z.infer<typeof UpdateFarmSettingsSchema>;
+
+// ---------------------------------------------------------------------------
+// New Sheets (REQUIREMENTS.md §1–§4) — separate from existing expense/sales UI
+// ---------------------------------------------------------------------------
+
+export const CreateDailyKharchaSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
+  description: z.string().min(1, "Description is required"),
+  amount: z.number().positive("Amount must be positive"),
+  batchId: z.string().min(1, "Flock / batch is required for flock-wise kharcha"),
+  notes: z.string().optional(),
+});
+export type CreateDailyKharchaInput = z.infer<typeof CreateDailyKharchaSchema>;
+
+export const CreateMedicineReceiveSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
+  supplier: z.string().min(1, "Supplier name is required"),
+  medicineName: z.string().min(1, "Medicine name is required"),
+  quantity: z.number().positive("Quantity must be positive"),
+  unit: z.string().min(1).default("litre"),
+  amount: z.number().min(0).default(0),
+  receivedBy: z.string().optional(),
+  signed: z.boolean().optional().default(false),
+  notes: z.string().optional(),
+});
+export type CreateMedicineReceiveInput = z.infer<
+  typeof CreateMedicineReceiveSchema
+>;
+
+export const CreateMedicineOutSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
+  medicineName: z.string().min(1, "Medicine name is required"),
+  quantity: z.number().positive("Quantity must be positive"),
+  unit: z.string().min(1).default("litre"),
+  destinationFarm: z.string().min(1, "Destination farm is required"),
+  reason: z.string().optional(),
+  chargedTo: z.string().optional(),
+  linkReceiveId: z.string().optional().nullable(),
+  notes: z.string().optional(),
+});
+export type CreateMedicineOutInput = z.infer<typeof CreateMedicineOutSchema>;

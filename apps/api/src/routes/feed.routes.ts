@@ -21,7 +21,7 @@ router.post(
   validateBody(CreateFeedPurchaseSchema),
   FeedController.createPurchase,
 );
-router.get("/issues", requireAdmin, FeedController.getIssues);
+router.get("/issues", FeedController.getIssues);
 router.post(
   "/issues",
   requireAdmin,
@@ -36,7 +36,7 @@ router.post(
   validateBody(CreateFeedTransferSchema),
   FeedController.createTransfer,
 );
-router.get("/transfers", requireAdmin, FeedController.getTransfers);
+router.get("/transfers", FeedController.getTransfers);
 router.get("/party-ledger", requireAdmin, FeedController.getPartyLedger);
 
 export default router;

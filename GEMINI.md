@@ -96,11 +96,11 @@
 | `GET /api/feed/stock` | `FeedController.getStock` | Authenticated | Retrieves current warehouse feed stock breakdown by feed type and brand. |
 | `GET /api/feed/purchases` | `FeedController.getPurchases` | Admin | Lists feed procurement purchase invoices and received bag counts. |
 | `POST /api/feed/purchases` | `FeedController.createPurchase` | Admin | Records incoming feed delivery with bags, rate per bag, and supplier name. |
-| `GET /api/feed/issues` | `FeedController.getIssues` | Admin | Lists history of feed dispatches delivered to farm sheds. |
+| `GET /api/feed/issues` | `FeedController.getIssues` | Authenticated | Lists history of feed dispatches delivered to farm sheds (scoped to assigned shed for workers). |
 | `POST /api/feed/issues` | `FeedController.createIssue` | Admin | Dispatches feed bags from the main godown to a specific shed. |
 | `GET /api/feed/reconciliation` | `FeedController.getReconciliation` | Admin | Reconciles purchased, issued, and consumed feed to calculate godown shrinkage. |
 | `POST /api/feed/transfers` | `FeedController.createTransfer` | Admin | Records an inter-shed feed transfer from one shed to another. |
-| `GET /api/feed/transfers` | `FeedController.getTransfers` | Admin | Lists historical log of feed transfers between sheds. |
+| `GET /api/feed/transfers` | `FeedController.getTransfers` | Authenticated | Lists historical log of feed transfers between sheds (scoped to assigned shed for workers). |
 | `GET /api/feed/party-ledger` | `FeedController.getPartyLedger` | Admin | Retrieves feed supplier accounts, purchase bills, payments, and balances. |
 
 ---
@@ -130,7 +130,11 @@
 | :--- | :--- | :--- | :--- |
 | `GET /api/sales` | `SaleController.getSales` | Admin | Lists bird sales and harvesting liftings with weights and amounts. |
 | `POST /api/sales` | `SaleController.createSale` | Admin | Records a bird lifting sale with crate counts, gross/tare/net weight, and rate. |
+| `PUT /api/sales/:id` | `SaleController.updateSale` | Admin | Updates a sale's date, flock, weight, rate, or notes and recalculates totals. |
+| `DELETE /api/sales/:id` | `SaleController.deleteSale` | Admin | Deletes a bird sale record. |
 | `POST /api/sales/payment` | `SaleController.recordBuyerPayment` | Admin | Records cash or bank payment received against a bird buyer's outstanding account. |
+| `PUT /api/sales/payment/:id` | `SaleController.updateBuyerPayment` | Admin | Updates a buyer payment's date, amount, or notes and adjusts linked sale balance. |
+| `DELETE /api/sales/payment/:id` | `SaleController.deleteBuyerPayment` | Admin | Deletes a buyer payment record and adjusts linked sale balance. |
 | `GET /api/sales/ledger/:buyerName` | `SaleController.getBuyerLedger` | Admin | Retrieves full transaction statement and outstanding balance for a bird buyer. |
 | `GET /api/sales/consistency/:batchId`| `SaleController.getLiftingConsistency` | Admin | Audits lifting vehicle weights against flock sample weights to detect anomalies. |
 
@@ -297,6 +301,7 @@
 | `src/store/useToastStore.ts` | `useToastStore` | Zustand store controlling global toast messages, alert severity, and display duration. |
 | `src/i18n/index.ts` | `t`, `tx`, `setLanguage` | Internationalization engine providing English (`en.json`) and Roman Urdu (`ur.json`, `translations.ts`) strings. |
 | `src/theme/index.ts` | `theme`, `colors`, `spacing` | Visual design system specifying color palette (primary green, alert reds, neutral darks) and spacing scales. |
+| `src/utils/shedHelper.ts` | `resolveWorkerShed` | Dynamically resolves worker `shedId`, `shedName` (for any shed number), and `isShed1` flag from user/auth state. |
 
 ---
 

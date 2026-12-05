@@ -11,11 +11,15 @@ router.use(authenticate, requireAdmin);
 
 router.get("/", SaleController.getSales);
 router.post("/", validateBody(CreateSaleSchema), SaleController.createSale);
+router.put("/:id", SaleController.updateSale);
+router.delete("/:id", SaleController.deleteSale);
 router.post(
   "/payment",
   validateBody(CreateBuyerPaymentSchema),
   SaleController.recordBuyerPayment,
 );
+router.put("/payment/:id", SaleController.updateBuyerPayment);
+router.delete("/payment/:id", SaleController.deleteBuyerPayment);
 router.get("/ledger/:buyerName", SaleController.getBuyerLedger);
 router.get("/consistency/:batchId", SaleController.getLiftingConsistency);
 

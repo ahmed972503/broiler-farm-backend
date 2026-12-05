@@ -12,54 +12,76 @@ export class ShedController {
       const neonSheds = await NeonShedRepository.findAll(workerId);
       const todayStr = new Date().toISOString().split("T")[0];
 
-      const enrichedSheds = await Promise.all(
-        neonSheds.map(async (shed) => {
-          let currentBatchInfo = null;
-          if (shed.currentBatchId) {
-            const batch = await Batch.findById(shed.currentBatchId);
-            if (batch) {
-              const placement = new Date(batch.placementDate);
-              const today = new Date();
-              const ageInDays = Math.max(
-                1,
-                Math.ceil(
-                  (today.getTime() - placement.getTime()) /
-                    (1000 * 60 * 60 * 24),
-                ),
-              );
+      const batchIds = neonSheds
+        .map((s) => String(s.currentBatchId || ""))
+        .filter(Boolean);
 
-              const records = await DailyRecord.find({ batchId: batch._id });
-              const totalMortality = records.reduce(
-                (sum: number, r: any) => sum + (r.mortalityCount || 0),
-                0,
-              );
-              const totalCulls = records.reduce((sum: number, r: any) => sum + (r.culls || 0), 0);
-              const birdsRemaining = Math.max(
-                0,
-                (batch.chicksPlaced || 0) - totalMortality - totalCulls,
-              );
+      const [batches, allRecords] = await Promise.all([
+        batchIds.length
+          ? Batch.find({ id: { $in: batchIds } })
+          : Promise.resolve([]),
+        batchIds.length
+          ? DailyRecord.find({ batchId: { $in: batchIds } })
+          : Promise.resolve([]),
+      ]);
 
-              const todayRecord = records.find((r: any) => r.date === todayStr);
-
-              currentBatchInfo = {
-                id: batch._id,
-                batchNumber: batch.batchNumber,
-                ageInDays,
-                chicksPlaced: batch.chicksPlaced,
-                birdsRemaining,
-                cumulativeMortality: totalMortality,
-                hasEntryToday: !!todayRecord,
-                todayFeedBags: todayRecord ? todayRecord.feedUsedBags : 0,
-              };
-            }
-          }
-
-          return {
-            ...shed,
-            currentBatch: currentBatchInfo,
-          };
-        }),
+      const batchMap = new Map(
+        (batches as any[]).map((b) => [String(b._id || b.id), b]),
       );
+      const recordsByBatch = new Map<string, any[]>();
+      for (const r of allRecords as any[]) {
+        const key = String(r.batchId?.id || r.batchId?._id || r.batchId || "");
+        if (!recordsByBatch.has(key)) recordsByBatch.set(key, []);
+        recordsByBatch.get(key)!.push(r);
+      }
+
+      const enrichedSheds = neonSheds.map((shed) => {
+        let currentBatchInfo = null;
+        const bid = String(shed.currentBatchId || "");
+        const batch = bid ? batchMap.get(bid) : null;
+        if (batch) {
+          const placement = new Date(batch.placementDate);
+          const today = new Date();
+          const ageInDays = Math.max(
+            1,
+            Math.ceil(
+              (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
+            ),
+          );
+
+          const records =
+            recordsByBatch.get(String(batch._id || batch.id)) || [];
+          const totalMortality = records.reduce(
+            (sum: number, r: any) => sum + (r.mortalityCount || 0),
+            0,
+          );
+          const totalCulls = records.reduce(
+            (sum: number, r: any) => sum + (r.culls || 0),
+            0,
+          );
+          const birdsRemaining = Math.max(
+            0,
+            (batch.chicksPlaced || 0) - totalMortality - totalCulls,
+          );
+          const todayRecord = records.find((r: any) => r.date === todayStr);
+
+          currentBatchInfo = {
+            id: batch._id || batch.id,
+            batchNumber: batch.batchNumber,
+            ageInDays,
+            chicksPlaced: batch.chicksPlaced,
+            birdsRemaining,
+            cumulativeMortality: totalMortality,
+            hasEntryToday: !!todayRecord,
+            todayFeedBags: todayRecord ? todayRecord.feedUsedBags : 0,
+          };
+        }
+
+        return {
+          ...shed,
+          currentBatch: currentBatchInfo,
+        };
+      });
 
       res.json({ success: true, data: enrichedSheds });
     } catch (err: any) {
