@@ -2,12 +2,29 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "installCommand": "rm -rf node_modules apps/*/node_modules packages/*/node_modules && npm install --include=dev --no-fund --no-audit",
-  "buildCommand": "npx -y -p typescript@5.5.4 tsc -b packages/shared/tsconfig.json",
+  "buildCommand": "node scripts/vercel-build.mjs",
   "outputDirectory": "public",
   "builds": [
     {
-      "src": "api/index.ts",
-      "use": "@vercel/node"
+      "src": "api/index.js",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "node_modules/mongoose/**",
+          "node_modules/mongodb/**",
+          "node_modules/bson/**",
+          "node_modules/mongodb-connection-string-url/**",
+          "node_modules/whatwg-url/**",
+          "node_modules/tr46/**",
+          "node_modules/webidl-conversions/**",
+          "node_modules/sift/**",
+          "node_modules/mpath/**",
+          "node_modules/mquery/**",
+          "node_modules/ms/**",
+          "node_modules/kareem/**",
+          "node_modules/@types/**"
+        ]
+      }
     },
     {
       "src": "public/**",
@@ -17,7 +34,7 @@
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "api/index.ts"
+      "dest": "api/index.js"
     }
   ]
 }
