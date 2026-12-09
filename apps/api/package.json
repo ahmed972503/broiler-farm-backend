@@ -24,6 +24,7 @@
     "mongoose": "^8.5.2",
     "node-cron": "^4.6.0",
     "pg": "^8.23.1",
+    "typescript": "^5.5.4",
     "zod": "^3.23.8"
   },
   "devDependencies": {
@@ -40,7 +41,6 @@
     "mongodb-memory-server": "^9.4.0",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.5",
-    "ts-node-dev": "^2.0.0",
-    "typescript": "^5.5.4"
+    "ts-node-dev": "^2.0.0"
   }
 }
