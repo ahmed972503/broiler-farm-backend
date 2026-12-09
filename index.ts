@@ -1,9 +1,5 @@
 /**
- * Vercel Express entrypoint.
- * Lazy DB init lives in apps/api/src/app.ts middleware.
+ * Kept for local/tooling; Vercel uses api/index.ts via vercel.json builds.
  */
-import express from "express";
 import app from "./apps/api/src/app";
-
-export { express };
 export default app;
