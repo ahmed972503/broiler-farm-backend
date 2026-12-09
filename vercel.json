@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm install --include=dev",
-  "buildCommand": "node ./node_modules/typescript/bin/tsc -b packages/shared/tsconfig.json"
+  "installCommand": "rm -rf node_modules apps/*/node_modules packages/*/node_modules && npm install --include=dev --no-fund --no-audit",
+  "buildCommand": "npx -y -p typescript@5.5.4 tsc -b packages/shared/tsconfig.json"
 }
