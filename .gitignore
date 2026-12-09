@@ -1,7 +1,6 @@
 node_modules/
 .npm
 dist/
-api/index.js
 api/index.js.map
 
 build/
