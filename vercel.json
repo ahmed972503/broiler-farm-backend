@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "installCommand": "rm -rf node_modules apps/*/node_modules packages/*/node_modules && npm install --include=dev --no-fund --no-audit",
+  "buildCommand": "npx -y -p typescript@5.5.4 tsc -b packages/shared/tsconfig.json",
   "builds": [
     {
       "src": "api/index.ts",
@@ -9,7 +10,7 @@
       "config": {
         "includeFiles": [
           "apps/api/src/**",
-          "packages/shared/src/**",
+          "packages/shared/dist/**",
           "packages/shared/package.json"
         ]
       }
