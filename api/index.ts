@@ -1,27 +1,37 @@
-import type { IncomingMessage, ServerResponse } from "http";
+import { createApp } from "../apps/api/src/app";
+import { initNeonDatabase } from "../apps/api/src/config/postgres";
 
-let handlerPromise: Promise<(req: any, res: any) => any> | null = null;
+// Keep heavy deps in the static graph so @vercel/node file-tracing bundles them.
+import "express";
+import "cors";
+import "helmet";
+import "pg";
+import "bcryptjs";
+import "jsonwebtoken";
+import "dotenv";
+import "zod";
+import "@broiler/shared";
 
-async function getHandler() {
-  const { createApp } = await import("../apps/api/src/app");
-  const { initNeonDatabase } = await import("../apps/api/src/config/postgres");
-  const app = createApp();
-  try {
-    await initNeonDatabase();
-  } catch (err) {
-    console.error("[Vercel] Postgres init failed:", err);
+const app = createApp();
+let ready: Promise<void> | null = null;
+
+async function ensureReady() {
+  if (!ready) {
+    ready = (async () => {
+      try {
+        await initNeonDatabase();
+      } catch (err) {
+        console.error("[Vercel] Postgres init failed:", err);
+      }
+    })();
   }
-  return (req: any, res: any) => app(req, res);
+  await ready;
 }
 
-export default async function handler(
-  req: IncomingMessage,
-  res: ServerResponse,
-) {
+export default async function handler(req: any, res: any) {
   try {
-    if (!handlerPromise) handlerPromise = getHandler();
-    const run = await handlerPromise;
-    return run(req, res);
+    await ensureReady();
+    return app(req, res);
   } catch (err: any) {
     console.error("[Vercel] FUNCTION_INVOCATION_FAILED:", err);
     if (!res.headersSent) {
