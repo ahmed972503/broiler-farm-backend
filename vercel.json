@@ -1,13 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
   "installCommand": "npm install --include=dev",
-  "buildCommand": "node ./node_modules/typescript/bin/tsc -b packages/shared/tsconfig.json",
-  "outputDirectory": "public",
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/api"
-    }
-  ]
+  "buildCommand": "node ./node_modules/typescript/bin/tsc -b packages/shared/tsconfig.json"
 }
