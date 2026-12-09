@@ -11,17 +11,22 @@ export function getPostgresPool(): Pool | null {
   }
 
   if (!pool) {
-    // Prefer Neon *pooler* URL when available — fewer cold TCP handshakes.
-    const pooledUrl =
+    // Prefer pooler URL (Neon pooler / Supabase Transaction pooler :6543).
+    let pooledUrl =
       process.env.DATABASE_URL ||
       process.env.POSTGRES_URL ||
       process.env.DATABASE_URL_UNPOOLED ||
       url;
+    // pg v8+ may treat sslmode=require as verify-full; keep cloud poolers working
+    if (pooledUrl && !/[?&]uselibpqcompat=/i.test(pooledUrl)) {
+      pooledUrl +=
+        (pooledUrl.includes("?") ? "&" : "?") + "uselibpqcompat=true";
+    }
 
     pool = new Pool({
       connectionString: pooledUrl,
       max: process.env.VERCEL ? 5 : 12,
-      // 45s idle retires sockets before Neon's pooler drops them (prevents ECONNRESET)
+      // Retire idle sockets before cloud poolers drop them (prevents ECONNRESET)
       idleTimeoutMillis: 45000,
       connectionTimeoutMillis: 20000,
       allowExitOnIdle: false,
@@ -33,7 +38,7 @@ export function getPostgresPool(): Pool | null {
     });
 
     pool.on("error", (err) => {
-      console.warn("[Neon Postgres] Pool idle client error:", err?.message || err);
+      console.warn("[Postgres] Pool idle client error:", err?.message || err);
     });
   }
   return pool;

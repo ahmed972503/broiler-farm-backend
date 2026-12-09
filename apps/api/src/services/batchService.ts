@@ -166,12 +166,12 @@ export class BatchService {
     );
 
     // Audit log
-    await logAuditEvent({
+    logAuditEvent({
       entityType: "Batch",
       entityId: batch._id.toString(),
       action: "UPDATE",
       performedBy: params.userId,
-      oldState,
+      previousState: oldState,
       newState: batch.toObject(),
     });
 

@@ -4,7 +4,7 @@ import path from "path";
 // 1. Load local api .env
 dotenv.config();
 
-// 2. Load root .env.local (where Neon provisions DATABASE_URL)
+// 2. Load root .env.local (DATABASE_URL — Neon or Supabase)
 dotenv.config({ path: path.resolve(__dirname, "../../.env.local") });
 dotenv.config({ path: path.resolve(__dirname, "../../../.env.local") });
 

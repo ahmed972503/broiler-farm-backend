@@ -199,15 +199,15 @@ export class ShedController {
         // ignore
       }
 
-      // Log Audit Event
+      // Log Audit Event (fire-and-forget)
       if (req.user) {
-        await logAuditEvent({
+        logAuditEvent({
           performedBy: req.user.id || req.user._id?.toString() || "admin",
           action: "DELETE",
           entityType: "SHED",
           entityId: shedId,
           previousState: { shedName: neonShed.name, capacity: neonShed.capacity },
-        }).catch(() => {});
+        });
       }
 
       res.json({
