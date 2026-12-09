@@ -56,6 +56,13 @@ execSync(
 if (!fs.existsSync(outFile)) {
   throw new Error("vercel-build failed: api/index.js was not created");
 }
+
+// Prefer the bundled JS over any TS stub so Vercel serves the real handler.
+const stubTs = path.join(root, "api", "index.ts");
+if (fs.existsSync(stubTs)) {
+  fs.unlinkSync(stubTs);
+}
+
 console.log(
   "[vercel-build] done, size=",
   Math.round(fs.statSync(outFile).size / 1024),
