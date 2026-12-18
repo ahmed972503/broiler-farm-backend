@@ -163,8 +163,10 @@ export default function StaffManagementScreen() {
           leavingDate: w.leavingDate || s.leavingDate || "",
           status: w.status || s.status || "active",
           phone: w.phone || s.phone,
+          // /staff holds the exact monthly salary; /wages may carry a
+          // dailyWage*30 figure that loses the remainder (49980 vs 50000).
           monthlySalary:
-            Number(w.monthlySalary) > 0 ? Number(w.monthlySalary) : monthly,
+            monthly > 0 ? monthly : Number(w.monthlySalary) || 0,
           dailyWage: Math.round(
             Number(w.dailyWage) > 0
               ? Number(w.dailyWage)
