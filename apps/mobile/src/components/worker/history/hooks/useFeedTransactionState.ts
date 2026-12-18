@@ -1,6 +1,11 @@
 import { useState, useMemo } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../../../../api/client";
+import {
+  flockDayFromPlacement,
+  getTodayISO,
+  latestFeedStockBags,
+} from "../../today/helpers";
 
 export const INITIAL_REAL_FEED_IN = [
   {
@@ -126,11 +131,27 @@ export function useFeedTransactionState({
       // 2. If authenticated, fetch authoritative server feed issues, transfers & daily usage
       if (token) {
         try {
-          const [issuesRes, transfersRes, dailyRes] = await Promise.all([
-            apiFetch("/api/feed/issues").catch(() => null),
-            apiFetch("/api/feed/transfers").catch(() => null),
-            apiFetch(`/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`).catch(() => null),
-          ]);
+          const [issuesRes, transfersRes, dailyRes, shedRes] =
+            await Promise.all([
+              apiFetch("/api/feed/issues").catch(() => null),
+              apiFetch("/api/feed/transfers").catch(() => null),
+              apiFetch(
+                `/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`,
+              ).catch(() => null),
+              apiFetch(`/api/sheds/${encodeURIComponent(assignedShedId)}`).catch(
+                () => null,
+              ),
+            ]);
+          // Placement scopes stock to the live flock — seed/future daily
+          // rows (Din 35 → closing 375) must not win over today's stock.
+          const activeBatch =
+            shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+          const placeRaw = String(
+            activeBatch?.placementDate || activeBatch?.startDate || "",
+          ).slice(0, 10);
+          const placementISO = /^\d{4}-\d{2}-\d{2}$/.test(placeRaw)
+            ? placeRaw
+            : null;
 
           const hasServerFeed = Boolean(issuesRes?.success || transfersRes?.success);
           if (hasServerFeed) {
@@ -218,25 +239,46 @@ export function useFeedTransactionState({
 
             const totalIn = mergedIn.reduce((s, i) => s + (Number(i.bags) || 0), 0);
             const totalOut = mergedOut.reduce((s, i) => s + (Number(i.bags) || 0), 0);
-            const totalUsed = rawDaily.reduce(
+            // Live-flock daily rows only (placement → today, current flock
+            // day) — seed rows past today would inflate used bags and the
+            // latest closing stock (Din 35 → 375 instead of 396).
+            const todayISO = getTodayISO();
+            const currentFlockDay = placementISO
+              ? flockDayFromPlacement(todayISO, placementISO)
+              : null;
+            const liveDaily = rawDaily.filter((r: any) => {
+              const key = String(r?.date || "").slice(0, 10);
+              if (!key || key > todayISO) return false;
+              if (placementISO && key < placementISO) return false;
+              const day = Number(r?.ageInDays ?? r?.dayNumber) || 0;
+              if (
+                currentFlockDay != null &&
+                (day < 1 || day > currentFlockDay)
+              ) {
+                return false;
+              }
+              return true;
+            });
+            const totalUsed = liveDaily.reduce(
               (s: number, r: any) => s + (Number(r.feedUsedBags) || 0),
               0,
             );
             const computedStock = Math.max(0, totalIn - totalOut - totalUsed);
 
-            // Prefer latest daily-entry closing feed (same source as Today SF Close)
-            const sortedDaily = [...rawDaily].sort((a: any, b: any) =>
-              String(b.date || "").localeCompare(String(a.date || "")),
+            // Latest live-flock closing feed (same value as Today KPI)
+            const dailyCloseNum = latestFeedStockBags(
+              liveDaily.map((r: any) => ({
+                date: String(r.date || "").slice(0, 10),
+                dayNumber: Number(r.ageInDays ?? r.dayNumber) || 0,
+                remainingBags:
+                  r.closingFeedStockBags != null &&
+                  r.closingFeedStockBags !== ""
+                    ? Number(r.closingFeedStockBags)
+                    : NaN,
+              })),
+              placementISO,
+              todayISO,
             );
-            const latestClose = sortedDaily.find(
-              (r: any) =>
-                r.closingFeedStockBags != null &&
-                r.closingFeedStockBags !== "" &&
-                !isNaN(Number(r.closingFeedStockBags)),
-            );
-            const dailyCloseNum = latestClose
-              ? Number(latestClose.closingFeedStockBags)
-              : null;
 
             // Also check Today feed-log remaining bags (shared key)
             let feedLogRemaining: number | null = null;
@@ -246,14 +288,11 @@ export function useFeedTransactionState({
               );
               if (storedFeed) {
                 const parsed = JSON.parse(storedFeed);
-                if (
-                  Array.isArray(parsed) &&
-                  parsed[0]?.remainingBags != null &&
-                  // Ignore notebook mock seed (356) unless it was user-saved
-                  !String(parsed[0]?.id || "").startsWith("f-")
-                ) {
-                  feedLogRemaining = Number(parsed[0].remainingBags);
-                }
+                feedLogRemaining = latestFeedStockBags(
+                  Array.isArray(parsed) ? parsed : [],
+                  placementISO,
+                  todayISO,
+                );
               }
             } catch {
               // ignore
@@ -285,21 +324,27 @@ export function useFeedTransactionState({
       setFeedInList(localIn.length > 0 ? localIn : []);
       setFeedOutList(localOut.length > 0 ? localOut : []);
 
-      const storedStock = await AsyncStorage.getItem(STORAGE_KEY_CLOSING_STOCK);
-      if (storedStock) {
-        const numStock = parseInt(storedStock, 10);
-        if (!isNaN(numStock)) {
-          setAvailableStockBags(numStock);
-          return;
-        }
-      }
+      // Feed log first (live rows only — parsed[0] can be a future seed
+      // row), then the cached closing stock.
       const storedFeed = await AsyncStorage.getItem(
         `@broiler_farm_feed_log_${assignedShedId}`,
       );
       if (storedFeed) {
         const parsed = JSON.parse(storedFeed);
-        if (Array.isArray(parsed) && parsed[0]?.remainingBags !== undefined) {
-          setAvailableStockBags(Number(parsed[0].remainingBags) || 0);
+        const feedStock = latestFeedStockBags(
+          Array.isArray(parsed) ? parsed : [],
+          null,
+        );
+        if (feedStock != null) {
+          setAvailableStockBags(feedStock);
+          return;
+        }
+      }
+      const storedStock = await AsyncStorage.getItem(STORAGE_KEY_CLOSING_STOCK);
+      if (storedStock) {
+        const numStock = parseInt(storedStock, 10);
+        if (!isNaN(numStock)) {
+          setAvailableStockBags(numStock);
           return;
         }
       }
