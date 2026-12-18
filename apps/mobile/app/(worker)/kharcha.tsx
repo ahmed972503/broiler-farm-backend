@@ -29,6 +29,20 @@ function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
 }
 
+const styles = StyleSheet.create({
+  thCell: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "800",
+    textAlign: "center",
+    letterSpacing: 0.4,
+  },
+  tdCell: {
+    fontSize: 11,
+    textAlign: "center",
+  },
+});
+
 /**
  * Worker farm-floor needs:
  * - Rozana blank kharcha (kiryana, labour, chhoti purchases) on THEIR active flock
@@ -310,31 +324,190 @@ export default function WorkerKharchaScreen() {
         </Text>
       </View>
 
-      {rows.map((r) => (
-        <View
-          key={r._id || r.id}
-          style={{
-            paddingVertical: 10,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: colors.border,
-          }}
-        >
-          <Text style={{ color: colors.text, fontWeight: "700" }}>
-            {r.description}
-          </Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-            {r.date} · Rs {fmt(r.amount)} · run {fmt(r.runningTotal)}
-          </Text>
-        </View>
-      ))}
+      {/* Kharcha entries table */}
+      <View
+        style={{
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+          borderWidth: 1,
+          borderRadius: borderRadius.md,
+          overflow: "hidden",
+        }}
+      >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={{ minWidth: 560, flex: 1 }}>
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: "#065F46",
+                paddingVertical: 9,
+                paddingHorizontal: 6,
+              }}
+            >
+              <Text style={[styles.thCell, { width: 36 }]}>#</Text>
+              <Text style={[styles.thCell, { width: 110 }]}>
+                {tx("DATE", "TAREEKH")}
+              </Text>
+              <Text
+                style={[
+                  styles.thCell,
+                  { flex: 1, textAlign: "left", paddingLeft: 8 },
+                ]}
+              >
+                {tx("KHARCHA", "KHARCHA")}
+              </Text>
+              <Text
+                style={[
+                  styles.thCell,
+                  { width: 110, textAlign: "right", paddingRight: 8 },
+                ]}
+              >
+                {tx("AMOUNT (Rs)", "RAQAM (Rs)")}
+              </Text>
+              <Text
+                style={[
+                  styles.thCell,
+                  { width: 120, textAlign: "right", paddingRight: 8 },
+                ]}
+              >
+                {tx("KUL (Rs)", "KUL (Rs)")}
+              </Text>
+            </View>
 
-      {rows.length === 0 ? (
-        <Text
-          style={{ color: colors.textMuted, textAlign: "center", marginTop: 12 }}
-        >
-          {tx("Abhi koi entry nahi", "No entries yet")}
-        </Text>
-      ) : null}
+            {/* Rows */}
+            {rows.map((r, index) => (
+              <View
+                key={r._id || r.id || index}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  minHeight: 40,
+                  paddingHorizontal: 6,
+                  paddingVertical: 4,
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: colors.border,
+                  backgroundColor:
+                    index % 2 === 0 ? colors.card : colors.surface,
+                }}
+              >
+                <Text
+                  style={[
+                    styles.tdCell,
+                    { width: 36, color: colors.textMuted, fontWeight: "600" },
+                  ]}
+                >
+                  {index + 1}
+                </Text>
+                <Text
+                  style={[
+                    styles.tdCell,
+                    { width: 110, fontWeight: "800", color: colors.text },
+                  ]}
+                >
+                  {String(r.date || "").slice(0, 10)}
+                </Text>
+                <Text
+                  style={[
+                    styles.tdCell,
+                    {
+                      flex: 1,
+                      textAlign: "left",
+                      paddingLeft: 8,
+                      fontWeight: "700",
+                      color: colors.text,
+                    },
+                  ]}
+                >
+                  {r.description}
+                </Text>
+                <Text
+                  style={[
+                    styles.tdCell,
+                    {
+                      width: 110,
+                      textAlign: "right",
+                      paddingRight: 8,
+                      color: colors.text,
+                    },
+                  ]}
+                >
+                  {fmt(r.amount)}
+                </Text>
+                <Text
+                  style={[
+                    styles.tdCell,
+                    {
+                      width: 120,
+                      textAlign: "right",
+                      paddingRight: 8,
+                      fontWeight: "800",
+                      color: colors.text,
+                    },
+                  ]}
+                >
+                  {fmt(r.runningTotal)}
+                </Text>
+              </View>
+            ))}
+
+            {rows.length === 0 ? (
+              <Text
+                style={{
+                  color: colors.textMuted,
+                  textAlign: "center",
+                  paddingVertical: 16,
+                }}
+              >
+                {tx("Abhi koi entry nahi", "No entries yet")}
+              </Text>
+            ) : (
+              /* Footer total */
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  minHeight: 40,
+                  paddingHorizontal: 6,
+                  paddingVertical: 4,
+                  backgroundColor: colors.surface,
+                }}
+              >
+                <Text
+                  style={[
+                    styles.tdCell,
+                    {
+                      flex: 1,
+                      textAlign: "right",
+                      paddingRight: 8,
+                      fontWeight: "800",
+                      color: colors.text,
+                    },
+                  ]}
+                >
+                  {tx("Kul Kharcha", "Total")}
+                </Text>
+                <Text
+                  style={[
+                    styles.tdCell,
+                    {
+                      width: 110,
+                      textAlign: "right",
+                      paddingRight: 8,
+                      fontWeight: "800",
+                      color: colors.text,
+                    },
+                  ]}
+                >
+                  {fmt(grandTotal)}
+                </Text>
+                <Text style={[styles.tdCell, { width: 120 }]} />
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      </View>
     </ScrollView>
   );
 }
