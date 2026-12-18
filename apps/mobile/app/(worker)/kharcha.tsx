@@ -334,8 +334,12 @@ export default function WorkerKharchaScreen() {
           overflow: "hidden",
         }}
       >
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={{ minWidth: 560, flex: 1 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ flexGrow: 1 }}
+        >
+          <View style={{ width: "100%", minWidth: 560 }}>
             {/* Header */}
             <View
               style={{
