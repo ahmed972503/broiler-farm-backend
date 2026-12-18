@@ -246,7 +246,7 @@ describe("Real Flock Test Fixture & Pakistan Paper Register Formula Verification
       expect(daySummary.expectedClosingFeedStockBags).toBe(134);
       expect(daySummary.mortality24h).toBe(20);
       expect(daySummary.cumulativeMortality).toBe(320);
-      expect(daySummary.closingBirds).toBe(19478); // 19500 - 20 - 2
+      expect(daySummary.closingBirds).toBe(19480); // 19500 - 20 (culls not deducted)
 
       // Shortage detection test:
       const shortageSummary = calculateDailyRecordSummary({

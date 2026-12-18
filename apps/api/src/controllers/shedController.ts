@@ -66,17 +66,17 @@ export class ShedController {
               sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
             0,
           );
-          const sorted = [...throughToday].sort((a: any, b: any) =>
-            String(b.date || "").localeCompare(String(a.date || "")),
+          const totalLifted = throughToday.reduce(
+            (sum: number, r: any) => sum + (Number(r.liftedBirds) || 0),
+            0,
           );
-          const latestClose = sorted.find(
-            (r: any) =>
-              r.closingBirds != null && !isNaN(Number(r.closingBirds)),
+          // Same formula as worker: placed - mortality - lifted.
+          // Culls are not deducted, and stored closingBirds from before
+          // this rule may already have culls deducted, so compute here.
+          const birdsRemaining = Math.max(
+            0,
+            (batch.chicksPlaced || 0) - totalMortality - totalLifted,
           );
-          const birdsRemaining =
-            latestClose != null
-              ? Math.max(0, Number(latestClose.closingBirds))
-              : Math.max(0, (batch.chicksPlaced || 0) - totalMortality);
           const todayRecord = throughToday.find(
             (r: any) => String(r.date || "").slice(0, 10) === todayStr,
           );
@@ -132,18 +132,16 @@ export class ShedController {
                 sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
               0,
             );
-            // Prefer latest closingBirds on/before today
-            const sorted = [...throughToday].sort((a: any, b: any) =>
-              String(b.date || "").localeCompare(String(a.date || "")),
+            const totalLifted = throughToday.reduce(
+              (sum: number, r: any) => sum + (Number(r.liftedBirds) || 0),
+              0,
             );
-            const latestClose = sorted.find(
-              (r: any) =>
-                r.closingBirds != null && !isNaN(Number(r.closingBirds)),
+            // Same formula as worker: placed - mortality - lifted,
+            // culls not deducted (see list handler).
+            const birdsRemaining = Math.max(
+              0,
+              (batch.chicksPlaced || 0) - totalMortality - totalLifted,
             );
-            const birdsRemaining =
-              latestClose != null
-                ? Math.max(0, Number(latestClose.closingBirds))
-                : Math.max(0, (batch.chicksPlaced || 0) - totalMortality);
             const batchObj = typeof batch.toObject === "function" ? batch.toObject() : batch;
             activeBatch = {
               ...batchObj,

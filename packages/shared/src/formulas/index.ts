@@ -15,7 +15,9 @@ export function roundTo(value: number, decimals: number = 2): number {
 
 /**
  * Calculates current remaining birds in a flock
- * Birds remaining = placed - cumulative mortality - culls - birds sold
+ * Birds remaining = placed - cumulative mortality - birds sold
+ * Culls are recorded for reporting only and are NOT deducted
+ * (owner decision 2026-12-18: worker and admin use the same formula).
  */
 export function calculateBirdsRemaining(
   placed: number,
@@ -25,10 +27,12 @@ export function calculateBirdsRemaining(
 ): number {
   const safePlaced = Math.max(0, Math.floor(placed || 0));
   const safeMortality = Math.max(0, Math.floor(cumulativeMortality || 0));
-  const safeCulls = Math.max(0, Math.floor(culls || 0));
+  // culls intentionally not deducted (see above); parameter kept for
+  // call-site compatibility.
+  void culls;
   const safeSold = Math.max(0, Math.floor(birdsSold || 0));
 
-  const remaining = safePlaced - safeMortality - safeCulls - safeSold;
+  const remaining = safePlaced - safeMortality - safeSold;
   return Math.max(0, remaining);
 }
 
@@ -487,13 +491,11 @@ export function calculateDailyRecordSummary(params: {
   const cumulativeMortality = prevMort + mortality24h;
 
   const openingBirds = Math.max(0, Math.floor(params.openingBirds || 0));
-  const culls = Math.max(0, Math.floor(params.culls || 0));
+  // Culls are recorded only; they do not reduce closing birds.
+  void params.culls;
   const lifted = Math.max(0, Math.floor(params.liftedBirds || 0));
 
-  const closingBirds = Math.max(
-    0,
-    openingBirds - mortality24h - culls - lifted,
-  );
+  const closingBirds = Math.max(0, openingBirds - mortality24h - lifted);
 
   return {
     feedUsed24hBags,

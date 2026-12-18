@@ -114,7 +114,7 @@ export interface DailyRecord {
   mortalityCount: number; // Backward compatibility alias
   mortalityCause?: string;
   cumulativeMortality: number; // Running cumulative mortality
-  closingBirds: number; // openingBirds - 24h mortality - culls - lifted
+  closingBirds: number; // openingBirds - 24h mortality - lifted (culls not deducted)
   culls: number;
   liftedBirds?: number; // Birds lifted today (if partial catching)
   // Custom Daily Column ("E.S" unconfirmed paper column)

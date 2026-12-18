@@ -321,13 +321,14 @@ export class SaleController {
       const latestRecord = await DailyRecord.findOne({ batchId }).sort({
         date: -1,
       });
-      const reportedRemaining =
-        latestRecord?.closingBirds !== undefined
-          ? latestRecord.closingBirds
-          : Math.max(
-              0,
-              batch.chicksPlaced - totalMortality - totalCulls - totalLifted,
-            );
+      // Same formula everywhere: placed - mortality - lifted,
+      // culls not deducted. Stored closingBirds may predate the rule.
+      void totalCulls;
+      void latestRecord;
+      const reportedRemaining = Math.max(
+        0,
+        batch.chicksPlaced - totalMortality - totalLifted,
+      );
 
       const reconciliation = reconcileLiftingConsistency(
         batch.chicksPlaced,

@@ -609,7 +609,7 @@ export class DailyRecordController {
           runningCumMort += mort24h;
           currentBirds = Math.max(
             0,
-            currentBirds - mort24h - (row.culls || 0) - (row.liftedBirds || 0),
+            currentBirds - mort24h - (row.liftedBirds || 0), // culls not deducted
           );
 
           const summary = calculateDailyRecordSummary({

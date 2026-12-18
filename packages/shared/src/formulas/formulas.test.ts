@@ -37,8 +37,9 @@ describe("Broiler Business Formulas Unit Tests", () => {
       const mortality = 120;
       const culls = 30;
       const sold = 1000;
+      // Culls are not deducted: 5000 - 120 - 1000 = 3880
       expect(calculateBirdsRemaining(placed, mortality, culls, sold)).toBe(
-        3850,
+        3880,
       );
     });
 

@@ -202,7 +202,7 @@ describe("Services & Business Logic Comprehensive Test Suite", () => {
       expect(report.metrics.totalMortality).toBe(8);
       expect(report.metrics.totalCulls).toBe(1);
       expect(report.metrics.totalFeedKg).toBe(420);
-      expect(report.metrics.birdsRemaining).toBe(2991); // 5000 - 8 - 1 - 2000
+      expect(report.metrics.birdsRemaining).toBe(2992); // 5000 - 8 - 2000 (culls not deducted)
       expect(report.metrics.totalSalesRevenue).toBe(1596000);
       expect(report.metrics.totalBatchCost).toBe(35000);
       expect(report.metrics.netProfit).toBe(1561000);

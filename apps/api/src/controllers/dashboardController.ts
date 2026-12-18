@@ -98,22 +98,18 @@ export class DashboardController {
             (sum, r) => sum + (r.culls || 0),
             0,
           );
-          const sorted = [...throughToday].sort((a: any, b: any) =>
-            String(b.date || "").localeCompare(String(a.date || "")),
+          const totalLifted = throughToday.reduce(
+            (sum: number, r: any) => sum + (Number(r.liftedBirds) || 0),
+            0,
           );
-          const latestClose = sorted.find(
-            (r: any) =>
-              r.closingBirds != null && !isNaN(Number(r.closingBirds)),
+          // Same formula as worker: placed - mortality - lifted,
+          // culls not deducted.
+          const birdsRemaining = calculateBirdsRemaining(
+            batch.chicksPlaced,
+            cumulativeMortality,
+            cumulativeCulls,
+            totalLifted,
           );
-          const birdsRemaining =
-            latestClose != null
-              ? Math.max(0, Number(latestClose.closingBirds))
-              : calculateBirdsRemaining(
-                  batch.chicksPlaced,
-                  cumulativeMortality,
-                  cumulativeCulls,
-                  0,
-                );
           const mortalityPercent = calculateMortalityPercent(
             batch.chicksPlaced,
             cumulativeMortality,
