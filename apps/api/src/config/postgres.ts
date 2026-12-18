@@ -150,20 +150,8 @@ export async function initNeonDatabase(attempt = 1): Promise<void> {
         );
       `);
 
-      // Seed initial 5 sheds if none exist
-      const shedsCountRes = await client.query("SELECT COUNT(*) FROM sheds");
-      const shedsCount = parseInt(shedsCountRes.rows[0].count, 10);
-      if (shedsCount === 0) {
-        for (let i = 1; i <= 5; i++) {
-          const workerId = i === 1 ? "user_worker_001" : null;
-          await client.query(
-            `INSERT INTO sheds (id, shed_number, name, capacity, assigned_worker_id, status)
-             VALUES ($1, $2, $3, $4, $5, 'active')`,
-            [`shed_00${i}`, i, `Shed ${i}`, 5000, workerId]
-          );
-        }
-        console.log("[Neon Postgres] Seeded initial 5 sheds (Shed 1 to 5)");
-      }
+      // Sheds are created by the admin only; never auto-seed shed rows,
+      // so a cleared database stays empty until sheds are added manually.
 
       // Keep one warm connection so the first API hit isn't a Neon cold start
       await client.query("SELECT 1");
