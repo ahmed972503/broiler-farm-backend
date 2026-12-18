@@ -211,7 +211,13 @@ export class StaffController {
           const totalAdvances = advances.reduce((sum, a) => sum + a.amount, 0);
 
           const dailyWage = Math.round(Number(staff.dailyWage) || 0);
-          const monthlySalary = dailyWage * 30;
+          // Exact stored monthly salary wins — dailyWage is floor(monthly/30),
+          // so dailyWage * 30 loses the remainder (50000 -> 1666*30 = 49980).
+          const storedMonthly = Math.round(
+            Number((staff as any).monthlySalary) || 0,
+          );
+          const monthlySalary =
+            storedMonthly > 0 ? storedMonthly : dailyWage * 30;
           const advancesRounded = Math.round(totalAdvances);
           const wageCalc = calculateStaffWage(
             dailyWage,
