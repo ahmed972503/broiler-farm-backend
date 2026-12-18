@@ -5,8 +5,7 @@ import rateLimit from "express-rate-limit";
 import routes from "./routes";
 import { requestLogger } from "./middleware/requestLogger";
 import { errorHandler } from "./middleware/errorHandler";
-import { initNeonDatabase, getPostgresPool } from "./config/postgres";
-import { timingSafeEqual } from "crypto";
+import { initNeonDatabase } from "./config/postgres";
 import { config } from "./config";
 let isNeonInitialized = false;
 
@@ -115,83 +114,6 @@ export function createApp(): Application {
       databaseUrlSet: !!config.databaseUrl,
       timestamp: new Date().toISOString(),
     });
-  });
-
-  // Temporary one-time maintenance endpoint: back up / clear all farm data
-  // except user accounts. Guarded by DATA_RESET_SECRET; removed after use.
-  app.post("/api/maintenance/reset-data", async (req: Request, res: Response) => {
-    const expected = process.env.DATA_RESET_SECRET || "";
-    const provided = String(req.headers["x-reset-secret"] || "");
-    const ok =
-      expected.length > 0 &&
-      provided.length === expected.length &&
-      timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-    if (!ok) return res.status(403).json({ success: false, error: "Forbidden" });
-
-    const pool = getPostgresPool();
-    if (!pool) return res.status(500).json({ success: false, error: "No database pool" });
-
-    const mode = String(req.body?.mode || "");
-    const tablesRes = await pool.query(
-      `SELECT table_name FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-         AND table_name <> 'users' ORDER BY table_name`
-    );
-    const tables: string[] = tablesRes.rows.map((r: any) => r.table_name);
-    const usersRes = await pool.query(
-      "SELECT id, username, name, role FROM users ORDER BY created_at"
-    );
-
-    if (mode === "backup") {
-      const backup: Record<string, any[]> = {};
-      for (const t of tables) {
-        const r = await pool.query(`SELECT * FROM "${t}"`);
-        backup[t] = r.rows;
-      }
-      return res.json({
-        success: true,
-        mode,
-        usersKept: usersRes.rows,
-        counts: Object.fromEntries(tables.map((t) => [t, backup[t].length])),
-        backup,
-      });
-    }
-
-    if (mode === "delete") {
-      if (req.body?.confirm !== "DELETE_ALL_EXCEPT_USERS") {
-        return res.status(400).json({ success: false, error: "Missing confirm" });
-      }
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-        const deleted: Record<string, number> = {};
-        await client.query("UPDATE users SET assigned_shed_id = NULL");
-        for (const t of tables) {
-          const r = await client.query(`DELETE FROM "${t}"`);
-          deleted[t] = r.rowCount || 0;
-        }
-        await client.query("COMMIT");
-        const after: Record<string, number> = {};
-        for (const t of tables) {
-          const r = await pool.query(`SELECT COUNT(*)::int AS c FROM "${t}"`);
-          after[t] = r.rows[0].c;
-        }
-        return res.json({
-          success: true,
-          mode,
-          usersKept: usersRes.rows,
-          deleted,
-          remaining: after,
-        });
-      } catch (err: any) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        return res.status(500).json({ success: false, error: err.message });
-      } finally {
-        client.release();
-      }
-    }
-
-    return res.status(400).json({ success: false, error: "mode must be backup or delete" });
   });
 
   // Mount API routes (supports both /api/* and direct /* paths)
