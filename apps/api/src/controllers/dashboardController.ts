@@ -87,7 +87,9 @@ export class DashboardController {
 
           const allRecords = recordsByBatch.get(String(batch._id || batch.id)) || [];
           const throughToday = allRecords.filter(
-            (r: any) => String(r.date || "").slice(0, 10) <= todayStr,
+            (r: any) =>
+              String(r.date || "").slice(0, 10) <= todayStr &&
+              (r.ageInDays == null || Number(r.ageInDays) <= ageInDays),
           );
           const cumulativeMortality = throughToday.reduce(
             (sum, r) =>

@@ -59,7 +59,12 @@ export class ShedController {
             recordsByBatch.get(String(batch._id || batch.id)) || [];
           // Only count through "today" so Day N matches Day-1→N ledger (ignore future seed rows)
           const throughToday = records.filter(
-            (r: any) => String(r.date || "").slice(0, 10) <= todayStr,
+            (r: any) =>
+              String(r.date || "").slice(0, 10) <= todayStr &&
+              // Ignore pre-filled register rows beyond the flock's
+              // current age (e.g. Din 13-18 rows while flock is Din 12);
+              // worker ledger applies the same window.
+              (r.ageInDays == null || Number(r.ageInDays) <= ageInDays),
           );
           const totalMortality = throughToday.reduce(
             (sum: number, r: any) =>
@@ -125,7 +130,9 @@ export class ShedController {
             const todayStr = new Date().toISOString().slice(0, 10);
             // Day 1 → today only (same window worker Today ledger uses)
             const throughToday = records.filter(
-              (r: any) => String(r.date || "").slice(0, 10) <= todayStr,
+              (r: any) =>
+                String(r.date || "").slice(0, 10) <= todayStr &&
+                (r.ageInDays == null || Number(r.ageInDays) <= ageInDays),
             );
             const totalMortality = throughToday.reduce(
               (sum: number, r: any) =>
