@@ -642,7 +642,7 @@ export default function LoginScreen() {
               <TouchableOpacity
                 onPress={() =>
                   setServerUrlInput(
-                    "https://broiler-farm-backend-3g4r-aag-d348.vercel.app"
+                    "https://broiler-farm-backend-3g4r-seven.vercel.app"
                   )
                 }
                 style={[
@@ -668,32 +668,6 @@ export default function LoginScreen() {
                     }}
                   >
                     Vercel Cloud (Live)
-                  </Text>
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() =>
-                  setServerUrlInput(
-                    "https://broiler-farm-backend-3g4r-seven.vercel.app"
-                  )
-                }
-                style={[
-                  styles.presetChip,
-                  {
-                    borderColor: colors.border,
-                    backgroundColor: colors.surface,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Ionicons
-                    name="cloud-outline"
-                    size={12}
-                    color={colors.textSecondary}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
-                    Vercel (Seven)
                   </Text>
                 </View>
               </TouchableOpacity>
