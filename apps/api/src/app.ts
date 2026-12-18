@@ -5,8 +5,7 @@ import rateLimit from "express-rate-limit";
 import routes from "./routes";
 import { requestLogger } from "./middleware/requestLogger";
 import { errorHandler } from "./middleware/errorHandler";
-import { initNeonDatabase, getPostgresPool } from "./config/postgres";
-import { timingSafeEqual } from "crypto";
+import { initNeonDatabase } from "./config/postgres";
 import { config } from "./config";
 let isNeonInitialized = false;
 
@@ -115,51 +114,6 @@ export function createApp(): Application {
       databaseUrlSet: !!config.databaseUrl,
       timestamp: new Date().toISOString(),
     });
-  });
-
-  // Temporary one-time maintenance endpoint: back up / delete test user
-  // accounts (rbac_* and worker_sync_test), keeping real users.
-  // Guarded by DATA_RESET_SECRET; removed after use.
-  app.post("/api/maintenance/reset-data", async (req: Request, res: Response) => {
-    const expected = process.env.DATA_RESET_SECRET || "";
-    const provided = String(req.headers["x-reset-secret"] || "");
-    const ok =
-      expected.length > 0 &&
-      provided.length === expected.length &&
-      timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-    if (!ok) return res.status(403).json({ success: false, error: "Forbidden" });
-
-    const pool = getPostgresPool();
-    if (!pool) return res.status(500).json({ success: false, error: "No database pool" });
-
-    const testWhere = "username LIKE 'rbac\\_%' OR username = 'worker_sync_test'";
-    const mode = String(req.body?.mode || "");
-
-    if (mode === "backup") {
-      const test = await pool.query(`SELECT * FROM users WHERE ${testWhere} ORDER BY created_at`);
-      const keep = await pool.query(
-        `SELECT id, username, name, role FROM users WHERE NOT (${testWhere}) ORDER BY created_at`
-      );
-      return res.json({ success: true, mode, usersKept: keep.rows, testUsers: test.rows });
-    }
-
-    if (mode === "delete") {
-      if (req.body?.confirm !== "DELETE_TEST_USERS") {
-        return res.status(400).json({ success: false, error: "Missing confirm" });
-      }
-      const del = await pool.query(`DELETE FROM users WHERE ${testWhere}`);
-      const keep = await pool.query(
-        "SELECT id, username, name, role FROM users ORDER BY created_at"
-      );
-      return res.json({
-        success: true,
-        mode,
-        deleted: del.rowCount || 0,
-        usersKept: keep.rows,
-      });
-    }
-
-    return res.status(400).json({ success: false, error: "mode must be backup or delete" });
   });
 
   // Mount API routes (supports both /api/* and direct /* paths)
