@@ -7,9 +7,15 @@ import { NeonShedRepository } from "../config/postgres";
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const workerId = req.user?.role === "worker" ? (req.user.assignedShedId || req.user.id || req.user._id?.toString()) : undefined;
+      // findAll filters by worker USER id (not shed id)
+      const workerId =
+        req.user?.role === "worker"
+          ? String(req.user.id || req.user._id || "")
+          : undefined;
 
-      const neonSheds = await NeonShedRepository.findAll(workerId);
+      const neonSheds = await NeonShedRepository.findAll(
+        workerId || undefined,
+      );
       const todayStr = new Date().toISOString().split("T")[0];
 
       const batchIds = neonSheds
@@ -44,26 +50,36 @@ export class ShedController {
           const today = new Date();
           const ageInDays = Math.max(
             1,
-            Math.ceil(
+            Math.floor(
               (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
-            ),
+            ) + 1,
           );
 
           const records =
             recordsByBatch.get(String(batch._id || batch.id)) || [];
-          const totalMortality = records.reduce(
-            (sum: number, r: any) => sum + (r.mortalityCount || 0),
+          // Only count through "today" so Day N matches Day-1→N ledger (ignore future seed rows)
+          const throughToday = records.filter(
+            (r: any) => String(r.date || "").slice(0, 10) <= todayStr,
+          );
+          const totalMortality = throughToday.reduce(
+            (sum: number, r: any) =>
+              sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
             0,
           );
-          const totalCulls = records.reduce(
-            (sum: number, r: any) => sum + (r.culls || 0),
-            0,
+          const sorted = [...throughToday].sort((a: any, b: any) =>
+            String(b.date || "").localeCompare(String(a.date || "")),
           );
-          const birdsRemaining = Math.max(
-            0,
-            (batch.chicksPlaced || 0) - totalMortality - totalCulls,
+          const latestClose = sorted.find(
+            (r: any) =>
+              r.closingBirds != null && !isNaN(Number(r.closingBirds)),
           );
-          const todayRecord = records.find((r: any) => r.date === todayStr);
+          const birdsRemaining =
+            latestClose != null
+              ? Math.max(0, Number(latestClose.closingBirds))
+              : Math.max(0, (batch.chicksPlaced || 0) - totalMortality);
+          const todayRecord = throughToday.find(
+            (r: any) => String(r.date || "").slice(0, 10) === todayStr,
+          );
 
           currentBatchInfo = {
             id: batch._id || batch.id,
@@ -101,12 +117,33 @@ export class ShedController {
             const today = new Date();
             const ageInDays = Math.max(
               1,
-              Math.ceil((today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24))
+              Math.floor(
+                (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
+              ) + 1,
             );
             const records = await DailyRecord.find({ batchId: batch._id || batch.id });
-            const totalMortality = records.reduce((sum: number, r: any) => sum + (r.mortalityCount || 0), 0);
-            const totalCulls = records.reduce((sum: number, r: any) => sum + (r.culls || 0), 0);
-            const birdsRemaining = Math.max(0, (batch.chicksPlaced || 0) - totalMortality - totalCulls);
+            const todayStr = new Date().toISOString().slice(0, 10);
+            // Day 1 → today only (same window worker Today ledger uses)
+            const throughToday = records.filter(
+              (r: any) => String(r.date || "").slice(0, 10) <= todayStr,
+            );
+            const totalMortality = throughToday.reduce(
+              (sum: number, r: any) =>
+                sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
+              0,
+            );
+            // Prefer latest closingBirds on/before today
+            const sorted = [...throughToday].sort((a: any, b: any) =>
+              String(b.date || "").localeCompare(String(a.date || "")),
+            );
+            const latestClose = sorted.find(
+              (r: any) =>
+                r.closingBirds != null && !isNaN(Number(r.closingBirds)),
+            );
+            const birdsRemaining =
+              latestClose != null
+                ? Math.max(0, Number(latestClose.closingBirds))
+                : Math.max(0, (batch.chicksPlaced || 0) - totalMortality);
             const batchObj = typeof batch.toObject === "function" ? batch.toObject() : batch;
             activeBatch = {
               ...batchObj,

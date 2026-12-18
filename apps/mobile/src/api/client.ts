@@ -105,12 +105,24 @@ async function hydrateCacheFromStorage() {
 }
 hydrateCacheFromStorage();
 
+const CLOUD_API_URL =
+  "https://broiler-farm-backend-3g4r-aag-d348.vercel.app";
+
+function isLocalApiUrl(url: string): boolean {
+  const u = (url || "").toLowerCase();
+  return (
+    u.includes("localhost") ||
+    u.includes("127.0.0.1") ||
+    u.includes("0.0.0.0") ||
+    u.includes("10.0.2.2")
+  );
+}
+
 function getDefaultBaseUrl(): string {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, "");
-  }
-  // Default to live cloud backend on Vercel
-  return "https://broiler-farm-backend-3g4r-aag-d348.vercel.app";
+  const fromEnv = (process.env.EXPO_PUBLIC_API_URL || "").replace(/\/$/, "");
+  // Always prefer live cloud — never boot the farm app against machine-local API
+  if (fromEnv && !isLocalApiUrl(fromEnv)) return fromEnv;
+  return CLOUD_API_URL;
 }
 
 export let API_BASE_URL: string = getDefaultBaseUrl();
@@ -123,9 +135,19 @@ export async function initApiBaseUrl(): Promise<string> {
   try {
     const saved = await AsyncStorage.getItem(STORAGE_KEY_API_URL);
     if (saved && saved.trim()) {
-      API_BASE_URL = saved.trim().replace(/\/$/, "");
+      const sanitized = saved.trim().replace(/\/$/, "");
+      if (isLocalApiUrl(sanitized)) {
+        await AsyncStorage.removeItem(STORAGE_KEY_API_URL);
+        API_BASE_URL = getDefaultBaseUrl();
+      } else {
+        API_BASE_URL = sanitized;
+      }
+    } else {
+      API_BASE_URL = getDefaultBaseUrl();
     }
-  } catch {}
+  } catch {
+    API_BASE_URL = getDefaultBaseUrl();
+  }
   return API_BASE_URL;
 }
 
@@ -134,11 +156,17 @@ initApiBaseUrl();
 
 export async function setApiBaseUrl(newUrl: string): Promise<string> {
   const sanitized = newUrl.trim().replace(/\/$/, "");
-  API_BASE_URL = sanitized;
   try {
-    await AsyncStorage.setItem(STORAGE_KEY_API_URL, sanitized);
+    if (isLocalApiUrl(sanitized)) {
+      await AsyncStorage.removeItem(STORAGE_KEY_API_URL);
+      API_BASE_URL = getDefaultBaseUrl();
+    } else {
+      API_BASE_URL = sanitized;
+      await AsyncStorage.setItem(STORAGE_KEY_API_URL, sanitized);
+    }
   } catch (err) {
     console.error("Failed to save custom API URL:", err);
+    API_BASE_URL = sanitized;
   }
   return API_BASE_URL;
 }
@@ -248,26 +276,6 @@ async function executeNetworkFetch<T = any>(
 
   const contentType = res.headers.get("content-type") || "";
   if (res.status === 404 || !contentType.includes("application/json")) {
-    if (
-      !baseUrl.includes("localhost") &&
-      !baseUrl.includes("127.0.0.1") &&
-      !baseUrl.includes("10.0.2.2")
-    ) {
-      const localHost =
-        Platform.OS === "android" ? "http://10.0.2.2:5000" : "http://localhost:5000";
-      try {
-        const localUrl = `${localHost}${path.startsWith("/") ? path : `/${path}`}`;
-        const localRes = await fetch(localUrl, { ...options, headers });
-        const localContentType = localRes.headers.get("content-type") || "";
-        if (localContentType.includes("application/json")) {
-          const localData = await localRes.json();
-          return localData;
-        }
-      } catch {
-        // Local fallback unreachable
-      }
-    }
-
     const text = await res.text();
     if (text.includes("Protected by Vercel Authentication")) {
       return {
@@ -280,7 +288,7 @@ async function executeNetworkFetch<T = any>(
       return {
         success: false,
         error:
-          "Server endpoint not found (404). Please ensure the backend server is running locally (`npm start`) or deployed.",
+          "Server endpoint not found (404). Cloud API route missing — check Vercel deploy.",
       };
     }
     const cleanText = text.replace(/<[^>]*>?/gm, "").slice(0, 100).trim();

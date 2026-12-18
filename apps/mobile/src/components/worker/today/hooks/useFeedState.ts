@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FeedEntry } from "../types";
-import { getTodayISO, calculateFlockDay, isoToFormattedDate } from "../helpers";
+import { getTodayISO, isoToFormattedDate } from "../helpers";
 import {
   DEFAULT_FEED_BRANDS,
   FeedBrandItem,
@@ -13,8 +13,8 @@ export interface UseFeedStateParams {
 }
 
 export function useFeedState({
-  isShed1,
-  assignedShedId,
+  isShed1: _isShed1,
+  assignedShedId: _assignedShedId,
   feedLog,
 }: UseFeedStateParams) {
   // Form Collapse/Expand Toggle
@@ -23,9 +23,7 @@ export function useFeedState({
   // Form Inputs
   const [feedDateISO, setFeedDateISO] = useState(getTodayISO());
   const [feedDate, setFeedDate] = useState(isoToFormattedDate(getTodayISO()));
-  const [feedDay, setFeedDay] = useState(() =>
-    isShed1 ? calculateFlockDay(getTodayISO()) : "1"
-  );
+  const [feedDay, setFeedDay] = useState("1");
   const [feedTimeStartISO, setFeedTimeStartISO] = useState("08:00");
   const [feedTimeEndISO, setFeedTimeEndISO] = useState("20:00");
   const [feedTimeStart, setFeedTimeStart] = useState("08:00 AM");
@@ -33,9 +31,7 @@ export function useFeedState({
   const [feedSfOpen, setFeedSfOpen] = useState(
     feedLog[0]?.remainingBags !== undefined
       ? `${feedLog[0].remainingBags}`
-      : isShed1
-      ? "191"
-      : "0"
+      : "0",
   );
   const [feedInOutType, setFeedInOutType] = useState<"NONE" | "IN" | "OUT">(
     "NONE"
@@ -46,8 +42,8 @@ export function useFeedState({
     useState<FeedBrandItem[]>(DEFAULT_FEED_BRANDS);
   const [showFeedBrandDropdown, setShowFeedBrandDropdown] = useState(false);
   const [isCustomBrandInput, setIsCustomBrandInput] = useState(false);
-  const [feedDayUsed, setFeedDayUsed] = useState(isShed1 ? "25" : "0");
-  const [feedNightUsed, setFeedNightUsed] = useState(isShed1 ? "30" : "0");
+  const [feedDayUsed, setFeedDayUsed] = useState("");
+  const [feedNightUsed, setFeedNightUsed] = useState("");
 
   // Feed Live Auto-Calculations
   const numFeedSfOpen = parseFloat(feedSfOpen) || 0;
@@ -72,12 +68,13 @@ export function useFeedState({
   const totalFeedDayAll = feedLog.reduce((acc, f) => acc + f.feedDay, 0);
   const totalFeedNightAll = feedLog.reduce((acc, f) => acc + f.feedNight, 0);
   const totalFeed24hAll = feedLog.reduce((acc, f) => acc + f.usedBags, 0);
-  const currentFeedStock =
+  // Badge: latest feed-log close, else SF Open (synced from Daily Entry closing stock)
+  const currentFeedStock = Math.max(
+    0,
     feedLog[0]?.remainingBags !== undefined
-      ? feedLog[0].remainingBags
-      : isShed1
-      ? 191
-      : 0;
+      ? Number(feedLog[0].remainingBags) || 0
+      : numFeedSfOpen,
+  );
 
   return {
     showFeedForm,

@@ -265,6 +265,21 @@ describe("Real Flock Test Fixture & Pakistan Paper Register Formula Verification
       expect(shortageSummary.feedStockDiscrepancyBags).toBe(-5);
       expect(shortageSummary.hasFeedStockShortage).toBe(true);
     });
+
+    it("clamps negative closing feed to zero and flags shortage when use exceeds stock", () => {
+      const overuseSummary = calculateDailyRecordSummary({
+        openingFeedStockBags: 10,
+        feedUsedDayShiftBags: 8,
+        feedUsedNightShiftBags: 5,
+        openingBirds: 19000,
+        mortalityDayShift: 0,
+        mortalityNightShift: 0,
+      });
+
+      expect(overuseSummary.expectedClosingFeedStockBags).toBe(0);
+      expect(overuseSummary.closingFeedStockBags).toBe(0);
+      expect(overuseSummary.hasFeedStockShortage).toBe(true);
+    });
   });
 
   describe("Feed Transfers & Running Party Ledger in Bags", () => {

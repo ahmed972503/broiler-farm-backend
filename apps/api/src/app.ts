@@ -16,7 +16,18 @@ async function ensureDatabases() {
       isNeonInitialized = true;
     } catch (err) {
       console.error("[Neon Init Error]:", err);
+      // Fail-closed in tests: never continue with a half-initialized prod pool
+      if (process.env.NODE_ENV === "test") {
+        throw err;
+      }
     }
+  } else if (
+    process.env.NODE_ENV === "test" &&
+    !config.databaseUrl &&
+    config.databaseUrlBlockedReason
+  ) {
+    // Surface guard reason early when app boots under Jest without TEST_DATABASE_URL
+    console.warn(`[TEST_DB_GUARD] ${config.databaseUrlBlockedReason}`);
   }
 }
 

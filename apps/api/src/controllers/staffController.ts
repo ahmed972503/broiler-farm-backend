@@ -1,8 +1,8 @@
 import { Response } from "express";
 import { Staff, Attendance, StaffAdvance, Expense } from "../models";
 import { AuthRequest } from "../middleware/auth";
-import { calculateStaffWage } from "@broiler/shared";
 import { logAuditEvent } from "../services/auditService";
+import { calculateStaffWage } from "@broiler/shared";
 
 export class StaffController {
   static async getStaff(_req: AuthRequest, res: Response): Promise<void> {
@@ -18,7 +18,21 @@ export class StaffController {
 
   static async createStaff(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const staff = await Staff.create(req.body);
+      const body = { ...req.body };
+      let monthly = Math.round(Number(body.monthlySalary) || 0);
+      let daily = Math.round(Number(body.dailyWage) || 0);
+      // Prefer exact whole monthly; daily = floor(monthly/30) — no .3333 decimals
+      if (monthly > 0) {
+        daily = Math.max(1, Math.floor(monthly / 30));
+      } else if (daily > 0) {
+        monthly = daily * 30;
+      }
+      body.dailyWage = daily;
+      body.monthlySalary = monthly;
+      if (!body.phone || String(body.phone).trim().length < 10) {
+        body.phone = "03000000000";
+      }
+      const staff = await Staff.create(body);
       await logAuditEvent({
         entityType: "Staff",
         entityId: staff._id.toString(),
@@ -42,7 +56,23 @@ export class StaffController {
         return;
       }
       const previousState = staff.toObject();
-      Object.assign(staff, req.body);
+      const body = { ...req.body };
+      let monthly = Number(body.monthlySalary);
+      let daily = Number(body.dailyWage);
+      if (Number.isFinite(monthly) && monthly > 0) {
+        monthly = Math.round(monthly);
+        body.monthlySalary = monthly;
+        body.dailyWage = Math.max(1, Math.floor(monthly / 30));
+      } else if (
+        Number.isFinite(daily) &&
+        daily > 0 &&
+        !(Number((staff as any).monthlySalary) > 0)
+      ) {
+        daily = Math.round(daily);
+        body.dailyWage = daily;
+        body.monthlySalary = daily * 30;
+      }
+      Object.assign(staff, body);
       await staff.save();
 
       await logAuditEvent({
@@ -151,7 +181,8 @@ export class StaffController {
     try {
       const monthStr =
         (req.query.month as string) || new Date().toISOString().substring(0, 7);
-      const staffList = await Staff.find({ status: "active" });
+      // Include left labour too — UI shows Status / leaving date
+      const staffList = await Staff.find({}).sort({ name: 1 });
 
       const summaries = await Promise.all(
         staffList.map(async (staff) => {
@@ -179,11 +210,23 @@ export class StaffController {
           });
           const totalAdvances = advances.reduce((sum, a) => sum + a.amount, 0);
 
-          const wage = calculateStaffWage(
-            staff.dailyWage,
+          const dailyWage = Math.round(Number(staff.dailyWage) || 0);
+          const monthlySalary = dailyWage * 30;
+          const advancesRounded = Math.round(totalAdvances);
+          const wageCalc = calculateStaffWage(
+            dailyWage,
             presentCount,
             halfDayCount,
-            totalAdvances,
+            advancesRounded,
+          );
+          const grossWage = wageCalc.grossWage;
+          const netPayable = wageCalc.netPayable;
+          const leaveDeduction = Math.max(
+            0,
+            Math.round(
+              (absentCount + leaveCount) * dailyWage +
+                halfDayCount * dailyWage * 0.5,
+            ),
           );
 
           return {
@@ -191,14 +234,25 @@ export class StaffController {
             staffName: staff.name,
             phone: staff.phone,
             role: staff.role,
-            dailyWage: staff.dailyWage,
+            status: staff.status || "active",
+            joiningDate: staff.joiningDate || "",
+            leavingDate: (staff as any).leavingDate || "",
+            dailyWage,
+            monthlySalary,
             presentDays: presentCount,
             halfDays: halfDayCount,
             absentDays: absentCount,
             leaveDays: leaveCount,
-            grossWage: wage.grossWage,
-            advancesDeducted: wage.advanceDeductions,
-            netPayable: wage.netPayable,
+            leaveDeduction,
+            grossWage,
+            advancesDeducted: advancesRounded,
+            netPayable,
+            advances: advances.map((a) => ({
+              id: a._id,
+              date: a.date,
+              amount: a.amount,
+              reason: a.reason || "",
+            })),
           };
         }),
       );

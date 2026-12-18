@@ -1,0 +1,2 @@
+﻿test_database_guard.test.ts: 10 passed
+Cases covered: missing URL, Supabase reject, Neon reject, same host+db reject, invalid URL/scheme reject (no secret leak), local accept, localhost accept, no DATABASE_URL fallback, safe TEST_DATABASE_URL use

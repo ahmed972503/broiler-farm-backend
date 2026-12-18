@@ -283,51 +283,70 @@ describe("Middleware Unit & Branch Coverage Tests", () => {
       expect(mockNext).toHaveBeenCalled();
     });
 
-    it("requireShedAccess handles unauthenticated, admin, assigned worker, and unassigned worker", () => {
+    it("requireShedAccess handles unauthenticated, admin, assigned worker, and unassigned worker", async () => {
       // 1. Unauthenticated
       (mockReq as any).user = undefined;
-      requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
       expect(mockRes.status).toHaveBeenCalledWith(401);
 
       // 2. Admin has universal access
       (mockReq as any).user = { role: "admin" };
-      requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
       expect(mockNext).toHaveBeenCalled();
 
       // 3. Worker matching shed in params
       mockNext.mockClear();
+      (mockRes.status as jest.Mock).mockClear();
       (mockReq as any).user = {
         role: "worker",
-        assignedShedId: { toString: () => "shed-123" },
+        assignedShedId: "shed-123",
       };
       mockReq.params = { shedId: "shed-123" };
-      requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      (mockReq as any).baseUrl = "/api/daily-records";
+      (mockReq as any).path = "/";
+      (mockReq as any).method = "POST";
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
       expect(mockNext).toHaveBeenCalled();
 
       // 4. Worker matching shed in body
       mockNext.mockClear();
       mockReq.params = {};
       mockReq.body = { shedId: "shed-123" };
-      requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
       expect(mockNext).toHaveBeenCalled();
 
       // 5. Worker matching shed in query
       mockNext.mockClear();
       mockReq.body = {};
       mockReq.query = { shedId: "shed-123" };
-      requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
       expect(mockNext).toHaveBeenCalled();
 
       // 6. Worker accessing different shed
+      (mockRes.status as jest.Mock).mockClear();
       mockReq.params = { shedId: "shed-999" };
-      requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      mockReq.query = {};
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
       expect(mockRes.status).toHaveBeenCalledWith(403);
 
       // 7. Worker with no assigned shed
+      (mockRes.status as jest.Mock).mockClear();
       (mockReq as any).user = { role: "worker", assignedShedId: null };
       mockReq.params = { shedId: "shed-123" };
-      requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
       expect(mockRes.status).toHaveBeenCalledWith(403);
+
+      // 8. Worker mutation with no shed context is rejected
+      mockNext.mockClear();
+      (mockRes.status as jest.Mock).mockClear();
+      (mockReq as any).user = { role: "worker", assignedShedId: "shed-123" };
+      mockReq.params = {};
+      mockReq.body = {};
+      mockReq.query = {};
+      (mockReq as any).baseUrl = "/api/weights";
+      await requireShedAccess(mockReq as any, mockRes as Response, mockNext);
+      expect(mockRes.status).toHaveBeenCalledWith(403);
+      expect(mockNext).not.toHaveBeenCalled();
     });
   });
 });

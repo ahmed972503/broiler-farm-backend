@@ -18,230 +18,6 @@ import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
 import { useLanguage } from "../../src/i18n";
 
-// Real historical medicine log directly from farm notebook (Photo 2)
-const SAMPLE_MEDICINE_LOG: {
-  day: number;
-  date: string;
-  detail: string;
-  isDitto?: boolean;
-}[] = [
-  { day: 1, date: "26-Apr", detail: "Captent + I.B + Biozyme + Growvite" },
-  { day: 2, date: "27-Apr", detail: "Growvite + Amoxy + Glucose + Biozyme" },
-  { day: 3, date: "28-Apr", detail: "Growvite + Amoxy + Biozyme + Glucose" },
-  {
-    day: 4,
-    date: "29-Apr",
-    detail: "Flushing (Sugar + Vinegar) + FRA C-12 + Neovit-Fort + Paracetamol + E-coli",
-  },
-  {
-    day: 5,
-    date: "30-Apr",
-    detail: "ND-Killed inj + Glucose / Sharbat-e-Faulad + Liver + Amoxy",
-  },
-  { day: 6, date: "1-May", detail: "FRA C-12 + Vitamin + Liver + Amoxy" },
-  {
-    day: 7,
-    date: "2-May",
-    detail: "FRA C-12 + Liver Tonic + Vaccine + Paracetamol + Neovit fort",
-  },
-  {
-    day: 8,
-    date: "3-May",
-    detail: "FRA C-12 + Liver + Growvite + Biozyme + Adek",
-  },
-  {
-    day: 9,
-    date: "4-May",
-    detail: "Respifine + Aminophyllin + Glucose + Vitamin C + Liver + Colistin + Sulfa",
-  },
-  {
-    day: 10,
-    date: "5-May",
-    detail: "Ventilin + Allergy + Glucose + Aminophyllin + Paracetamol + Byzogold + Mucolator",
-  },
-  {
-    day: 11,
-    date: "6-May",
-    detail: "Ventilin + Allergy + Glucose + Aminophyllin + Paracetamol + Sugar + Biozyme + Mucolator",
-  },
-  {
-    day: 12,
-    date: "7-May",
-    detail: "Ventilin + Allergy + Glucose + Aminophyllin + Paracetamol + Sugar + Mucolator + Sulfa",
-  },
-  {
-    day: 13,
-    date: "8-May",
-    detail: "Ventilin + Allergy + Glucose + Aminophyllin + Paracetamol + Biozyme + Mucolator + Sulfa",
-  },
-  {
-    day: 14,
-    date: "9-May",
-    detail: "Ventilin + Allergy + Glucose + Liver + Adek + FRA C-12 + Mucolator + Biozyme + Lincomicine",
-  },
-  {
-    day: 15,
-    date: "10-May",
-    detail: "Ventilin + Allergy + Glucose + Acid + Liver + Growvite + Adek + FRA C-12 + Mucolator",
-  },
-  {
-    day: 16,
-    date: "11-May",
-    detail: "Ventilin + Allergy + Acid + Liver + Growvite + FRA C-12 + Lincomicine + Mucolator",
-  },
-  {
-    day: 17,
-    date: "12-May",
-    detail: "Respifine + Aminophyllin + Adek + Biozyme + Lincomicine + Vitamin C + Mucolator",
-  },
-  {
-    day: 18,
-    date: "13-May",
-    detail: "E-coli + FRA C-12 + Respifine + Ventilin + Allergy + Aminophyllin + Dextromethorphan + Lincomicine",
-  },
-  {
-    day: 19,
-    date: "14-May",
-    detail: "Allergy + Liver + Paracetamol + Bromhexine + Ventilin + FRA C-12 + Vitamin C + Mucolator",
-  },
-  {
-    day: 20,
-    date: "15-May",
-    detail: "Adek + Allergy + Liver + Paracetamol + Bromhexine + Ventilin + FRA C-12 + Glucose + Mucolator",
-  },
-  {
-    day: 21,
-    date: "16-May",
-    detail: "FRA C-12 + Adek + Neovit-Fort + Bromhexine + Ventilin + Paracetamol + Mucolator",
-  },
-  {
-    day: 22,
-    date: "17-May",
-    detail: "Respifine + Aminophyllin + Adek + Biozyme + Lincomicine + Vitamin C",
-  },
-  {
-    day: 23,
-    date: "18-May",
-    detail: "Liver + FRA C-12 + Respifine + Mucolator + Ventilin + Aminophyllin + Adek",
-  },
-  {
-    day: 24,
-    date: "19-May",
-    detail: "Polystress + Respifine + Allergy + Mucolator + Ventilin + Aminophyllin + Adek",
-  },
-  {
-    day: 25,
-    date: "20-May",
-    detail: "Polystress + Allergy + Paracetamol + Respifine + FRA C-12 + Sharbat-e-Faulad + Mucolator",
-  },
-  {
-    day: 26,
-    date: "21-May",
-    detail: "Bromhexine + Allergy + Paracetamol + Aminophyllin + Fancet + Tyloce",
-  },
-  {
-    day: 27,
-    date: "22-May",
-    detail: "Bromhexine + Allergy + Paracetamol + Aminophyllin + Mucolator + Vitamin C + Liver + Biozyme",
-  },
-  {
-    day: 28,
-    date: "23-May",
-    detail: "Ventilin + Mucolator + Allergy + Respifine + Sugar + Growvite + Tyloce",
-  },
-  {
-    day: 29,
-    date: "24-May",
-    detail: "Mucolator + Ventilin + Allergy + Respifine + Colistin + Spectrum",
-  },
-  {
-    day: 30,
-    date: "25-May",
-    detail: '"  "  "  + FRA C-12 + Vitamin C + Liver + Enrofloxacine + Spectrum',
-    isDitto: true,
-  },
-  {
-    day: 31,
-    date: "26-May",
-    detail: '"  "  "  + Neovit fort + Mucolator + Allergy + Favocet + Cholical + Vitamin C + Paracetamol',
-    isDitto: true,
-  },
-  {
-    day: 32,
-    date: "27-May",
-    detail: '"  "  "  + Favocet + Spectrum',
-    isDitto: true,
-  },
-  {
-    day: 33,
-    date: "28-May",
-    detail: '"  "  "  + Tika + Colistin + Neomicine + Florol',
-    isDitto: true,
-  },
-  {
-    day: 34,
-    date: "29-May",
-    detail: "Neovit fort + Ventilin + Colistin + Neomicine + Florol",
-  },
-  {
-    day: 35,
-    date: "30-May",
-    detail: "Amoxytin + Amoxytab + Acid + Liver + Vitamin C",
-  },
-  {
-    day: 36,
-    date: "31-May",
-    detail: '"  "  "  " (Pichle Din Jaisi)',
-    isDitto: true,
-  },
-  {
-    day: 37,
-    date: "1-June",
-    detail: '"  "  "  " (Pichle Din Jaisi)',
-    isDitto: true,
-  },
-  {
-    day: 38,
-    date: "2-June",
-    detail: "Neomycin + Endox + Amox + Linco + Promote + Acid + Liver + Vitamin C",
-  },
-  {
-    day: 39,
-    date: "3-June",
-    detail: "Promote + Polstress + Biozyme + Neovit fort + C + Acid + Liver + Neomycin",
-  },
-  {
-    day: 40,
-    date: "4-June",
-    detail: "Enzor + Neomycin + Polstress + Biozyme + Vitamin C + Spectrum",
-  },
-  {
-    day: 41,
-    date: "5-June",
-    detail: "Acid + Vitamin C + Biozyme + Belkin + Paracetamol + Spectrum",
-  },
-  {
-    day: 42,
-    date: "6-June",
-    detail: "Acid + Polystress + Flushing + Vitamin C + Belkin + Paracetamol + Spectrum",
-  },
-  {
-    day: 43,
-    date: "7-June",
-    detail: "Acid + Polystress + Neovit-Fort + Vitamin C + Enrofloxacine + Neomicine",
-  },
-  {
-    day: 44,
-    date: "8-June",
-    detail: "Ventilin + Paracetamol + Fancet + Biozyme + Neovit fort",
-  },
-  {
-    day: 45,
-    date: "9-June",
-    detail: "Vitamin C + Biozyme + Index + Enrofloxacine + Neovit fort",
-  },
-];
-
 // Common quick-add chips for fast 1-tap medicine input
 const COMMON_MEDICINE_CHIPS = [
   "Biozyme",
@@ -260,6 +36,13 @@ const COMMON_MEDICINE_CHIPS = [
   "Liver Tonic",
 ];
 
+type MedicineRegisterEntry = {
+  day: number;
+  date: string;
+  detail: string;
+  isDitto?: boolean;
+};
+
 export default function WorkerVaccinationsScreen() {
   const { colors, spacing, typography, borderRadius, mode } = useTheme();
   const { user, token } = useAuthStore();
@@ -276,11 +59,9 @@ export default function WorkerVaccinationsScreen() {
   const [batchId, setBatchId] = useState<string>("");
 
   // Medicine entries state
-  const [entries, setEntries] = useState(SAMPLE_MEDICINE_LOG);
-  const [selectedDay, setSelectedDay] = useState<number>(28);
-  const [medicineInput, setMedicineInput] = useState<string>(
-    "Ventilin + Mucolator + Allergy + Respifine + Sugar + Growvite + Tyloce",
-  );
+  const [entries, setEntries] = useState<MedicineRegisterEntry[]>([]);
+  const [selectedDay, setSelectedDay] = useState<number>(1);
+  const [medicineInput, setMedicineInput] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
 
   const loadData = async () => {
@@ -371,13 +152,27 @@ export default function WorkerVaccinationsScreen() {
 
     setSubmitting(true);
     try {
-      setEntries((prev) =>
-        prev.map((e) =>
-          e.day === selectedDay
-            ? { ...e, detail: medicineInput.trim(), isDitto: medicineInput.includes('"') }
-            : e,
-        ),
-      );
+      const trimmed = medicineInput.trim();
+      const isDitto = medicineInput.includes('"');
+      setEntries((prev) => {
+        const existing = prev.find((e) => e.day === selectedDay);
+        if (existing) {
+          return prev.map((e) =>
+            e.day === selectedDay
+              ? { ...e, detail: trimmed, isDitto }
+              : e,
+          );
+        }
+        return [
+          ...prev,
+          {
+            day: selectedDay,
+            date: tx(`Day ${selectedDay}`, `Din ${selectedDay}`),
+            detail: trimmed,
+            isDitto,
+          },
+        ].sort((a, b) => a.day - b.day);
+      });
 
       const payload = {
         shedId,

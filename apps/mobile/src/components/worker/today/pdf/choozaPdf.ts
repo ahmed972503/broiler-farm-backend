@@ -1,4 +1,5 @@
 import { ChoozaEntry } from "../types";
+import { WORKER_SHIFT_TIME_ENABLED } from "../../../../features/flags";
 
 export function exportChoozaPdfHtml(
   choozaLog: ChoozaEntry[],
@@ -6,8 +7,20 @@ export function exportChoozaPdfHtml(
   totalChoozaMortDayAll: number,
   totalChoozaMortNightAll: number,
   totalChoozaMort24hAll: number,
-  currentLiveBirds: number
+  currentLiveBirds: number,
+  initialPlaced = 0,
+  flockBreed = "Cobb 500",
+  shedName = "Shed 1",
 ): string {
+  const showTime = WORKER_SHIFT_TIME_ENABLED;
+  const placedCount =
+    initialPlaced > 0
+      ? initialPlaced
+      : choozaLog.length > 0
+        ? Math.max(...choozaLog.map((c) => Number(c.chicksPlaced) || 0))
+        : 0;
+  const placedLabel =
+    placedCount > 0 ? placedCount.toLocaleString() : "—";
   const rowsHtml = choozaLog
     .map(
       (c, idx) => `
@@ -15,7 +28,7 @@ export function exportChoozaPdfHtml(
         <td>${idx + 1}</td>
         <td><strong>${c.date}</strong></td>
         <td style="font-weight:bold;">Day ${c.dayNumber}</td>
-        <td>${c.timeRange}</td>
+        ${showTime ? `<td>${c.timeRange}</td>` : ""}
         <td style="font-weight:bold;">${c.chicksPlaced.toLocaleString()}</td>
         <td style="color:#dc2626;">${c.mortDay}</td>
         <td style="color:#dc2626;">${c.mortNight}</td>
@@ -26,6 +39,8 @@ export function exportChoozaPdfHtml(
       </tr>`
     )
     .join("");
+
+  const totalsColspan = showTime ? 4 : 3;
 
   return `
     <!DOCTYPE html>
@@ -52,11 +67,11 @@ export function exportChoozaPdfHtml(
           <h1 class="farm-title">AL-BARAKAH BROILER FARM</h1>
           <div class="subtitle">Official Daily Chooza & Mortality Calculation Report</div>
           <div class="meta-line">
-            <strong>Shed:</strong> Shed 1 &bull; 
+            <strong>Shed:</strong> ${shedName} &bull; 
             <strong>Worker / Uploaded By:</strong> ${user?.name || "Bashir Ahmed"} &bull; 
-            <strong>Flock Breed:</strong> Cobb 500 &bull; 
-            <strong>Initial Placed:</strong> 19,888 &bull; 
-            <strong>Printed On:</strong> ${new Date().toLocaleString()}
+            <strong>Flock Breed:</strong> ${flockBreed} &bull; 
+            <strong>Initial Placed:</strong> ${placedLabel} &bull; 
+            <strong>Printed On:</strong> ${new Date().toLocaleDateString()}
           </div>
         </div>
 
@@ -66,7 +81,7 @@ export function exportChoozaPdfHtml(
               <th>#</th>
               <th>DATE</th>
               <th>DAY</th>
-              <th>TIME RANGE</th>
+              ${showTime ? "<th>TIME RANGE</th>" : ""}
               <th>STARTING BIRDS</th>
               <th>DAY MORT</th>
               <th>NIGHT MORT</th>
@@ -81,21 +96,21 @@ export function exportChoozaPdfHtml(
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="4" style="text-align:right;">TOTALS (KUL HISAB):</td>
-              <td>19,888 Placed</td>
+              <td colspan="${totalsColspan}" style="text-align:right;">TOTALS (KUL HISAB):</td>
+              <td>${placedLabel} Placed</td>
               <td style="color:#dc2626;">${totalChoozaMortDayAll}</td>
               <td style="color:#dc2626;">${totalChoozaMortNightAll}</td>
               <td style="color:#b91c1c;">${totalChoozaMort24hAll} Dead</td>
               <td>-</td>
               <td>-</td>
-              <td style="color:#059669;">${currentLiveBirds.toLocaleString()} Live Birds</td>
+              <td style="color:#059669;">${currentLiveBirds.toLocaleString()} Live</td>
             </tr>
           </tfoot>
         </table>
 
         <div class="signatures">
-          <div class="sign-box">Supervisor / Farm Incharge Sign</div>
-          <div class="sign-box">Veterinary Doctor Sign</div>
+          <div class="sign-box">Worker Signature</div>
+          <div class="sign-box">Manager / Admin</div>
         </div>
       </body>
     </html>

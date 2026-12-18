@@ -10,7 +10,7 @@ describe("Mobile Zustand Stores (useAuthStore & useSyncStore)", () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     await AsyncStorage.clear();
-    await OfflineStore.getDb();
+    OfflineStore.__resetForTests();
     await OfflineStore.clearAll();
   });
 

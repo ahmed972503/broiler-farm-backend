@@ -1,0 +1,5 @@
+﻿Command: node scripts/audit_rbac_phase2_live.js
+WORKER_OWN_SHED 200
+WORKER_OTHER_SHED 403
+WORKER_WEIGHT_NO_SHED 403
+ADMIN_OTHER_SHED 200

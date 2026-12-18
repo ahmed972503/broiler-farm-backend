@@ -31,6 +31,21 @@ export default function SalesScreen() {
   const [consistencyData, setConsistencyData] = useState<any>(null);
 
   // New Sale Form
+  const nextLotForSelectedShed = () => {
+    const shed = sheds.find((s) => s._id === selectedShedId);
+    const batchId =
+      shed?.currentBatch?._id || shed?.currentBatchId || "";
+    if (!batchId) return "1";
+    const max = sales
+      .filter(
+        (s) =>
+          String(s.batchId?._id || s.batchId?.id || s.batchId || "") ===
+          String(batchId),
+      )
+      .reduce((m, s) => Math.max(m, Number(s.lotNumber) || 0), 0);
+    return String(max + 1);
+  };
+
   const [showSaleForm, setShowSaleForm] = useState(false);
   const [selectedShedId, setSelectedShedId] = useState("");
   const [lotNumber, setLotNumber] = useState("1");
@@ -306,7 +321,11 @@ export default function SalesScreen() {
           testID="new-sale-toggle-btn"
           title={showSaleForm ? "Cancel" : "+ New Catching Lot"}
           size="sm"
-          onPress={() => setShowSaleForm(!showSaleForm)}
+          onPress={() => {
+            const opening = !showSaleForm;
+            if (opening) setLotNumber(nextLotForSelectedShed());
+            setShowSaleForm(opening);
+          }}
         />
       </View>
 
@@ -641,8 +660,25 @@ export default function SalesScreen() {
           >
             Record Buyer Installment Payment
           </Text>
-          <Text style={{ color: colors.text, fontSize: 13, marginBottom: 8 }}>
+          <Text style={{ color: colors.text, fontSize: 13, marginBottom: 4 }}>
             Buyer: <Text style={{ fontWeight: "700" }}>{payBuyerName}</Text>
+          </Text>
+          <Text
+            style={{
+              color: colors.textSecondary,
+              fontSize: 12,
+              marginBottom: 8,
+            }}
+          >
+            {tx("Buyer total due (Khata)", "Buyer total baqi (Khata)")}: Rs.{" "}
+            {sales
+              .filter(
+                (s) =>
+                  String(s.buyerName || "").toLowerCase() ===
+                  String(payBuyerName || "").toLowerCase(),
+              )
+              .reduce((sum, s) => sum + (Number(s.balanceAmount) || 0), 0)
+              .toLocaleString()}
           </Text>
 
           <Input
@@ -702,7 +738,7 @@ export default function SalesScreen() {
                   fontSize: 15,
                 }}
               >
-                Lot #{sale.lotNumber || 1} • {sale.buyerName}
+                Lot #{sale.lotNumber || "—"} • {sale.buyerName}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>
                 {sale.date} • Shed: {sale.shedId?.name || "Shed"}
@@ -723,27 +759,6 @@ export default function SalesScreen() {
           </View>
 
           <View style={styles.metricsRow}>
-            <View style={styles.metricItem}>
-              <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
-                Birds Sold
-              </Text>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontWeight: "700",
-                  fontSize: 14,
-                }}
-              >
-                {sale.birdsSold?.toLocaleString()}
-                {sale.isManualBirdCountOverride && (
-                  <Text style={{ color: colors.warning, fontSize: 10 }}>
-                    {" "}
-                    (Overridden)
-                  </Text>
-                )}
-              </Text>
-            </View>
-
             <View style={styles.metricItem}>
               <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
                 Live Weight

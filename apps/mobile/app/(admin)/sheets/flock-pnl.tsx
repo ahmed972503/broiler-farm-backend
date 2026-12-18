@@ -228,6 +228,16 @@ export default function FlockPnLScreen() {
               colors={colors}
             />
             <Row
+              label={tx("Received (Khata+sale)", "Wasool (Khata+sale)")}
+              value={`Rs ${fmt(f.salesPaid)}`}
+              colors={colors}
+            />
+            <Row
+              label={tx("Outstanding", "Baqaya")}
+              value={`Rs ${fmt(f.salesOutstanding ?? Math.max(0, Number(f.salesRevenue) - Number(f.salesPaid)))}`}
+              colors={colors}
+            />
+            <Row
               label={tx("Net profit", "Net profit")}
               value={`Rs ${fmt(f.netProfit)}`}
               colors={colors}

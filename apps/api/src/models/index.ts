@@ -784,6 +784,9 @@ export interface ISale extends Document {
   totalLiveWeightKg: number;
   averageWeightKg: number;
   ratePerKg: number;
+  /** Extra charges on same lifting (medicine, crates, etc.) — part of Credit. */
+  extraAmount?: number;
+  extraDescription?: string;
   totalAmount: number;
   amountPaid: number;
   balanceAmount: number;
@@ -819,6 +822,8 @@ const SaleSchema = new Schema<ISale>(
     totalLiveWeightKg: { type: Number, required: true, min: 0.1 },
     averageWeightKg: { type: Number, required: true },
     ratePerKg: { type: Number, required: true, min: 0 }, // Manually editable
+    extraAmount: { type: Number, default: 0, min: 0 },
+    extraDescription: { type: String, default: "" },
     totalAmount: { type: Number, required: true },
     amountPaid: { type: Number, default: 0 },
     balanceAmount: { type: Number, default: 0 },
@@ -874,8 +879,12 @@ export interface IStaff extends Document {
   role: StaffRole;
   assignedShedId?: string | null;
   dailyWage: number;
+  /** Fixed monthly salary (preferred for simple labour UI). */
+  monthlySalary?: number;
   status: "active" | "inactive";
   joiningDate: string;
+  /** When labour left / chor gaya (YYYY-MM-DD). */
+  leavingDate?: string;
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -892,8 +901,10 @@ const StaffSchema = new Schema<IStaff>(
     },
     assignedShedId: { type: Schema.Types.ObjectId, ref: "Shed", default: null },
     dailyWage: { type: Number, required: true, min: 0 },
+    monthlySalary: { type: Number, min: 0, default: 0 },
     status: { type: String, enum: ["active", "inactive"], default: "active" },
     joiningDate: { type: String, required: true },
+    leavingDate: { type: String, default: "" },
     notes: { type: String, default: "" },
   },
   { timestamps: true },

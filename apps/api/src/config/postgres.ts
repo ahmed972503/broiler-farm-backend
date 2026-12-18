@@ -1,27 +1,54 @@
 import { Pool } from "pg";
 import bcrypt from "bcryptjs";
 import { config } from "./index";
+import {
+  assertTestDatabaseOrThrow,
+  parseDatabaseIdentity,
+  resolvePostgresUrlForProcess,
+} from "./testDatabaseGuard";
 
 let pool: Pool | null = null;
 
 export function getPostgresPool(): Pool | null {
-  const url = config.databaseUrl;
+  // Fail-closed: Jest / NODE_ENV=test must never open production DATABASE_URL.
+  if (process.env.NODE_ENV === "test") {
+    try {
+      assertTestDatabaseOrThrow(process.env);
+    } catch (err: any) {
+      throw new Error(
+        err?.message ||
+          "[TEST_DB_GUARD] Refusing Postgres pool without safe TEST_DATABASE_URL",
+      );
+    }
+  }
+
+  const resolved = resolvePostgresUrlForProcess(process.env);
+  const url = resolved.url || config.databaseUrl;
   if (!url) {
     return null;
   }
 
   if (!pool) {
-    // Prefer pooler URL (Neon pooler / Supabase Transaction pooler :6543).
-    let pooledUrl =
-      process.env.DATABASE_URL ||
-      process.env.POSTGRES_URL ||
-      process.env.DATABASE_URL_UNPOOLED ||
-      url;
+    // Prefer resolved URL (test isolation or runtime). Never silently swap
+    // TEST mode back to DATABASE_URL — resolvePostgresUrlForProcess already gated.
+    let pooledUrl = url;
     // pg v8+ may treat sslmode=require as verify-full; keep cloud poolers working
     if (pooledUrl && !/[?&]uselibpqcompat=/i.test(pooledUrl)) {
       pooledUrl +=
         (pooledUrl.includes("?") ? "&" : "?") + "uselibpqcompat=true";
     }
+
+    const identity = parseDatabaseIdentity(pooledUrl);
+    if (identity) {
+      console.log(
+        `[Postgres] Connecting host=${identity.host} db=${identity.database} source=${resolved.source}`,
+      );
+    }
+
+    // Local Postgres (Phase 6 broiler_test) typically has no SSL.
+    // Cloud poolers (Supabase/Neon) still require TLS.
+    const isLocalHost =
+      !!identity && /^(localhost|127\.0\.0\.1)$/i.test(identity.host);
 
     pool = new Pool({
       connectionString: pooledUrl,
@@ -32,9 +59,11 @@ export function getPostgresPool(): Pool | null {
       allowExitOnIdle: false,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10000,
-      ssl: {
-        rejectUnauthorized: false,
-      },
+      ssl: isLocalHost
+        ? false
+        : {
+            rejectUnauthorized: false,
+          },
     });
 
     pool.on("error", (err) => {
@@ -45,6 +74,11 @@ export function getPostgresPool(): Pool | null {
 }
 
 export async function initNeonDatabase(attempt = 1): Promise<void> {
+  if (process.env.NODE_ENV === "test") {
+    // Force explicit isolated DB before any schema/seed writes
+    assertTestDatabaseOrThrow(process.env);
+  }
+
   const p = getPostgresPool();
   if (!p) {
     console.log("[Neon Postgres] DATABASE_URL not set, skipping Neon initialization.");

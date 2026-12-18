@@ -9,6 +9,97 @@ import {
 import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
 
+/**
+ * Keep Sale.amountPaid / balanceAmount in sync with Buyer Khata payments.
+ * Payments linked to a saleId apply first; unallocated payments fill oldest open sales (FIFO).
+ */
+/** Re-number lots chronologically within each batch when duplicates exist. */
+async function ensureUniqueLotNumbers(sales: any[]): Promise<void> {
+  const batchIds = Array.from(
+    new Set(
+      sales
+        .map((s) =>
+          String(s.batchId?._id || s.batchId?.id || s.batchId || ""),
+        )
+        .filter(Boolean),
+    ),
+  );
+  if (!batchIds.length) return;
+
+  for (const bid of batchIds) {
+    const batchSales = (await Sale.find({ batchId: bid })) as any[];
+    if (batchSales.length < 2) continue;
+
+    const lots = batchSales.map((s) => Number(s.lotNumber) || 1);
+    const hasDup = lots.length !== new Set(lots).size;
+    if (!hasDup) continue;
+
+    const ordered = [...batchSales].sort((a, b) => {
+      const d = String(a.date || "").localeCompare(String(b.date || ""));
+      if (d !== 0) return d;
+      return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+    });
+
+    for (let i = 0; i < ordered.length; i++) {
+      const next = i + 1;
+      if (Number(ordered[i].lotNumber) !== next) {
+        ordered[i].lotNumber = next;
+        await ordered[i].save();
+      }
+    }
+  }
+}
+
+export async function recalculateBuyerSaleBalances(
+  buyerName: string,
+): Promise<void> {
+  const name = String(buyerName || "").trim();
+  if (!name) return;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const nameRe = new RegExp(`^${escaped}$`, "i");
+
+  const sales = (await Sale.find({ buyerName: nameRe }).sort({
+    date: 1,
+    createdAt: 1,
+  })) as any[];
+  if (!sales.length) return;
+
+  const payments = (await BuyerPayment.find({ buyerName: nameRe })) as any[];
+  const paidBySale = new Map<string, number>();
+  let unallocated = 0;
+
+  for (const p of payments) {
+    const amt = Number(p.amount) || 0;
+    if (!amt) continue;
+    const sid = p.saleId ? String(p.saleId._id || p.saleId.id || p.saleId) : "";
+    if (sid) {
+      paidBySale.set(sid, (paidBySale.get(sid) || 0) + amt);
+    } else {
+      unallocated += amt;
+    }
+  }
+
+  for (const sale of sales) {
+    const sid = String(sale._id || sale.id);
+    let paid = paidBySale.get(sid) || 0;
+    const total = Number(sale.totalAmount) || 0;
+    const remaining = Math.max(0, total - paid);
+    const take = Math.min(remaining, unallocated);
+    paid += take;
+    unallocated = roundTo(unallocated - take, 2);
+
+    sale.amountPaid = roundTo(paid, 2);
+    sale.balanceAmount = roundTo(Math.max(0, total - paid), 2);
+    sale.paymentStatus =
+      sale.balanceAmount === 0
+        ? "paid"
+        : paid > 0
+          ? "partial"
+          : "pending";
+    await sale.save();
+  }
+}
+
 export class SaleController {
   static async getSales(req: AuthRequest, res: Response): Promise<void> {
     try {
@@ -17,7 +108,28 @@ export class SaleController {
       if (req.query.shedId) query.shedId = req.query.shedId;
       if (req.query.buyerName) query.buyerName = req.query.buyerName;
 
-      const sales = await Sale.find(query)
+      let sales = await Sale.find(query)
+        .populate("batchId", "batchNumber")
+        .populate("shedId", "name shedNumber")
+        .populate("createdBy", "name username")
+        .sort({ date: -1 });
+
+      // Sync sale balances with Buyer Khata payments before returning
+      const buyerNames = Array.from(
+        new Set(
+          (sales as any[])
+            .map((s) => String(s.buyerName || "").trim())
+            .filter(Boolean),
+        ),
+      );
+      if (buyerNames.length) {
+        await Promise.all(buyerNames.map((n) => recalculateBuyerSaleBalances(n)));
+      }
+
+      // Fix duplicate Lot #1 left by older Khata/Sales creates
+      await ensureUniqueLotNumbers(sales as any[]);
+
+      sales = await Sale.find(query)
         .populate("batchId", "batchNumber")
         .populate("shedId", "name shedNumber")
         .populate("createdBy", "name username")
@@ -34,7 +146,7 @@ export class SaleController {
       const {
         batchId,
         shedId,
-        lotNumber = 1,
+        lotNumber: rawLotNumber,
         buyerName,
         buyerPhone,
         date,
@@ -44,6 +156,8 @@ export class SaleController {
         isManualBirdCountOverride = false,
         overrideReason,
         ratePerKg,
+        extraAmount: rawExtraAmount = 0,
+        extraDescription = "",
         amountPaid = 0,
         vehicleNo,
         notes,
@@ -54,6 +168,18 @@ export class SaleController {
         res.status(404).json({ success: false, error: "Batch not found" });
         return;
       }
+
+      // Next lot # for this flock (Khata / Sales entries that omit lotNumber)
+      const existingLots = (await Sale.find({ batchId })) as any[];
+      const maxLot = existingLots.reduce(
+        (m, s) => Math.max(m, Number(s.lotNumber) || 0),
+        0,
+      );
+      const requestedLot = Number(rawLotNumber);
+      const lotNumber =
+        requestedLot > 0 && !existingLots.some((s) => Number(s.lotNumber) === requestedLot)
+          ? requestedLot
+          : maxLot + 1;
 
       let birdsSold = 0;
       let averageWeightKg = 0;
@@ -82,7 +208,10 @@ export class SaleController {
         return;
       }
 
-      const totalAmount = roundTo(totalLiveWeightKg * ratePerKg, 2);
+      const extraAmount = Math.max(0, Number(rawExtraAmount) || 0);
+      const extraDesc = String(extraDescription || "").trim();
+      const liftingAmount = roundTo(totalLiveWeightKg * ratePerKg, 2);
+      const totalAmount = roundTo(liftingAmount + extraAmount, 2);
       const balanceAmount = roundTo(Math.max(0, totalAmount - amountPaid), 2);
 
       let paymentStatus: "paid" | "partial" | "pending" = "pending";
@@ -91,6 +220,13 @@ export class SaleController {
       } else if (amountPaid > 0) {
         paymentStatus = "partial";
       }
+
+      const noteParts = [
+        String(notes || "").trim(),
+        extraAmount > 0
+          ? `Extra: ${extraDesc || "Medicine/other"} (Rs ${extraAmount.toLocaleString("en-PK")})`
+          : "",
+      ].filter(Boolean);
 
       const sale = await Sale.create({
         batchId,
@@ -105,12 +241,14 @@ export class SaleController {
         totalLiveWeightKg,
         averageWeightKg,
         ratePerKg,
+        extraAmount,
+        extraDescription: extraDesc,
         totalAmount,
         amountPaid,
         balanceAmount,
         paymentStatus,
         vehicleNo,
-        notes,
+        notes: noteParts.join(" · "),
         createdBy: req.user!._id,
       });
 
@@ -128,12 +266,16 @@ export class SaleController {
         });
       }
 
+      // Apply any unallocated Khata payments to this buyer’s open sales
+      await recalculateBuyerSaleBalances(buyerName.trim());
+      const syncedSale = (await Sale.findById(sale._id)) || sale;
+
       await logAuditEvent({
         entityType: "Sale",
         entityId: sale._id.toString(),
         action: "CREATE",
         performedBy: req.user!._id,
-        newState: sale.toObject(),
+        newState: syncedSale.toObject ? syncedSale.toObject() : syncedSale,
       });
 
       AlertService.runAlertSweep().catch((e) => {
@@ -141,7 +283,7 @@ export class SaleController {
           console.error("Alert sweep error", e);
       });
 
-      res.status(201).json({ success: true, data: sale });
+      res.status(201).json({ success: true, data: syncedSale });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -242,19 +384,8 @@ export class SaleController {
         receivedBy: req.user!._id,
       });
 
-      // If saleId provided, update that sale's balance
-      if (saleId) {
-        const sale = await Sale.findById(saleId);
-        if (sale) {
-          sale.amountPaid = roundTo(sale.amountPaid + amount, 2);
-          sale.balanceAmount = roundTo(
-            Math.max(0, sale.totalAmount - sale.amountPaid),
-            2,
-          );
-          sale.paymentStatus = sale.balanceAmount === 0 ? "paid" : "partial";
-          await sale.save();
-        }
-      }
+      // Always rebuild sale balances from full payment ledger (Khata + Sales stay in sync)
+      await recalculateBuyerSaleBalances(buyerName.trim());
 
       await logAuditEvent({
         entityType: "BuyerPayment",
@@ -318,6 +449,11 @@ export class SaleController {
         date,
         totalLiveWeightKg,
         ratePerKg,
+        averageWeightKg,
+        birdsSold,
+        isManualBirdCountOverride,
+        extraAmount: rawExtraAmount,
+        extraDescription,
         notes,
       } = req.body;
 
@@ -336,9 +472,27 @@ export class SaleController {
           return;
         }
         sale.totalLiveWeightKg = w;
-        if (sale.averageWeightKg && sale.averageWeightKg > 0) {
-          sale.birdsSold = Math.max(1, Math.round(w / sale.averageWeightKg));
+      }
+
+      if (averageWeightKg !== undefined && Number(averageWeightKg) > 0) {
+        sale.averageWeightKg = Number(averageWeightKg);
+      }
+      if (birdsSold !== undefined && Number(birdsSold) > 0) {
+        sale.birdsSold = Math.round(Number(birdsSold));
+        if (isManualBirdCountOverride !== undefined) {
+          (sale as any).isManualBirdCountOverride = Boolean(
+            isManualBirdCountOverride,
+          );
         }
+      } else if (
+        sale.totalLiveWeightKg &&
+        sale.averageWeightKg &&
+        sale.averageWeightKg > 0
+      ) {
+        sale.birdsSold = Math.max(
+          1,
+          Math.round(sale.totalLiveWeightKg / sale.averageWeightKg),
+        );
       }
 
       if (ratePerKg !== undefined) {
@@ -350,7 +504,19 @@ export class SaleController {
         sale.ratePerKg = r;
       }
 
-      sale.totalAmount = roundTo(sale.totalLiveWeightKg * sale.ratePerKg, 2);
+      if (rawExtraAmount !== undefined) {
+        (sale as any).extraAmount = Math.max(0, Number(rawExtraAmount) || 0);
+      }
+      if (extraDescription !== undefined) {
+        (sale as any).extraDescription = String(extraDescription || "").trim();
+      }
+
+      const extraAmt = Math.max(0, Number((sale as any).extraAmount) || 0);
+      const liftingAmount = roundTo(
+        sale.totalLiveWeightKg * sale.ratePerKg,
+        2,
+      );
+      sale.totalAmount = roundTo(liftingAmount + extraAmt, 2);
       sale.balanceAmount = roundTo(
         Math.max(0, sale.totalAmount - (sale.amountPaid || 0)),
         2,
@@ -364,6 +530,9 @@ export class SaleController {
       }
 
       await sale.save();
+      await recalculateBuyerSaleBalances(String(sale.buyerName || ""));
+      const syncedSale =
+        (await Sale.findById(sale._id || sale.id)) || sale;
 
       logAuditEvent({
         entityType: "Sale",
@@ -371,10 +540,10 @@ export class SaleController {
         action: "UPDATE",
         performedBy: req.user!._id,
         previousState: prevState,
-        newState: sale.toObject(),
+        newState: syncedSale.toObject ? syncedSale.toObject() : syncedSale,
       });
 
-      res.json({ success: true, data: sale });
+      res.json({ success: true, data: syncedSale });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -414,7 +583,6 @@ export class SaleController {
       }
 
       const prevState = payment.toObject();
-      const oldAmount = Number(payment.amount) || 0;
       const { date, amount, paymentMethod, notes } = req.body;
 
       if (date !== undefined) payment.date = date;
@@ -430,27 +598,7 @@ export class SaleController {
       }
 
       await payment.save();
-
-      if (payment.saleId && amount !== undefined) {
-        const delta = (Number(payment.amount) || 0) - oldAmount;
-        if (delta !== 0) {
-          const sale = await Sale.findById(payment.saleId);
-          if (sale) {
-            sale.amountPaid = roundTo(Math.max(0, sale.amountPaid + delta), 2);
-            sale.balanceAmount = roundTo(
-              Math.max(0, sale.totalAmount - sale.amountPaid),
-              2,
-            );
-            sale.paymentStatus =
-              sale.balanceAmount === 0
-                ? "paid"
-                : sale.amountPaid > 0
-                  ? "partial"
-                  : "pending";
-            await sale.save();
-          }
-        }
-      }
+      await recalculateBuyerSaleBalances(String(payment.buyerName || ""));
 
       logAuditEvent({
         entityType: "BuyerPayment",
@@ -478,26 +626,7 @@ export class SaleController {
         return;
       }
 
-      if (payment.saleId) {
-        const sale = await Sale.findById(payment.saleId);
-        if (sale) {
-          sale.amountPaid = roundTo(
-            Math.max(0, sale.amountPaid - (Number(payment.amount) || 0)),
-            2,
-          );
-          sale.balanceAmount = roundTo(
-            Math.max(0, sale.totalAmount - sale.amountPaid),
-            2,
-          );
-          sale.paymentStatus =
-            sale.balanceAmount === 0
-              ? "paid"
-              : sale.amountPaid > 0
-                ? "partial"
-                : "pending";
-          await sale.save();
-        }
-      }
+      await recalculateBuyerSaleBalances(String(payment.buyerName || ""));
 
       logAuditEvent({
         entityType: "BuyerPayment",

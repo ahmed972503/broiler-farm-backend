@@ -36,6 +36,8 @@ export default function ExpensesScreen() {
   // Month & Category Filter + Search
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedBatchId, setSelectedBatchId] = useState<string>("all");
+  const [batches, setBatches] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Hide / Unhide System State
@@ -64,7 +66,11 @@ export default function ExpensesScreen() {
 
   const loadExpenses = async () => {
     try {
-      const res = await apiFetch("/api/expenses");
+      const q =
+        selectedBatchId !== "all"
+          ? `?batchId=${encodeURIComponent(selectedBatchId)}`
+          : "";
+      const res = await apiFetch(`/api/expenses${q}`);
       if (res.success && res.data) {
         setExpenses(res.data);
         const total =
@@ -81,9 +87,24 @@ export default function ExpensesScreen() {
     }
   };
 
+  const loadBatches = async () => {
+    try {
+      const res = await apiFetch("/api/batches");
+      if (res.success && Array.isArray(res.data)) {
+        setBatches(res.data);
+      }
+    } catch (err) {
+      console.warn("loadBatches error", err);
+    }
+  };
+
+  useEffect(() => {
+    loadBatches();
+  }, []);
+
   useEffect(() => {
     loadExpenses();
-  }, []);
+  }, [selectedBatchId]);
 
   // Dynamically extract available months with counts and totals
   const availableMonths = useMemo(() => {
@@ -549,6 +570,64 @@ export default function ExpensesScreen() {
           </View>
         </Card>
       )}
+
+      {/* Flock / Shed filter — admin must see shed-linked expenses */}
+      <View style={{ marginBottom: 10, marginTop: 4 }}>
+        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textSecondary, marginBottom: 5 }}>
+          {tx("Filter by Flock (Shed / Flock):", "Flock / Shed Filter:")}
+        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          <TouchableOpacity
+            onPress={() => setSelectedBatchId("all")}
+            style={[
+              styles.monthPill,
+              {
+                backgroundColor: selectedBatchId === "all" ? "#059669" : colors.surface,
+                borderColor: selectedBatchId === "all" ? "#059669" : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: selectedBatchId === "all" ? "800" : "600",
+                color: selectedBatchId === "all" ? "#FFFFFF" : colors.text,
+              }}
+            >
+              {tx("All Flocks", "Tamam Flocks")}
+            </Text>
+          </TouchableOpacity>
+          {batches.map((b) => {
+            const id = String(b.id || b._id || "");
+            const active = selectedBatchId === id;
+            const label = b.batchNumber || id;
+            return (
+              <TouchableOpacity
+                key={id}
+                onPress={() => setSelectedBatchId(id)}
+                style={[
+                  styles.monthPill,
+                  {
+                    backgroundColor: active ? "#059669" : colors.surface,
+                    borderColor: active ? "#059669" : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: active ? "800" : "600",
+                    color: active ? "#FFFFFF" : colors.text,
+                  }}
+                >
+                  {label}
+                  {b.status === "active" ? " ●" : ""}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {/* Month Selector Tabs (4-Month History Tabs) */}
       <View style={{ marginBottom: 10, marginTop: 4 }}>

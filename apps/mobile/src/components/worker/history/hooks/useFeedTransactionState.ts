@@ -79,9 +79,9 @@ export function useFeedTransactionState({
   const STORAGE_KEY_CLOSING_STOCK = `@broiler_farm_daily_closing_stock_${assignedShedId}`;
 
   // Feed IN & OUT Transaction Lists
-  const [feedInList, setFeedInList] = useState<any[]>(isShed1 ? INITIAL_REAL_FEED_IN : []);
-  const [feedOutList, setFeedOutList] = useState<any[]>(isShed1 ? INITIAL_REAL_FEED_OUT : []);
-  const [availableStockBags, setAvailableStockBags] = useState<number>(isShed1 ? 191 : 0);
+  const [feedInList, setFeedInList] = useState<any[]>([]);
+  const [feedOutList, setFeedOutList] = useState<any[]>([]);
+  const [availableStockBags, setAvailableStockBags] = useState<number>(0);
 
   // Quick Feed Transaction Form State
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
@@ -223,8 +223,57 @@ export function useFeedTransactionState({
               0,
             );
             const computedStock = Math.max(0, totalIn - totalOut - totalUsed);
-            setAvailableStockBags(computedStock);
-            await AsyncStorage.setItem(STORAGE_KEY_CLOSING_STOCK, `${computedStock}`);
+
+            // Prefer latest daily-entry closing feed (same source as Today SF Close)
+            const sortedDaily = [...rawDaily].sort((a: any, b: any) =>
+              String(b.date || "").localeCompare(String(a.date || "")),
+            );
+            const latestClose = sortedDaily.find(
+              (r: any) =>
+                r.closingFeedStockBags != null &&
+                r.closingFeedStockBags !== "" &&
+                !isNaN(Number(r.closingFeedStockBags)),
+            );
+            const dailyCloseNum = latestClose
+              ? Number(latestClose.closingFeedStockBags)
+              : null;
+
+            // Also check Today feed-log remaining bags (shared key)
+            let feedLogRemaining: number | null = null;
+            try {
+              const storedFeed = await AsyncStorage.getItem(
+                `@broiler_farm_feed_log_${assignedShedId}`,
+              );
+              if (storedFeed) {
+                const parsed = JSON.parse(storedFeed);
+                if (
+                  Array.isArray(parsed) &&
+                  parsed[0]?.remainingBags != null &&
+                  // Ignore notebook mock seed (356) unless it was user-saved
+                  !String(parsed[0]?.id || "").startsWith("f-")
+                ) {
+                  feedLogRemaining = Number(parsed[0].remainingBags);
+                }
+              }
+            } catch {
+              // ignore
+            }
+
+            const storedClose = await AsyncStorage.getItem(STORAGE_KEY_CLOSING_STOCK);
+            const storedCloseNum = storedClose ? parseFloat(storedClose) : NaN;
+
+            // Priority: daily close → stored daily close → feed log → IN−OUT−used
+            let nextStock = computedStock;
+            if (dailyCloseNum != null && Number.isFinite(dailyCloseNum)) {
+              nextStock = Math.max(0, dailyCloseNum);
+            } else if (!isNaN(storedCloseNum)) {
+              nextStock = Math.max(0, storedCloseNum);
+            } else if (feedLogRemaining != null && Number.isFinite(feedLogRemaining)) {
+              nextStock = Math.max(0, feedLogRemaining);
+            }
+
+            setAvailableStockBags(nextStock);
+            await AsyncStorage.setItem(STORAGE_KEY_CLOSING_STOCK, `${nextStock}`);
             return;
           }
         } catch (syncErr) {
@@ -232,27 +281,29 @@ export function useFeedTransactionState({
         }
       }
 
-      // 3. Offline / fallback state from AsyncStorage
-      setFeedInList(localIn.length > 0 ? localIn : isShed1 ? INITIAL_REAL_FEED_IN : []);
-      setFeedOutList(localOut.length > 0 ? localOut : isShed1 ? INITIAL_REAL_FEED_OUT : []);
+      // 3. Offline / fallback state from AsyncStorage (no mock IN/OUT seed)
+      setFeedInList(localIn.length > 0 ? localIn : []);
+      setFeedOutList(localOut.length > 0 ? localOut : []);
 
       const storedStock = await AsyncStorage.getItem(STORAGE_KEY_CLOSING_STOCK);
       if (storedStock) {
         const numStock = parseInt(storedStock, 10);
         if (!isNaN(numStock)) {
           setAvailableStockBags(numStock);
-        }
-      } else {
-        const storedFeed = await AsyncStorage.getItem(`@broiler_farm_feed_log_${assignedShedId}`);
-        if (storedFeed) {
-          const parsed = JSON.parse(storedFeed);
-          if (Array.isArray(parsed) && parsed[0]?.remainingBags !== undefined) {
-            setAvailableStockBags(parsed[0].remainingBags);
-          }
-        } else {
-          setAvailableStockBags(isShed1 ? 191 : 0);
+          return;
         }
       }
+      const storedFeed = await AsyncStorage.getItem(
+        `@broiler_farm_feed_log_${assignedShedId}`,
+      );
+      if (storedFeed) {
+        const parsed = JSON.parse(storedFeed);
+        if (Array.isArray(parsed) && parsed[0]?.remainingBags !== undefined) {
+          setAvailableStockBags(Number(parsed[0].remainingBags) || 0);
+          return;
+        }
+      }
+      setAvailableStockBags(0);
     } catch (err) {
       console.warn("Error loading feed transaction data", err);
     }

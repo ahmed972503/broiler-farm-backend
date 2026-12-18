@@ -11,7 +11,12 @@ import {
 import { useRouter } from "expo-router";
 import { useTheme } from "../../src/theme";
 import { Card, Badge, StatCard, Button, Input, LoadingScreen } from "../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../src/api/client";
+import {
+  apiFetch,
+  getCachedApiData,
+  invalidateApiCache,
+  subscribeToApiCache,
+} from "../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import {
@@ -84,9 +89,13 @@ export default function AdminDashboardScreen() {
     setBreeds(loadedBreeds);
   };
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (forceFresh = false) => {
     try {
-      const res = await apiFetch("/api/dashboard");
+      if (forceFresh) invalidateApiCache("/api/dashboard");
+      const res = await apiFetch("/api/dashboard", {
+        forceRefresh: forceFresh,
+        skipCache: forceFresh,
+      });
       if (res.success && res.data) {
         setDashboardData(res.data);
       }
@@ -99,9 +108,14 @@ export default function AdminDashboardScreen() {
   };
 
   useEffect(() => {
-    loadDashboard();
+    // Always pull fresh KPIs — stale empty cache was showing Rs. 0
+    loadDashboard(true);
     loadFeedBrands();
     loadFarmCatalog();
+    const unsub = subscribeToApiCache("/api/dashboard", (data) => {
+      if (data) setDashboardData(data);
+    });
+    return unsub;
   }, []);
 
   const handleAddBrand = async () => {
@@ -186,8 +200,31 @@ export default function AdminDashboardScreen() {
 
   const sheds = dashboardData?.sheds || [];
   const alerts = dashboardData?.alerts?.list || [];
-  const financials = dashboardData?.financials || {};
-  const feedStocks = dashboardData?.feedStocks || [];
+  // Normalize aliases — older cache / clients used different key names
+  const rawFin = dashboardData?.financials || {};
+  const financials = {
+    totalSalesRevenue: Number(
+      rawFin.totalSalesRevenue ?? rawFin.totalRevenue ?? rawFin.revenue ?? 0,
+    ),
+    totalExpenses: Number(
+      rawFin.totalExpenses ?? rawFin.expenses ?? rawFin.totalExpense ?? 0,
+    ),
+    netFarmProfit: Number(
+      rawFin.netFarmProfit ?? rawFin.netProfit ?? rawFin.profit ?? 0,
+    ),
+    outstandingReceivables: Number(
+      rawFin.outstandingReceivables ??
+        rawFin.receivables ??
+        rawFin.outstanding ??
+        0,
+    ),
+    totalCashReceived: Number(
+      rawFin.totalCashReceived ?? rawFin.cashReceived ?? 0,
+    ),
+  };
+  const feedStocks = Array.isArray(dashboardData?.feedStocks)
+    ? dashboardData.feedStocks
+    : [];
 
   if (loading && !dashboardData) {
     return (
@@ -214,7 +251,7 @@ export default function AdminDashboardScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
-            loadDashboard();
+            loadDashboard(true);
             loadFeedBrands();
           }}
           colors={[colors.primary]}

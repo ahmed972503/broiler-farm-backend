@@ -101,7 +101,8 @@ export default function ShedsListScreen() {
         body: JSON.stringify({
           name: newShedName.trim(),
           shedNumber: parsedNumber,
-          capacity: 5000,
+          // COMMENTED OUT — shed capacity (per client; not used in worker flow)
+          // capacity: 5000,
           status: "active",
           assignedWorkerId: selectedWorkerId || null,
         }),

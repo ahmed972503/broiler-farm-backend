@@ -479,6 +479,8 @@ export interface Staff {
   role: StaffRole;
   assignedShedId?: string | null;
   dailyWage: number;
+  /** Fixed monthly salary for simple labour payroll. */
+  monthlySalary?: number;
   status: "active" | "inactive";
   joiningDate: string; // YYYY-MM-DD
   notes?: string;

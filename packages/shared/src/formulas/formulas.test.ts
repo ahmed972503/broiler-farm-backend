@@ -270,6 +270,62 @@ describe("Broiler Business Formulas Unit Tests", () => {
       expect(rows[0].balance).toBe(1478547 - 7799055);
       expect(rows[1].balance).toBe(1478547 - 7799055 + 5000000);
     });
+
+    it("sorts same-date rows by createdAt and defaults opening balance", () => {
+      const rows = buildBuyerKhataRows([
+        {
+          id: "later",
+          date: "2026-11-14",
+          kind: "payment",
+          debit: 100,
+          createdAt: "2026-11-14T12:00:00.000Z",
+        },
+        {
+          id: "earlier",
+          date: "2026-11-14",
+          kind: "sale",
+          credit: 50,
+          createdAt: "2026-11-14T08:00:00.000Z",
+        },
+        {
+          id: "no-ts",
+          date: "2026-11-13",
+          kind: "sale",
+          credit: 10,
+        },
+      ]);
+      expect(rows.map((r) => r.id)).toEqual(["no-ts", "earlier", "later"]);
+      expect(rows[0].balance).toBe(-10);
+      expect(rows[1].balance).toBe(-60);
+      expect(rows[2].balance).toBe(-60 + 100);
+    });
+
+    it("keeps stable order when createdAt ties or one side missing", () => {
+      const rows = buildBuyerKhataRows([
+        {
+          id: "a",
+          date: "2026-11-14",
+          kind: "sale",
+          credit: 1,
+          createdAt: "2026-11-14T10:00:00.000Z",
+        },
+        {
+          id: "b",
+          date: "2026-11-14",
+          kind: "sale",
+          credit: 1,
+          createdAt: "2026-11-14T10:00:00.000Z",
+        },
+        {
+          id: "c",
+          date: "2026-11-14",
+          kind: "sale",
+          credit: 1,
+        },
+      ]);
+      expect(rows).toHaveLength(3);
+      expect(rows[2].balance).toBe(-3);
+    });
   });
 
   describe("buildKharchaRunningTotals", () => {
@@ -282,6 +338,18 @@ describe("Broiler Business Formulas Unit Tests", () => {
       expect(rows[1].runningTotal).toBe(12000);
       expect(grandTotal).toBe(12000);
     });
+
+    it("sorts missing dates first and treats invalid amounts as 0", () => {
+      const { rows, grandTotal } = buildKharchaRunningTotals([
+        { amount: Number.NaN, date: "2026-11-02" },
+        { amount: 5 },
+        { amount: 3, date: "2026-11-01" },
+      ]);
+      expect(rows[0].amount).toBe(5);
+      expect(rows[1].runningTotal).toBe(8);
+      expect(rows[2].amount).toBe(0);
+      expect(grandTotal).toBe(8);
+    });
   });
 
   describe("calculateMedicineSheetStock", () => {
@@ -291,6 +359,27 @@ describe("Broiler Business Formulas Unit Tests", () => {
         [{ medicineName: "Electrolyte", quantity: 2 }],
       );
       expect(stock[0].balance).toBe(8);
+    });
+
+    it("skips blank names, merges case-insensitively, and creates out-only rows", () => {
+      const stock = calculateMedicineSheetStock(
+        [
+          { medicineName: "  ", quantity: 9 },
+          { medicineName: "Vitamins", quantity: Number.NaN },
+        ],
+        [
+          { medicineName: "vitamins", quantity: 2 },
+          { medicineName: "NewMed", quantity: 1 },
+          { medicineName: "", quantity: 4 },
+        ],
+      );
+      const vitamins = stock.find((s) => s.medicineName.toLowerCase() === "vitamins");
+      const neu = stock.find((s) => s.medicineName === "NewMed");
+      expect(vitamins?.received).toBe(0);
+      expect(vitamins?.out).toBe(2);
+      expect(vitamins?.balance).toBe(-2);
+      expect(neu?.received).toBe(0);
+      expect(neu?.out).toBe(1);
     });
   });
 
@@ -314,6 +403,19 @@ describe("Broiler Business Formulas Unit Tests", () => {
       const wage = calculateStaffWage(1000, 5, 0, 10000);
       expect(wage.grossWage).toBe(5000);
       expect(wage.netPayable).toBe(0);
+    });
+
+    it("uses default halfDays/advance and coerces invalid numeric inputs", () => {
+      const wage = calculateStaffWage(Number.NaN as any, Number.NaN as any);
+      expect(wage.grossWage).toBe(0);
+      expect(wage.advanceDeductions).toBe(0);
+      expect(wage.netPayable).toBe(0);
+    });
+  });
+
+  describe("calculateLivability edge branches", () => {
+    it("treats nullish remaining/sold as zero", () => {
+      expect(calculateLivabilityPercent(1000, null as any, undefined as any)).toBe(0);
     });
   });
 });

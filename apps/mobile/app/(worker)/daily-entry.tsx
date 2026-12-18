@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -22,190 +22,124 @@ import { bagsToKg } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { MORTALITY_REASONS } from "./today";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
+import {
+  WORKER_FEED_TYPE_SELECTOR_ENABLED,
+  WORKER_STOCK_INOUT_ENABLED,
+  WORKER_DAILY_EXTRA_FIELDS_ENABLED,
+  WORKER_SHIFT_TIME_ENABLED,
+} from "../../src/features/flags";
+import {
+  flockDayFromPlacement,
+  nextFlockDay,
+} from "../../src/components/worker/today/helpers";
+
+/** Prefer a real number (including 0); only show dash when missing. */
+function numOrDash(value: unknown): number | "—" {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = Number(value);
+  return Number.isFinite(n) ? n : "—";
+}
+
+/** E.S / culls for bird math — never double-count culls + customColumnES. */
+function esForBirds(r: any): number {
+  const culls = Number(r.culls);
+  const esCol = Number(r.customColumnES ?? r.esColumnValue ?? r.es);
+  const cullsOk = Number.isFinite(culls) && culls > 0 ? culls : 0;
+  const esOk = Number.isFinite(esCol) && esCol > 0 ? esCol : 0;
+  // Same notebook column conceptually — take the larger single value, not sum
+  return Math.max(cullsOk, esOk);
+}
+
+/**
+ * Close Birds = Open Birds − 24h Mort only.
+ * E.S is shown in its own column — do NOT subtract from Close Birds.
+ */
+function computeCloseBirds(birdsOpen: number, mort24h: number): number {
+  return Math.max(0, birdsOpen - mort24h);
+}
+
+/** Map API / offline daily-record payload → paper register table row */
+function mapDailyToRegisterRow(r: any, idx = 0) {
+  const feedDay = Number(
+    r.feedUsedDayShiftBags ?? r.feedDay ?? r.feedUsedDayBags ?? 0,
+  );
+  const feedNight = Number(
+    r.feedUsedNightShiftBags ?? r.feedNight ?? r.feedUsedNightBags ?? 0,
+  );
+  const feed24h = Number(
+    r.feedUsedBags ?? r.feed24h ?? feedDay + feedNight,
+  );
+  const mortDay = Number(
+    r.mortalityDayShift ?? r.mortDay ?? r.mortalityDay ?? 0,
+  );
+  const mortNight = Number(
+    r.mortalityNightShift ?? r.mortNight ?? r.mortalityNight ?? 0,
+  );
+  const mort24h = Number(
+    r.mortality24h ?? r.mortalityCount ?? r.mort24h ?? mortDay + mortNight,
+  );
+  const esNum = esForBirds(r);
+  const iso = String(r.date || "").slice(0, 10);
+  let dateLabel = iso;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const d = new Date(`${iso}T12:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      dateLabel = d.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "2-digit",
+      });
+    }
+  }
+  const remarks =
+    r.feedRemarks ||
+    (Number(r.feedReceivedBags) > 0
+      ? `+${r.feedReceivedBags} in`
+      : Number(r.feedTransferredOutBags) > 0
+        ? `-${r.feedTransferredOutBags} out`
+        : "");
+
+  let birdsOpen = numOrDash(r.openingBirds ?? r.birdsOpen);
+  let birdsClose = numOrDash(r.closingBirds ?? r.birdsClose);
+
+  // Prefer Open → Close. If only Close known, back into Open (mort only — E.S not in formula).
+  if (birdsOpen === "—" && birdsClose !== "—") {
+    birdsOpen = Math.max(0, Number(birdsClose) + mort24h);
+  }
+  // Always force Close = Open − 24h Mort (E.S stays in its own column)
+  if (typeof birdsOpen === "number") {
+    birdsClose = computeCloseBirds(birdsOpen, mort24h);
+  }
+
+  const dayNum = Number(r.ageInDays ?? r.dayNumber ?? r.day ?? 0);
+  const esVal = esNum > 0 ? esNum : "—";
+
+  return {
+    id: String(r.id || r._id || `${iso}-${idx}`),
+    date: dateLabel,
+    rawDate: iso,
+    day: dayNum > 0 ? dayNum : "—",
+    sfOpen: Number(r.openingFeedStockBags ?? r.sfOpen ?? 0),
+    feedDay,
+    feedNight,
+    feed24h,
+    totalFeed: Number(
+      r.cumulativeFeedBags ?? r.totalFeed ?? feed24h,
+    ),
+    sfClose: Number(r.closingFeedStockBags ?? r.sfClose ?? 0),
+    feedRemarks: remarks,
+    birdsOpen,
+    mortDay,
+    mortNight,
+    mort24h,
+    totalMort: Number(r.cumulativeMortality ?? r.totalMort ?? mort24h),
+    birdsClose,
+    es: esVal,
+  };
+}
 
 // Real flock historical sample rows matching the farm notebook (Photos 1 & 5)
-const SAMPLE_REGISTER_ROWS = [
-  {
-    date: "18-May-25",
-    day: 23,
-    sfOpen: 315,
-    feedDay: 19,
-    feedNight: 19,
-    feed24h: 38,
-    totalFeed: 508,
-    sfClose: 277,
-    feedRemarks: "",
-    birdsOpen: 19576,
-    mortDay: 15,
-    mortNight: 8,
-    mort24h: 23,
-    totalMort: 336,
-    birdsClose: 19553,
-    es: 5,
-  },
-  {
-    date: "19-May-25",
-    day: 24,
-    sfOpen: 277,
-    feedDay: 19,
-    feedNight: 20,
-    feed24h: 39,
-    totalFeed: 547,
-    sfClose: 238,
-    feedRemarks: "",
-    birdsOpen: 19553,
-    mortDay: 13,
-    mortNight: 17,
-    mort24h: 30,
-    totalMort: 366,
-    birdsClose: 19523,
-    es: "-",
-  },
-  {
-    date: "20-May-25",
-    day: 25,
-    sfOpen: 238,
-    feedDay: 20,
-    feedNight: 22,
-    feed24h: 42,
-    totalFeed: 589,
-    sfClose: 196,
-    feedRemarks: "",
-    birdsOpen: 19523,
-    mortDay: 45,
-    mortNight: 22,
-    mort24h: 67,
-    totalMort: 433,
-    birdsClose: 19456,
-    es: "-",
-  },
-  {
-    date: "21-May-25",
-    day: 26,
-    sfOpen: 196,
-    feedDay: 22,
-    feedNight: 23,
-    feed24h: 45,
-    totalFeed: 634,
-    sfClose: 151,
-    feedRemarks: "",
-    birdsOpen: 19456,
-    mortDay: 36,
-    mortNight: 36,
-    mort24h: 72,
-    totalMort: 505,
-    birdsClose: 19384,
-    es: "-",
-  },
-  {
-    date: "22-May-25",
-    day: 27,
-    sfOpen: 151,
-    feedDay: 23,
-    feedNight: 23,
-    feed24h: 46,
-    totalFeed: 680,
-    sfClose: 305,
-    feedRemarks: "+200 bags Crystal Grower",
-    birdsOpen: 19384,
-    mortDay: 45,
-    mortNight: 72,
-    mort24h: 117,
-    totalMort: 622,
-    birdsClose: 19267,
-    es: 25,
-  },
-  {
-    date: "23-May-25",
-    day: 28,
-    sfOpen: 305,
-    feedDay: 25,
-    feedNight: 24,
-    feed24h: 49,
-    totalFeed: 729,
-    sfClose: 356,
-    feedRemarks: "+100 Chenab Grower",
-    birdsOpen: 19267,
-    mortDay: 54,
-    mortNight: 78,
-    mort24h: 132,
-    totalMort: 754,
-    birdsClose: 19135,
-    es: 8,
-  },
-  {
-    date: "24-May-25",
-    day: 29,
-    sfOpen: 356,
-    feedDay: 25,
-    feedNight: 25,
-    feed24h: 50,
-    totalFeed: 779,
-    sfClose: 306,
-    feedRemarks: "",
-    birdsOpen: 19135,
-    mortDay: 54,
-    mortNight: 61,
-    mort24h: 115,
-    totalMort: 869,
-    birdsClose: 18935,
-    es: "-",
-  },
-  {
-    date: "25-May-25",
-    day: 30,
-    sfOpen: 306,
-    feedDay: 25,
-    feedNight: 25,
-    feed24h: 50,
-    totalFeed: 829,
-    sfClose: 181,
-    feedRemarks: "-75 bags out (Dr. Ahsan)",
-    birdsOpen: 18935,
-    mortDay: 56,
-    mortNight: 59,
-    mort24h: 115,
-    totalMort: 954,
-    birdsClose: 18820,
-    es: 85,
-  },
-  {
-    date: "26-May-25",
-    day: 31,
-    sfOpen: 181,
-    feedDay: 25,
-    feedNight: 25,
-    feed24h: 50,
-    totalFeed: 879,
-    sfClose: 131,
-    feedRemarks: "",
-    birdsOpen: 18820,
-    mortDay: 97,
-    mortNight: 70,
-    mort24h: 167,
-    totalMort: 1236,
-    birdsClose: 18653,
-    es: "-",
-  },
-  {
-    date: "27-May-25",
-    day: 32,
-    sfOpen: 131,
-    feedDay: 25,
-    feedNight: 25,
-    feed24h: 50,
-    totalFeed: 929,
-    sfClose: 23,
-    feedRemarks: "-58 bags out (Kunjah Farm)",
-    birdsOpen: 18653,
-    mortDay: 101,
-    mortNight: 90,
-    mort24h: 258,
-    totalMort: 1494,
-    birdsClose: 18395,
-    es: 67,
-  },
-];
+const SAMPLE_REGISTER_ROWS: any[] = [];
 
 export default function DailyEntryScreen() {
   const { colors, spacing, typography, borderRadius, mode } = useTheme();
@@ -221,7 +155,10 @@ export default function DailyEntryScreen() {
   const { shedId, shedName: currentShedName, isShed1 } = resolveWorkerShed(user);
 
   const [date, setDate] = useState(todayStr);
-  const [shift, setShift] = useState<"day" | "night" | "full">("day");
+  // Shift UI disabled → default full day so day+night fields both stay available
+  const [shift, setShift] = useState<"day" | "night" | "full">(
+    WORKER_SHIFT_TIME_ENABLED ? "day" : "full",
+  );
 
   // Show / Hide Fast Entry Form (expanded by default for quick logging)
   const [showEntryCard, setShowEntryCard] = useState(true);
@@ -248,11 +185,67 @@ export default function DailyEntryScreen() {
 
   const [activeReasonTarget, setActiveReasonTarget] = useState<"day" | "night" | null>(null);
   const [culls, setCulls] = useState("");
+  // Opening live birds — synced with Today page via shared AsyncStorage key
+  const [openingBirds, setOpeningBirds] = useState("");
 
   // Auto-load accurate Opening Stock from saved farm history / live calculations
   useEffect(() => {
     const loadOpeningStock = async () => {
       try {
+        // Opening birds priority:
+        // 1) shared live birds (from last daily/Today save) — skip mock 19135
+        // 2) real chooza log (not c-1 mock ids)
+        // 3) active batch birdsRemaining / chicksPlaced from API
+        const storedLiveBirds = await AsyncStorage.getItem(
+          `@broiler_farm_live_birds_${shedId}`,
+        );
+        const liveOk =
+          storedLiveBirds &&
+          !isNaN(parseInt(storedLiveBirds, 10)) &&
+          storedLiveBirds !== "19135" &&
+          parseInt(storedLiveBirds, 10) > 0;
+
+        if (liveOk) {
+          setOpeningBirds(storedLiveBirds!);
+        } else {
+          let resolved = "";
+          const storedChooza = await AsyncStorage.getItem(
+            `@broiler_farm_chooza_log_${shedId}`,
+          );
+          if (storedChooza) {
+            const parsed = JSON.parse(storedChooza);
+            const real = Array.isArray(parsed)
+              ? parsed.filter((r: any) => !String(r?.id || "").match(/^c-\d$/))
+              : [];
+            if (real.length > 0 && real[0]?.remainingBirds != null) {
+              resolved = `${real[0].remainingBirds}`;
+            }
+          }
+          if (!resolved && shedId) {
+            try {
+              const shedRes = await apiFetch(`/api/sheds/${shedId}`);
+              const batch =
+                shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+              // COMMENTED OUT — shed capacity fallback (caused false Open Birds e.g. 5500)
+              // shedRes?.data?.capacity
+              const birds =
+                batch?.birdsRemaining ?? batch?.chicksPlaced ?? null;
+              if (birds != null && Number(birds) > 0) {
+                resolved = `${Number(birds)}`;
+              }
+            } catch {
+              // ignore
+            }
+          }
+          if (resolved) {
+            setOpeningBirds(resolved);
+            await AsyncStorage.setItem(
+              `@broiler_farm_live_birds_${shedId}`,
+              resolved,
+            );
+          }
+        }
+
         const storedDailyClose = await AsyncStorage.getItem(`@broiler_farm_daily_closing_stock_${shedId}`);
         if (storedDailyClose && !isNaN(parseFloat(storedDailyClose))) {
           setOpeningStockBags(storedDailyClose);
@@ -271,7 +264,7 @@ export default function DailyEntryScreen() {
         console.warn("Error loading opening stock", err);
       }
 
-      setOpeningStockBags(isShed1 ? "191" : "0");
+      setOpeningStockBags("0");
     };
 
     loadOpeningStock();
@@ -280,6 +273,10 @@ export default function DailyEntryScreen() {
   // Paper column "E.S"
   const [customColumnES, setCustomColumnES] = useState("");
 
+  // Live register table rows (saved entries — not hardcoded sample)
+  const [registerRows, setRegisterRows] = useState<any[]>([]);
+
+  // starter/grower/finisher UI disabled via WORKER_FEED_TYPE_SELECTOR_ENABLED
   const [feedType, setFeedType] = useState<"starter" | "grower" | "finisher">(
     "grower",
   );
@@ -290,6 +287,7 @@ export default function DailyEntryScreen() {
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [batchId, setBatchId] = useState<string>("");
+  const [placementDateISO, setPlacementDateISO] = useState<string>("");
   const [savedOfflineNotice, setSavedOfflineNotice] = useState(false);
 
   // Catching calculator state (from bottom of paper register)
@@ -298,14 +296,24 @@ export default function DailyEntryScreen() {
 
   useEffect(() => {
     const fetchShedBatch = async () => {
-      const shedId = user?.assignedShedId || user?.shed?.id;
-      if (shedId) {
+      const sid = user?.assignedShedId || user?.shed?.id;
+      if (sid) {
         try {
-          const res = await apiFetch(`/api/sheds/${shedId}`);
+          const res = await apiFetch(`/api/sheds/${sid}`);
+          const batch =
+            res?.data?.activeBatch ||
+            res?.data?.currentBatch ||
+            null;
           if (res.success && res.data?.currentBatchId) {
             setBatchId(res.data.currentBatchId);
-          } else if (res.data?.activeBatch?._id) {
-            setBatchId(res.data.activeBatch._id);
+          } else if (batch?._id || batch?.id) {
+            setBatchId(String(batch._id || batch.id));
+          }
+          const place = String(
+            batch?.placementDate || batch?.startDate || "",
+          ).slice(0, 10);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(place)) {
+            setPlacementDateISO(place);
           }
         } catch {
           setBatchId("active-batch-offline");
@@ -314,6 +322,162 @@ export default function DailyEntryScreen() {
     };
     fetchShedBatch();
   }, [user]);
+
+  /** One entry per calendar day — today's row if already saved. */
+  const existingTodayEntry = useMemo(
+    () =>
+      registerRows.find(
+        (r) => String(r.rawDate || "").slice(0, 10) === date,
+      ) || null,
+    [registerRows, date],
+  );
+
+  /** Auto flock day: placement → Day N, else last entry + gap. */
+  const flockDay = useMemo(() => {
+    if (existingTodayEntry && typeof existingTodayEntry.day === "number") {
+      return existingTodayEntry.day;
+    }
+    if (placementDateISO) {
+      return flockDayFromPlacement(date, placementDateISO);
+    }
+    const prior = registerRows.find(
+      (r) =>
+        String(r.rawDate || "").slice(0, 10) < date &&
+        typeof r.day === "number" &&
+        r.day > 0,
+    );
+    if (prior) {
+      return nextFlockDay(
+        Number(prior.day),
+        String(prior.rawDate).slice(0, 10),
+        date,
+      );
+    }
+    return 1;
+  }, [existingTodayEntry, placementDateISO, date, registerRows]);
+
+  const loadRegisterRows = async () => {
+    try {
+      const cached = await OfflineStore.getLocalCache("DAILY_RECORD");
+      let rows: any[] = Array.isArray(cached) ? [...cached] : [];
+
+      // Merge server + local by date. Prefer local/offline when it is newer
+      // or has bird fields — otherwise a stale server row hides the just-saved entry.
+      if (shedId) {
+        try {
+          const res = await apiFetch(
+            `/api/daily-records?shedId=${encodeURIComponent(shedId)}`,
+          );
+          if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+            const byDate = new Map<string, any>();
+            for (const r of res.data) {
+              const k = String(r.date || "").slice(0, 10);
+              if (k) byDate.set(k, { ...r, _fromServer: true });
+            }
+            for (const r of rows) {
+              const k = String(r.date || "").slice(0, 10);
+              if (!k) continue;
+              const existing = byDate.get(k);
+              const localHasBirds =
+                r.openingBirds != null ||
+                r.closingBirds != null ||
+                r.isOffline;
+              const serverMissingBirds =
+                existing &&
+                existing.openingBirds == null &&
+                existing.closingBirds == null;
+              if (
+                !existing ||
+                r.isOffline ||
+                localHasBirds && serverMissingBirds
+              ) {
+                byDate.set(k, r);
+              }
+            }
+            rows = Array.from(byDate.values());
+          }
+        } catch {
+          // keep offline cache
+        }
+      }
+
+      // Filter to this shed when shedId present on payload
+      if (shedId) {
+        rows = rows.filter(
+          (r) =>
+            !r.shedId ||
+            String(r.shedId) === String(shedId) ||
+            String(r.shedId?._id || r.shedId?.id || "") === String(shedId),
+        );
+      }
+
+      rows.sort((a, b) =>
+        String(b.date || "").localeCompare(String(a.date || "")),
+      );
+      let mapped = rows.map((r, i) => mapDailyToRegisterRow(r, i));
+
+      // Chain missing open birds oldest → newest; Close always recomputed from Open
+      const sharedLive = await AsyncStorage.getItem(
+        `@broiler_farm_live_birds_${shedId}`,
+      );
+      const sharedLiveNum = sharedLive ? parseInt(sharedLive, 10) : NaN;
+      const asc = [...mapped].sort((a, b) =>
+        String(a.rawDate || "").localeCompare(String(b.rawDate || "")),
+      );
+      let running: number | null = null;
+      for (const row of asc) {
+        const mort = Number(row.mort24h) || 0;
+        if (typeof row.birdsOpen === "number") {
+          running = row.birdsOpen;
+        } else if (running != null) {
+          row.birdsOpen = running;
+        }
+        if (typeof row.birdsOpen === "number") {
+          row.birdsClose = computeCloseBirds(row.birdsOpen, mort);
+          running = row.birdsClose;
+        }
+      }
+
+      // Latest row only: if Open still missing, seed from Today live-birds badge
+      const newest = asc[asc.length - 1];
+      if (
+        newest &&
+        newest.birdsOpen === "—" &&
+        Number.isFinite(sharedLiveNum) &&
+        sharedLiveNum > 0
+      ) {
+        const mort = Number(newest.mort24h) || 0;
+        // sharedLive is last Close → today's Open
+        newest.birdsOpen = sharedLiveNum;
+        newest.birdsClose = computeCloseBirds(sharedLiveNum, mort);
+      }
+
+      mapped = mapped.map((r) => {
+        const fixed = asc.find((a) => a.id === r.id);
+        return fixed || r;
+      });
+
+      setRegisterRows(mapped);
+
+      // Keep form opening birds in sync with latest close / Today badge
+      const latest = mapped[0];
+      if (latest && typeof latest.birdsClose === "number") {
+        setOpeningBirds(String(latest.birdsClose));
+        await AsyncStorage.setItem(
+          `@broiler_farm_live_birds_${shedId}`,
+          String(latest.birdsClose),
+        );
+      } else if (Number.isFinite(sharedLiveNum) && sharedLiveNum > 0) {
+        setOpeningBirds(String(sharedLiveNum));
+      }
+    } catch (err) {
+      console.warn("loadRegisterRows failed", err);
+    }
+  };
+
+  useEffect(() => {
+    loadRegisterRows();
+  }, [shedId]);
 
   // 24h Totals
   const numFeedDay = parseFloat(feedDayBags) || 0;
@@ -334,11 +498,21 @@ export default function DailyEntryScreen() {
       : shift === "night"
         ? numMortNight
         : numMortDay + numMortNight;
+  const numCulls = parseInt(culls, 10) || 0;
+  const numEsCol = customColumnES !== "" ? parseFloat(customColumnES) || 0 : 0;
+  const numOpeningBirds = parseInt(openingBirds, 10) || 0;
+  // Close = Open − 24h Mort only (E.S / culls not deducted from surviving KPI — REQ-CHO-01)
+  const numClosingBirds = computeCloseBirds(numOpeningBirds, totalMort24h);
 
   // Stock Reconciliation
   const numOpening = parseFloat(openingStockBags) || 0;
-  const numReceived = parseFloat(receivedBags) || 0;
-  const numTransferOut = parseFloat(transferredOutBags) || 0;
+  // Stock IN/OUT UI disabled — keep movement at 0 so closing math stays opening − used
+  const numReceived = WORKER_STOCK_INOUT_ENABLED
+    ? parseFloat(receivedBags) || 0
+    : 0;
+  const numTransferOut = WORKER_STOCK_INOUT_ENABLED
+    ? parseFloat(transferredOutBags) || 0
+    : 0;
   const expectedClosing = Math.max(
     0,
     numOpening - totalFeed24h + numReceived - numTransferOut,
@@ -368,13 +542,20 @@ export default function DailyEntryScreen() {
       return;
     }
 
+    // 1 din = 1 entry: same date upserts (same id). Block only if somehow invalid.
+    const isUpdate = !!existingTodayEntry;
+
     setLoading(true);
+
+    const ageInDays = flockDay;
 
     const payload = {
       batchId: batchId || "batch-active",
       shedId,
       date,
       shift,
+      ageInDays,
+      dayNumber: ageInDays,
       feedUsedDayShiftBags: shift === "night" ? 0 : numFeedDay,
       feedUsedNightShiftBags: shift === "day" ? 0 : numFeedNight,
       feedUsedBags: totalFeed24h,
@@ -389,53 +570,99 @@ export default function DailyEntryScreen() {
       mortalityNightShift: shift === "day" ? 0 : numMortNight,
       mortalityNightCause: mortNightCause.trim(),
       mortalityCount: totalMort24h,
-      culls: parseInt(culls, 10) || 0,
-      customColumnES: customColumnES !== "" ? parseFloat(customColumnES) : null,
+      mortality24h: totalMort24h,
+      // Keep culls and E.S. as separate columns; surviving KPI does not deduct E.S. (REQ-CHO-01)
+      culls: numCulls,
+      openingBirds: numOpeningBirds,
+      closingBirds: numClosingBirds,
+      customColumnES: numEsCol > 0 ? numEsCol : null,
       feedType,
       waterLiters: parseFloat(waterLiters) || 0,
       minTemp: parseFloat(minTemp) || 24,
       maxTemp: parseFloat(maxTemp) || 30,
       litterCondition: litter,
       notes: notes.trim(),
+      clientUpdatedAt: new Date().toISOString(),
+      isOffline: true,
     };
 
     try {
-      await OfflineStore.enqueueMutation("DAILY_RECORD", "CREATE", payload);
+      const recordId = `daily_${date}_${shedId || "shed"}`;
+      await OfflineStore.enqueueMutation("DAILY_RECORD", "CREATE", {
+        ...payload,
+        id: recordId,
+        _id: recordId,
+      });
       await AsyncStorage.setItem(
-        "@broiler_farm_daily_closing_stock",
+        `@broiler_farm_daily_closing_stock_${shedId}`,
         `${reportedClosingNum}`,
       );
+      // Sync live birds with Today / Ledger badges (closing stock already saved above)
+      if (numClosingBirds > 0 || numOpeningBirds > 0) {
+        await AsyncStorage.setItem(
+          `@broiler_farm_live_birds_${shedId}`,
+          `${numClosingBirds}`,
+        );
+        setOpeningBirds(`${numClosingBirds}`);
+      }
       setSavedOfflineNotice(true);
 
-      if (token && user) {
-        syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
-          console.warn("Background sync", e),
+      // Optimistic table update — show the saved row immediately
+      const optimistic = mapDailyToRegisterRow(
+        { ...payload, id: recordId, _id: recordId },
+        0,
+      );
+      setRegisterRows((prev) => {
+        const rest = prev.filter(
+          (r) => String(r.rawDate || "").slice(0, 10) !== date,
         );
+        return [optimistic, ...rest];
+      });
+
+      // Then reconcile from cache/server (local wins for this date)
+      await loadRegisterRows();
+
+      if (token && user) {
+        syncWithServer(API_BASE_URL, token, user.id)
+          .then(() => loadRegisterRows())
+          .catch((e) => console.warn("Background sync", e));
       }
 
       showToast({
         type: "success",
-        title: "Rozana Khata Mehfooz Ho Gaya!",
-        message: `Tareekh ${date} ka khata kamyabi se save ho chuka hai.`,
+        title: isUpdate
+          ? tx("Aaj ki entry update ho gayi", "Today's entry updated")
+          : tx("Rozana Khata Mehfooz Ho Gaya!", "Daily record saved!"),
+        message: tx(
+          `Day ${ageInDays} · ${date} (1 entry / day)`,
+          `Day ${ageInDays} · ${date} (1 din = 1 entry)`,
+        ),
       });
 
-      Alert.alert(
-        tx("Saved", "Mehfooz Ho Gaya!"),
-        tx("Daily register entry saved successfully.", "Rozana khata kamyabi se phone mein mehfooz ho gaya hai."),
-        [
-          {
-            text: tx("OK", "Theek Hai"),
-            onPress: () => router.replace("/(worker)/today"),
-          },
-        ],
-      );
+      try {
+        Alert.alert(
+          isUpdate
+            ? tx("Updated", "Update Ho Gaya")
+            : tx("Saved", "Mehfooz Ho Gaya!"),
+          tx(
+            `Day ${ageInDays} saved. Only one entry allowed per day — saving again updates today's row.`,
+            `Day ${ageInDays} save ho gaya. Ek din mein ek hi entry — dobara save se aaj ki row update hoti hai.`,
+          ),
+        );
+      } catch {
+        // Alert unavailable in some Jest/web hosts
+      }
     } catch (err: any) {
       showToast({
         type: "error",
         title: "Save Failed",
         message: err.message || "Failed to save daily entry",
       });
-      Alert.alert("Error", err.message || "Failed to save entry");
+      try {
+        Alert.alert("Error", err.message || "Failed to save entry");
+      } catch {
+        // Alert unavailable in some Jest/web hosts
+      }
     } finally {
       setLoading(false);
     }
@@ -581,12 +808,35 @@ export default function DailyEntryScreen() {
                   {tx("Today's Daily Entry", "Aaj Ki Rozana Entry")}
                 </Text>
               </View>
-
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: colors.textSecondary,
+                  marginTop: 4,
+                  fontWeight: "600",
+                }}
+              >
+                {tx(`Flock Day ${flockDay}`, `Flock Day ${flockDay}`)}
+                {" · "}
+                {date}
+                {existingTodayEntry
+                  ? tx(" · already saved (will update)", " · pehle save (update hogi)")
+                  : tx(" · 1 entry / day", " · 1 din = 1 entry")}
+              </Text>
             </View>
-            <Badge label={tx("Active Shed", "Active Shed")} variant="info" size="sm" />
+            <Badge
+              label={
+                existingTodayEntry
+                  ? tx("Update today", "Aaj update")
+                  : tx(`Day ${flockDay}`, `Day ${flockDay}`)
+              }
+              variant={existingTodayEntry ? "warning" : "info"}
+              size="sm"
+            />
           </View>
 
-          {/* Shift Switcher */}
+          {/* Shift Switcher — COMMENTED OUT when WORKER_SHIFT_TIME_ENABLED=false */}
+          {WORKER_SHIFT_TIME_ENABLED ? (
           <View style={[styles.shiftRow, { marginVertical: spacing.sm }]}>
             {[
               { key: "day", label: tx("Day Shift", "Din Ka Shift") },
@@ -619,6 +869,7 @@ export default function DailyEntryScreen() {
               </TouchableOpacity>
             ))}
           </View>
+          ) : null}
 
           {/* 1. Feed & Mortality Quick Inputs Side-by-Side */}
           <View style={styles.twoColumnGrid}>
@@ -642,7 +893,8 @@ export default function DailyEntryScreen() {
                 </Text>
               </View>
 
-              {/* Feed Type Selector */}
+              {/* Feed Type Selector (starter/grower/finisher) — COMMENTED OUT when WORKER_FEED_TYPE_SELECTOR_ENABLED=false */}
+              {WORKER_FEED_TYPE_SELECTOR_ENABLED ? (
               <View style={styles.selectorRow}>
                 {(["starter", "grower", "finisher"] as const).map((type) => (
                   <TouchableOpacity
@@ -671,6 +923,7 @@ export default function DailyEntryScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+              ) : null}
 
               {(shift === "day" || shift === "full") && (
                 <View style={{ marginVertical: 4 }}>
@@ -912,12 +1165,14 @@ export default function DailyEntryScreen() {
                   fontSize: 13,
                 }}
               >
-                {tx("Feed Stock & Movement", "Khorak Ka Stock Aur Khata")}
+                {WORKER_STOCK_INOUT_ENABLED
+                  ? tx("Feed Stock & Movement", "Khorak Ka Stock Aur Khata")
+                  : tx("Feed Stock", "Khorak Ka Stock")}
               </Text>
             </View>
 
             <View style={styles.stockRow}>
-              <View style={{ flex: 1, marginRight: 6 }}>
+              <View style={{ flex: 1, marginRight: WORKER_STOCK_INOUT_ENABLED ? 6 : 0 }}>
                 <Input
                   testID="feed-opening-input"
                   label={tx("Opening Stock", "Shuru Stock")}
@@ -927,26 +1182,31 @@ export default function DailyEntryScreen() {
                   keyboardType="numeric"
                 />
               </View>
-              <View style={{ flex: 1, marginRight: 6 }}>
-                <Input
-                  testID="feed-received-input"
-                  label={tx("+ Stock IN", "+ Feed Aayi")}
-                  placeholder="0"
-                  value={receivedBags}
-                  onChangeText={setReceivedBags}
-                  keyboardType="numeric"
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Input
-                  testID="feed-transfer-out-input"
-                  label={tx("- Stock OUT", "- Feed Bheji")}
-                  placeholder="0"
-                  value={transferredOutBags}
-                  onChangeText={setTransferredOutBags}
-                  keyboardType="numeric"
-                />
-              </View>
+              {/* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — + Stock IN / - Stock OUT */}
+              {WORKER_STOCK_INOUT_ENABLED ? (
+                <>
+                  <View style={{ flex: 1, marginRight: 6 }}>
+                    <Input
+                      testID="feed-received-input"
+                      label={tx("+ Stock IN", "+ Feed Aayi")}
+                      placeholder="0"
+                      value={receivedBags}
+                      onChangeText={setReceivedBags}
+                      keyboardType="numeric"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      testID="feed-transfer-out-input"
+                      label={tx("- Stock OUT", "- Feed Bheji")}
+                      placeholder="0"
+                      value={transferredOutBags}
+                      onChangeText={setTransferredOutBags}
+                      keyboardType="numeric"
+                    />
+                  </View>
+                </>
+              ) : null}
             </View>
 
             <Input
@@ -990,6 +1250,8 @@ export default function DailyEntryScreen() {
                   keyboardType="numeric"
                 />
               </View>
+              {/* COMMENTED OUT when WORKER_DAILY_EXTRA_FIELDS_ENABLED=false — Water Consumed */}
+              {WORKER_DAILY_EXTRA_FIELDS_ENABLED ? (
               <View style={{ flex: 1 }}>
                 <Input
                   testID="water-liters-input"
@@ -1001,9 +1263,11 @@ export default function DailyEntryScreen() {
                   suffix={tx("L", "Litre")}
                 />
               </View>
+              ) : null}
             </View>
 
-            {/* Hidden/minimal environment inputs to maintain full backward compatibility */}
+            {/* COMMENTED OUT when WORKER_DAILY_EXTRA_FIELDS_ENABLED=false — Min/Max Temp */}
+            {WORKER_DAILY_EXTRA_FIELDS_ENABLED ? (
             <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
               <View style={{ flex: 1 }}>
                 <Input
@@ -1024,6 +1288,7 @@ export default function DailyEntryScreen() {
                 />
               </View>
             </View>
+            ) : null}
 
             <Input
               testID="daily-notes-input"
@@ -1077,7 +1342,11 @@ export default function DailyEntryScreen() {
               {tx("Farm notebook ledger • Daily flock intake & consumption", "Notebook khata • Choozay ki rozana aamad aur kharch")}
             </Text>
           </View>
-          <Badge label={tx("Days 1 - 45", "Din 1 - 45")} variant="neutral" size="sm" />
+          <Badge
+            label={`${registerRows.length} ${tx("rows", "rows")}`}
+            variant="neutral"
+            size="sm"
+          />
         </View>
 
         {/* Horizontal Scroll Table */}
@@ -1113,9 +1382,11 @@ export default function DailyEntryScreen() {
               <View style={[styles.cellHeader, { width: 75 }]}>
                 <Text style={styles.headerTextLight}>{tx("SF (Close)", "SF (Baqi)")}</Text>
               </View>
+              {WORKER_STOCK_INOUT_ENABLED ? (
               <View style={[styles.cellHeader, { width: 140 }]}>
                 <Text style={styles.headerTextLight}>{tx("Stock IN / OUT", "Aamad / Rawangi")}</Text>
               </View>
+              ) : null}
               <View style={[styles.cellHeader, { width: 85 }]}>
                 <Text style={styles.headerTextLight}>{tx("Open Birds", "Shuru Chooza")}</Text>
               </View>
@@ -1139,9 +1410,10 @@ export default function DailyEntryScreen() {
               </View>
             </View>
 
-            {/* Table Rows: Ruled ledger style */}
-            {isShed1 && SAMPLE_REGISTER_ROWS.map((row, idx) => {
-              const isToday = row.day === 28;
+            {/* Table Rows: live saved daily records */}
+            {registerRows.map((row, idx) => {
+              const isToday =
+                String(row.rawDate || "").slice(0, 10) === todayStr;
               const rowBg = isToday
                 ? (mode === "dark" ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5")
                 : idx % 2 === 0
@@ -1150,7 +1422,7 @@ export default function DailyEntryScreen() {
 
               return (
                 <View
-                  key={row.day}
+                  key={row.id || `${row.rawDate}-${idx}`}
                   style={[
                     styles.tableRow,
                     {
@@ -1211,6 +1483,7 @@ export default function DailyEntryScreen() {
                   <View style={[styles.cell, { width: 75, borderColor: colors.border }]}>
                     <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.sfClose}</Text>
                   </View>
+                  {WORKER_STOCK_INOUT_ENABLED ? (
                   <View style={[styles.cell, { width: 140, borderColor: colors.border }]}>
                     <Text
                       numberOfLines={1}
@@ -1219,6 +1492,7 @@ export default function DailyEntryScreen() {
                       {row.feedRemarks || "-"}
                     </Text>
                   </View>
+                  ) : null}
                   <View style={[styles.cell, { width: 85, borderColor: colors.border }]}>
                     <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.birdsOpen}</Text>
                   </View>
@@ -1264,20 +1538,24 @@ export default function DailyEntryScreen() {
               );
             })}
 
-            {!isShed1 && (
+            {registerRows.length === 0 ? (
               <View style={{ padding: 24, alignItems: "center", justifyContent: "center", width: 800 }}>
                 <MaterialCommunityIcons name="information-outline" size={24} color={colors.textSecondary} />
                 <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 6, fontWeight: "600" }}>
-                  {tx(`${currentShedName} is empty. No daily records yet.`, `${currentShedName} khali hai. Rozana ka koi record nahi.`)}
+                  {tx(
+                    `${currentShedName}: no daily records yet. Save an entry above.`,
+                    `${currentShedName}: abhi koi rozana record nahi. Upar se save karo.`,
+                  )}
                 </Text>
               </View>
-            )}
+            ) : null}
           </View>
         </ScrollView>
 
         {/* ========================================================================= */}
-        {/* BOTTOM CATCHING / LIFTING CALCULATOR (MATCHING PHOTOS 1 & 5 NOTEBOOK NOTE) */}
+        {/* CATCHING / SALES CALCULATOR — COMMENTED OUT when WORKER_DAILY_EXTRA_FIELDS_ENABLED=false */}
         {/* ========================================================================= */}
+        {WORKER_DAILY_EXTRA_FIELDS_ENABLED ? (
         <View
           style={[
             styles.catchingCard,
@@ -1366,6 +1644,7 @@ export default function DailyEntryScreen() {
             )}
           </Text>
         </View>
+        ) : null}
       </View>
 
       {/* Mortality Reason Dropdown Modal */}

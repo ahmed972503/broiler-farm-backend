@@ -10,16 +10,167 @@ export function getTodayISO(): string {
   return `${year}-${month}-${day}`;
 }
 
-export function calculateFlockDay(iso: string): string {
-  const parts = iso.split("-").map(Number);
-  if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
-    const selectedUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
-    const baseUtc = Date.UTC(2026, 10, 23);
-    const diffDays = Math.round((selectedUtc - baseUtc) / (1000 * 3600 * 24));
-    const calculatedDay = Math.max(1, 28 + diffDays);
-    return `${calculatedDay}`;
+/** Calendar-day difference: laterISO − earlierISO (can be negative). */
+export function daysBetweenISO(laterISO: string, earlierISO: string): number {
+  const a = String(laterISO || "").slice(0, 10).split("-").map(Number);
+  const b = String(earlierISO || "").slice(0, 10).split("-").map(Number);
+  if (a.length !== 3 || b.length !== 3) return 0;
+  if (a.some((n) => isNaN(n)) || b.some((n) => isNaN(n))) return 0;
+  const laterUtc = Date.UTC(a[0], a[1] - 1, a[2]);
+  const earlierUtc = Date.UTC(b[0], b[1] - 1, b[2]);
+  return Math.round((laterUtc - earlierUtc) / (1000 * 3600 * 24));
+}
+
+/**
+ * Flock day from placement date: placement day = Day 1.
+ * Falls back to 1 when placement is missing.
+ */
+export function flockDayFromPlacement(
+  entryISO: string,
+  placementISO?: string | null,
+): number {
+  if (!placementISO) return 1;
+  return Math.max(1, daysBetweenISO(entryISO, placementISO) + 1);
+}
+
+/**
+ * Auto-increment flock day from the last saved entry.
+ * Same calendar date → same day number (one entry / day upsert).
+ * Later date → lastDay + day gap (at least +1).
+ */
+export function nextFlockDay(
+  lastDay: number,
+  lastDateISO: string,
+  entryISO: string,
+): number {
+  const last = Math.max(1, Number(lastDay) || 1);
+  if (!lastDateISO || !entryISO) return last;
+  if (String(entryISO).slice(0, 10) === String(lastDateISO).slice(0, 10)) {
+    return last;
   }
-  return "29";
+  const diff = daysBetweenISO(entryISO, lastDateISO);
+  if (diff <= 0) return last;
+  return last + diff;
+}
+
+/**
+ * Resolve flock day for a calendar date.
+ * Always prefers real placementDate when available (Day 1 = placement day).
+ * Without placement, falls back to lastEntry + nextFlockDay, else "1".
+ * (Old Nov-2026 demo base removed — it caused Day 50 vs Day 29 mismatches.)
+ */
+export function calculateFlockDay(
+  iso: string,
+  placementISO?: string | null,
+  lastEntry?: { dayNumber?: number; date?: string } | null,
+): string {
+  if (placementISO) {
+    return `${flockDayFromPlacement(iso, placementISO)}`;
+  }
+  if (lastEntry?.dayNumber) {
+    return `${nextFlockDay(
+      Number(lastEntry.dayNumber) || 1,
+      toDateKey(String(lastEntry.date || "")),
+      iso,
+    )}`;
+  }
+  return "1";
+}
+
+/** True when local Today feed cache is stale / corrupt vs live flock. */
+export function isStaleFeedCache(
+  rows: Array<{ remainingBags?: number; date?: string; sfOpen?: number }> | null | undefined,
+  placementISO?: string | null,
+): boolean {
+  if (!rows || rows.length === 0) return true;
+  if (rows.some((r) => Number(r.remainingBags) < 0 || Number(r.sfOpen) < 0)) {
+    return true;
+  }
+  if (placementISO) {
+    const place = String(placementISO).slice(0, 10);
+    // Any row dated before placement → leftover notebook/demo cache
+    if (rows.some((r) => toDateKey(String(r.date || "")) < place)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Old demo / notebook bird counts that must never override live flock. */
+const KNOWN_STALE_BIRD_COUNTS = new Set([19135, 19480, 19888, 19887, 19744]);
+
+/**
+ * True when local chooza/live-birds cache disagrees with the active flock on server.
+ * Examples: LIVE BIRDS 19480 while admin shows 5413 (placed 5500).
+ */
+export function isStaleChoozaCache(
+  rows:
+    | Array<{ remainingBirds?: number; chicksPlaced?: number; date?: string }>
+    | null
+    | undefined,
+  opts?: {
+    chicksPlaced?: number | null;
+    serverBirdsRemaining?: number | null;
+    placementISO?: string | null;
+    storedLiveBirds?: string | null;
+  },
+): boolean {
+  const placed = Number(opts?.chicksPlaced) || 0;
+  const serverLive = opts?.serverBirdsRemaining;
+  const storedLive = opts?.storedLiveBirds
+    ? parseInt(String(opts.storedLiveBirds), 10)
+    : NaN;
+
+  if (KNOWN_STALE_BIRD_COUNTS.has(storedLive)) return true;
+  if (!rows || rows.length === 0) {
+    // Empty log but stale stored live badge still counts as stale
+    return Number.isFinite(storedLive) && storedLive > 0
+      ? placed > 0 && storedLive > placed
+      : true;
+  }
+
+  const latest = Number(rows[0]?.remainingBirds);
+  if (KNOWN_STALE_BIRD_COUNTS.has(latest)) return true;
+  if (placed > 0 && Number.isFinite(latest) && latest > placed) return true;
+  if (placed > 0 && Number.isFinite(storedLive) && storedLive > placed) {
+    return true;
+  }
+  if (
+    serverLive != null &&
+    Number(serverLive) > 0 &&
+    Number.isFinite(latest) &&
+    latest !== Number(serverLive)
+  ) {
+    // Local ledger out of sync with admin/server remaining
+    return true;
+  }
+  if (opts?.placementISO) {
+    const place = String(opts.placementISO).slice(0, 10);
+    if (rows.some((r) => toDateKey(String(r.date || "")) < place)) return true;
+  }
+  return false;
+}
+
+/**
+ * Keep one row per calendar date (first wins — callers should sort newest-first).
+ */
+export function dedupeByDateKey<T extends { date?: string }>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const row of rows) {
+    const key = toDateKey(String(row?.date || ""));
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out;
+}
+
+/** Normalize Today table dates ("23-Nov-2026") or ISO to YYYY-MM-DD. */
+export function toDateKey(raw: string): string {
+  const s = String(raw || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return formattedDateToISO(s).slice(0, 10);
 }
 
 export function isoToFormattedDate(iso: string): string {

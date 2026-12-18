@@ -1,0 +1,5 @@
+﻿Command: npm run test:shared (packages/shared jest --coverage)
+Exit: 0
+Tests: 74 passed / 74 total
+Coverage: Statements 100%, Branches 89.71% (218/243), Functions 100%, Lines 100%
+Threshold: branches 85% — MET

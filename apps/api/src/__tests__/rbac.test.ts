@@ -12,6 +12,8 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
   let app: Express;
   let adminToken: string;
   let worker1Token: string;
+  let adminUserId: string;
+  let workerUserId: string;
   let shed1Id: string;
   let shed2Id: string;
   let batch1Id: string;
@@ -29,16 +31,17 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
   beforeEach(async () => {
     await clearDatabase();
 
-    // Create Shed 1 & Shed 2
+    // Use high shed numbers to avoid colliding with live Neon sheds 1–6
+    const suffix = Date.now() % 100000;
     const shed1 = await Shed.create({
-      name: "Shed 1",
-      shedNumber: 1,
+      name: `RBAC Test Shed A ${suffix}`,
+      shedNumber: 900000 + (suffix % 1000),
       capacity: 5000,
       status: "active",
     });
     const shed2 = await Shed.create({
-      name: "Shed 2",
-      shedNumber: 2,
+      name: `RBAC Test Shed B ${suffix}`,
+      shedNumber: 901000 + (suffix % 1000),
       capacity: 5000,
       status: "active",
     });
@@ -79,21 +82,23 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
     shed2.currentBatchId = batch2._id as any;
     await shed2.save();
 
-    // Admin user
+    // Unique usernames so tests do not collide with live Neon users (admin/worker1)
+    const adminUser = `rbac_admin_${suffix}`;
+    const workerUser = `rbac_worker_${suffix}`;
     const adminPassHash = await bcrypt.hash("admin123", 10);
-    await User.create({
-      username: "admin",
+    const adminDoc = await User.create({
+      username: adminUser,
       passwordHash: adminPassHash,
       name: "Owner Admin",
       phone: "03001111111",
       role: "admin",
       isActive: true,
     });
+    adminUserId = String(adminDoc._id || adminDoc.id);
 
-    // Worker 1 (assigned to Shed 1 ONLY)
     const workerPassHash = await bcrypt.hash("worker123", 10);
-    await User.create({
-      username: "worker1",
+    const workerDoc = await User.create({
+      username: workerUser,
       passwordHash: workerPassHash,
       name: "Worker Shed 1",
       phone: "03002222222",
@@ -101,15 +106,16 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
       assignedShedId: shed1._id,
       isActive: true,
     });
+    workerUserId = String(workerDoc._id || workerDoc.id);
 
     const adminLogin = await request(app)
       .post("/api/auth/login")
-      .send({ username: "admin", password: "admin123" });
+      .send({ username: adminUser, password: "admin123" });
     adminToken = adminLogin.body.data.accessToken;
 
     const workerLogin = await request(app)
       .post("/api/auth/login")
-      .send({ username: "worker1", password: "worker123" });
+      .send({ username: workerUser, password: "worker123" });
     worker1Token = workerLogin.body.data.accessToken;
   });
 
@@ -203,7 +209,7 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
       maxTemp: 31,
       litterCondition: "normal",
       isLocked: true,
-      createdBy: (await User.findOne({ username: "worker1" }))!._id,
+      createdBy: workerUserId as any,
     });
 
     const editRes = await request(app)
@@ -230,5 +236,74 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
 
     expect(reEditRes.status).toBe(200);
     expect(reEditRes.body.data.mortalityCount).toBe(4);
+  });
+
+  it("forbids worker GET /sheds/:id for another shed (params.id hardening)", async () => {
+    const res = await request(app)
+      .get(`/api/sheds/${shed2Id}`)
+      .set("Authorization", `Bearer ${worker1Token}`);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toContain("assigned shed");
+  });
+
+  it("allows worker GET /sheds/:id for assigned shed", async () => {
+    const res = await request(app)
+      .get(`/api/sheds/${shed1Id}`)
+      .set("Authorization", `Bearer ${worker1Token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+  });
+
+  it("forbids worker weight create without shedId/batchId context", async () => {
+    const res = await request(app)
+      .post("/api/weights")
+      .set("Authorization", `Bearer ${worker1Token}`)
+      .send({
+        date: "2026-03-10",
+        ageInDays: 10,
+        sampleSize: 50,
+        averageWeightGrams: 280,
+      });
+
+    expect([400, 403]).toContain(res.status);
+    expect(res.status).not.toBe(201);
+  });
+
+  it("forbids worker from updating another shed daily record by id alone", async () => {
+    const foreign = await DailyRecord.create({
+      batchId: batch2Id,
+      shedId: shed2Id,
+      date: "2026-03-06",
+      ageInDays: 1,
+      mortalityCount: 1,
+      culls: 0,
+      feedUsedBags: 4,
+      feedUsedKg: 200,
+      feedType: "starter",
+      waterLiters: 300,
+      minTemp: 24,
+      maxTemp: 31,
+      litterCondition: "normal",
+      isLocked: false,
+      createdBy: adminUserId as any,
+    });
+
+    const res = await request(app)
+      .put(`/api/daily-records/${foreign._id}`)
+      .set("Authorization", `Bearer ${worker1Token}`)
+      .send({ mortalityCount: 99 });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/assigned shed|Forbidden/i);
+  });
+
+  it("allows admin GET any shed", async () => {
+    const res = await request(app)
+      .get(`/api/sheds/${shed2Id}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
   });
 });

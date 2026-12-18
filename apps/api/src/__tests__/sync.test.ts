@@ -44,17 +44,18 @@ describe("Offline-First Sync Engine Integration Tests", () => {
   beforeEach(async () => {
     await clearDatabase();
 
-    // Create Shed 1 & Batch 1
+    // Unique fixtures avoid collisions with initNeonDatabase seed sheds 1–5 / worker1
+    const suffix = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const shed = await Shed.create({
-      name: "Shed 1",
-      shedNumber: 1,
+      name: `Sync Test Shed ${suffix}`,
+      shedNumber: 800000 + (Date.now() % 100000),
       capacity: 5000,
       status: "active",
     });
     shed1Id = shed._id.toString();
 
     const batch = await Batch.create({
-      batchNumber: "FLOCK-SYNC-TEST",
+      batchNumber: `FLOCK-SYNC-TEST-${suffix}`,
       shedId: shed._id,
       chicksPlaced: 5000,
       placementDate: "2026-03-01",
@@ -80,11 +81,12 @@ describe("Offline-First Sync Engine Integration Tests", () => {
     staff1Id = staff._id.toString();
 
     // Create Worker User
+    const workerUsername = `sync_worker_${suffix}`;
     const workerPassHash = await bcrypt.hash("worker123", 10);
     const worker = await User.create({
-      username: "worker1",
+      username: workerUsername,
       passwordHash: workerPassHash,
-      name: "Worker 1",
+      name: "Worker Sync Test",
       phone: "03001234567",
       role: "worker",
       assignedShedId: shed._id,
@@ -94,13 +96,14 @@ describe("Offline-First Sync Engine Integration Tests", () => {
 
     const loginRes = await request(app)
       .post("/api/auth/login")
-      .send({ username: "worker1", password: "worker123" });
+      .send({ username: workerUsername, password: "worker123" });
     workerToken = loginRes.body.data.accessToken;
   });
 
   it("processes offline sync packet, persists mutations, and enforces idempotency", async () => {
-    const clientMutationId1 = "c8d62638-3482-4f3a-9e12-b1b51db8f801";
-    const clientMutationId2 = "c8d62638-3482-4f3a-9e12-b1b51db8f802";
+    // Unique per run — broiler_test retains AuditLog; fixed UUIDs short-circuit create
+    const clientMutationId1 = `c8d62638-3482-4f3a-9e12-${Date.now()}a`;
+    const clientMutationId2 = `c8d62638-3482-4f3a-9e12-${Date.now()}b`;
     const clientTimestamp = new Date().toISOString();
 
     const syncPacket = {
@@ -1004,5 +1007,77 @@ describe("Offline-First Sync Engine Integration Tests", () => {
 
     expect(attUpdateRes.status).toBe(200);
     expect(attUpdateRes.body.results[0].status).toBe("synced");
+  });
+
+  it("Phase 7: EXPENSE sync validates payload, is idempotent, and rejects invalid amount", async () => {
+    const mutationId = "expense-p7-idem-" + Date.now();
+    const uniqueDesc = `Phase7 chai ${mutationId}`;
+    const packet = {
+      deviceId: "device-expense-p7",
+      userId: workerId,
+      items: [
+        {
+          clientMutationId: mutationId,
+          entityType: "EXPENSE",
+          action: "CREATE",
+          payload: {
+            batchId: batch1Id,
+            category: "food_tea",
+            amount: 275,
+            date: "2026-12-17",
+            description: uniqueDesc,
+            paymentMethod: "cash",
+          },
+          clientTimestamp: new Date().toISOString(),
+        },
+      ],
+    };
+
+    const first = await request(app)
+      .post("/api/sync")
+      .set("Authorization", `Bearer ${workerToken}`)
+      .send(packet);
+    expect(first.status).toBe(200);
+    expect(first.body.results[0].status).toBe("synced");
+    const serverId = first.body.results[0].serverId;
+    expect(serverId).toBeDefined();
+
+    const second = await request(app)
+      .post("/api/sync")
+      .set("Authorization", `Bearer ${workerToken}`)
+      .send(packet);
+    expect(second.status).toBe(200);
+    expect(second.body.results[0].status).toBe("synced");
+    expect(second.body.results[0].serverId).toBe(serverId);
+    expect(second.body.results[0].message).toMatch(/idempotent/i);
+
+    const expenses = await Expense.find({ description: uniqueDesc });
+    expect(expenses.length).toBe(1);
+    expect(expenses[0]._id.toString()).toBe(serverId);
+
+    const bad = await request(app)
+      .post("/api/sync")
+      .set("Authorization", `Bearer ${workerToken}`)
+      .send({
+        deviceId: "device-expense-p7-bad",
+        userId: workerId,
+        items: [
+          {
+            clientMutationId: "expense-p7-bad-" + Date.now(),
+            entityType: "EXPENSE",
+            action: "CREATE",
+            payload: {
+              category: "food_tea",
+              amount: -10,
+              date: "2026-12-17",
+              description: "bad amount",
+            },
+            clientTimestamp: new Date().toISOString(),
+          },
+        ],
+      });
+    expect(bad.status).toBe(200);
+    expect(bad.body.results[0].status).toBe("error");
+    expect(bad.body.results[0].message).toMatch(/positive/i);
   });
 });

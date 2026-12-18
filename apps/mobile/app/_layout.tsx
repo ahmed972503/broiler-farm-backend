@@ -29,10 +29,11 @@ function RootNavigation() {
   const { user, isAuthenticated, isLoading, restoreSession } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
-  const { colors, mode } = useTheme();
+  const { colors, mode, hydrateTheme } = useTheme();
 
   useEffect(() => {
     restoreSession();
+    hydrateTheme();
   }, []);
 
   useEffect(() => {

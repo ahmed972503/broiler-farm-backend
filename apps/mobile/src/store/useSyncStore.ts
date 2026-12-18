@@ -1,12 +1,16 @@
 import { create } from "zustand";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { OfflineStore } from "../db/offlineStore";
-import { SyncPacket, SyncResponse } from "@broiler/shared";
+import { SyncPacket, SyncResponse, SyncItemResult } from "@broiler/shared";
+import { useAuthStore } from "./useAuthStore";
 
 interface SyncState {
   isSyncing: boolean;
   pendingCount: number;
   lastSyncTime: string | null;
   syncError: string | null;
+  /** Last successful sync item results (for mapping local IDs → serverIds). */
+  lastSyncResults: SyncItemResult[] | null;
   refreshPendingCount: () => Promise<void>;
   syncWithServer: (
     apiBaseUrl: string,
@@ -20,6 +24,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   pendingCount: 0,
   lastSyncTime: null,
   syncError: null,
+  lastSyncResults: null,
 
   refreshPendingCount: async () => {
     const queue = await OfflineStore.getQueue();
@@ -48,14 +53,60 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         items: queue,
       };
 
-      const res = await fetch(`${apiBaseUrl}/api/sync`, {
+      let accessToken = token;
+      let res = await fetch(`${apiBaseUrl}/api/sync`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify(packet),
       });
+
+      // One refresh retry on expired access token (mirrors apiFetch)
+      if (res.status === 401) {
+        const refresh =
+          useAuthStore.getState().refreshToken ||
+          (await AsyncStorage.getItem("@broiler_farm_auth_refresh"));
+        if (refresh) {
+          const refreshRes = await fetch(`${apiBaseUrl}/api/auth/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refreshToken: refresh }),
+          });
+          if (refreshRes.ok) {
+            const refreshJson = await refreshRes.json();
+            const nextAccess =
+              refreshJson?.data?.accessToken || refreshJson?.accessToken;
+            const nextRefresh =
+              refreshJson?.data?.refreshToken || refreshJson?.refreshToken;
+            if (nextAccess) {
+              accessToken = nextAccess;
+              const auth = useAuthStore.getState();
+              if (auth.user) {
+                await auth.setAuth(
+                  auth.user,
+                  nextAccess,
+                  nextRefresh || refresh,
+                );
+              } else {
+                await AsyncStorage.setItem(
+                  "@broiler_farm_auth_token",
+                  nextAccess,
+                );
+              }
+              res = await fetch(`${apiBaseUrl}/api/sync`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify(packet),
+              });
+            }
+          }
+        }
+      }
 
       if (!res.ok) {
         throw new Error(`Sync failed with HTTP ${res.status}`);
@@ -81,6 +132,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           pendingCount: remainingQueue.length,
           lastSyncTime: new Date().toLocaleTimeString(),
           syncError: null,
+          lastSyncResults: data.results,
         });
         return true;
       } else {

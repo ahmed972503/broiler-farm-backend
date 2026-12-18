@@ -42,7 +42,7 @@ export default function ReportsScreen() {
       if (res.success && res.data) {
         setBatches(res.data);
         if (res.data.length > 0) {
-          setSelectedBatchId(res.data[0]._id);
+          setSelectedBatchId(res.data[0].id || res.data[0]._id);
         }
       }
     };
@@ -53,6 +53,7 @@ export default function ReportsScreen() {
     setSelectedReportType(type);
     setLoading(true);
     setReportData(null);
+    setPartyLedgerData([]);
     const bId = batchIdOverride || selectedBatchId;
 
     try {
@@ -64,7 +65,7 @@ export default function ReportsScreen() {
         if (!bId) return;
         endpoint = `/api/reports/daily-register/${bId}`;
       } else if (type === "party_ledger") {
-        endpoint = `/api/party-ledger`;
+        endpoint = `/api/reports/feed-party-ledger`;
       } else if (type === "batch") {
         if (!bId) return;
         endpoint = `/api/reports/batch/${bId}`;
@@ -81,13 +82,35 @@ export default function ReportsScreen() {
       }
 
       if (endpoint) {
-        const res = await apiFetch(endpoint);
+        const res = await apiFetch(endpoint, { forceRefresh: true });
         if (res.success && res.data) {
           if (type === "party_ledger") {
-            setPartyLedgerData(res.data);
+            const ledger = Array.isArray(res.data)
+              ? res.data
+              : Array.isArray(res.data.ledger)
+                ? res.data.ledger
+                : [];
+            setPartyLedgerData(
+              ledger.map((p: any) => ({
+                partyName: p.partyName,
+                bagsReceived: p.bagsReceived ?? p.totalBagsIn ?? 0,
+                bagsGiven: p.bagsGiven ?? p.totalBagsOut ?? 0,
+                netBalanceBags: p.netBalanceBags ?? 0,
+              })),
+            );
+          } else if (type === "weekly_paper") {
+            // Normalize { batch, weeks } → flat fields UI expects
+            setReportData({
+              ...res.data,
+              batchNumber: res.data.batch?.batchNumber || res.data.batchNumber,
+              chicksPlaced: res.data.batch?.chicksPlaced ?? res.data.chicksPlaced,
+              weeks: res.data.weeks || [],
+            });
           } else {
             setReportData(res.data);
           }
+        } else {
+          Alert.alert("Report Error", res.error || "Failed to load report");
         }
       }
     } catch (err: any) {
@@ -111,9 +134,9 @@ export default function ReportsScreen() {
   const handleExportCSV = () => {
     let url = "";
     if (selectedReportType === "weekly_paper" && selectedBatchId) {
-      url = `${API_BASE_URL}/api/reports/weekly-summary/csv?batchId=${selectedBatchId}`;
+      url = `${API_BASE_URL}/api/reports/weekly-summary/${selectedBatchId}/csv`;
     } else if (selectedReportType === "daily_paper" && selectedBatchId) {
-      url = `${API_BASE_URL}/api/reports/daily-register/csv?batchId=${selectedBatchId}`;
+      url = `${API_BASE_URL}/api/reports/daily-register/${selectedBatchId}/csv`;
     } else if (selectedReportType === "batch" && selectedBatchId) {
       url = `${API_BASE_URL}/api/reports/batch/${selectedBatchId}/csv`;
     }
@@ -142,6 +165,41 @@ export default function ReportsScreen() {
     }
   };
 
+  const parseRegisterCsv = (raw: string) => {
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return [];
+    const startIdx = /date/i.test(lines[0]) ? 1 : 0;
+    const rows: any[] = [];
+    for (let i = startIdx; i < lines.length; i++) {
+      const cols = lines[i].split(",").map((c) => c.trim());
+      if (cols.length < 10) continue;
+      const n = (v: string) => {
+        const x = Number(v);
+        return Number.isFinite(x) ? x : 0;
+      };
+      rows.push({
+        date: cols[0],
+        dayNumber: n(cols[1]) || undefined,
+        openingFeedStockBags: n(cols[2]),
+        feedUsedDayShiftBags: n(cols[3]),
+        feedUsedNightShiftBags: n(cols[4]),
+        closingFeedStockBags: n(cols[5]),
+        openingBirds: n(cols[6]),
+        mortalityDayShift: n(cols[7]),
+        mortalityNightShift: n(cols[8]),
+        // cols[9] closingBirds is computed server-side
+        customColumnES: cols[10] !== undefined && cols[10] !== "" ? n(cols[10]) : null,
+        feedRemarks: cols[11] || undefined,
+        culls: 0,
+        liftedBirds: 0,
+      });
+    }
+    return rows;
+  };
+
   const handleImportHistory = async () => {
     if (!csvText.trim()) {
       showToast({
@@ -152,23 +210,60 @@ export default function ReportsScreen() {
       Alert.alert("Error", "Please paste CSV rows into the text area first.");
       return;
     }
+    const batch =
+      batches.find((b: any) => (b._id || b.id) === selectedBatchId) || null;
+    const shedId =
+      (typeof batch?.shedId === "object"
+        ? batch?.shedId?.id || batch?.shedId?._id
+        : batch?.shedId) || null;
+    if (!selectedBatchId || !shedId) {
+      showToast({
+        type: "warning",
+        title: "Select Flock",
+        message: "Pick a flock above before importing CSV history.",
+      });
+      Alert.alert("Select Flock", "Pick a flock above before importing CSV history.");
+      return;
+    }
+    const rows = parseRegisterCsv(csvText);
+    if (rows.length === 0) {
+      showToast({
+        type: "error",
+        title: "CSV Parse Failed",
+        message: "No valid rows found. Check column format.",
+      });
+      return;
+    }
     setImporting(true);
     setImportResult(null);
     try {
-      const res = await apiFetch("/api/import-history", {
+      const res = await apiFetch("/api/daily-records/import-history", {
         method: "POST",
-        body: JSON.stringify({ csvText }),
+        body: JSON.stringify({
+          batchId: selectedBatchId,
+          shedId,
+          rows,
+        }),
       });
-      if (res.success && res.data) {
-        setImportResult(res.data);
+      if (res.success) {
+        const successCount =
+          res.data?.successCount ??
+          res.successCount ??
+          rows.length;
+        const errors = res.data?.errors || res.errors || [];
+        setImportResult({
+          importedRecords: successCount,
+          totalRows: rows.length,
+          errors,
+        });
         showToast({
           type: "success",
           title: "Import Complete!",
-          message: `Processed ${res.data.totalRows} rows. Saved ${res.data.importedRecords} records.`,
+          message: `Processed ${rows.length} rows. Saved ${successCount} records.`,
         });
         Alert.alert(
           "Import Complete",
-          `Processed ${res.data.totalRows} rows. Saved ${res.data.importedRecords} records.`,
+          `Processed ${rows.length} rows. Saved ${successCount} records.`,
         );
       } else {
         showToast({
@@ -280,36 +375,46 @@ export default function ReportsScreen() {
             Select Batch (Flock):
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-            {batches.map((b) => (
+            {batches.map((b) => {
+              const bid = b.id || b._id;
+              const active = selectedBatchId === bid;
+              return (
               <TouchableOpacity
-                key={b._id}
-                onPress={() => setSelectedBatchId(b._id)}
+                key={bid}
+                onPress={() => setSelectedBatchId(bid)}
                 style={[
                   styles.batchChip,
                   {
-                    backgroundColor:
-                      selectedBatchId === b._id
-                        ? colors.secondary
-                        : colors.surface,
-                    borderColor:
-                      selectedBatchId === b._id
-                        ? colors.secondary
-                        : colors.border,
+                    backgroundColor: active
+                      ? colors.secondary
+                      : colors.surface,
+                    borderColor: active ? colors.secondary : colors.border,
                   },
                 ]}
               >
                 <Text
                   style={{
-                    color:
-                      selectedBatchId === b._id ? colors.white : colors.text,
+                    color: active ? colors.white : colors.text,
                     fontSize: 12,
                     fontWeight: "600",
                   }}
                 >
                   {b.batchNumber} ({b.status})
                 </Text>
+                <Text
+                  style={{
+                    color: active ? "rgba(255,255,255,0.85)" : colors.textMuted,
+                    fontSize: 10,
+                    marginTop: 2,
+                  }}
+                >
+                  {Number(b.chicksPlaced || 0).toLocaleString()} @ Rs.
+                  {Number(b.chickRate || 0)} = Rs.
+                  {Number(b.initialCost || 0).toLocaleString()}
+                </Text>
               </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
         </View>
       ) : null}
@@ -949,7 +1054,7 @@ export default function ReportsScreen() {
         </Card>
       )}
 
-      {/* 5. STANDARD FLOCK REPORT */}
+      {/* 5. STANDARD FLOCK REPORT — cost + P&L */}
       {selectedReportType === "batch" && reportData?.metrics && (
         <Card elevated style={{ marginTop: 8 }}>
           <Text
@@ -957,20 +1062,37 @@ export default function ReportsScreen() {
               color: colors.primary,
               fontSize: 16,
               fontWeight: "700",
-              marginBottom: 10,
+              marginBottom: 6,
             }}
           >
-            FLOCK P&L & PERFORMANCE PREVIEW
+            FLOCK COST & P&L RECORD
           </Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 10 }}>
+            {reportData.batch?.batchNumber} · {reportData.batch?.shedName} ·{" "}
+            {reportData.batch?.chicksPlaced?.toLocaleString()} chicks @ Rs.{" "}
+            {reportData.batch?.chickRate} · Status:{" "}
+            {String(reportData.batch?.status || "").toUpperCase()}
+          </Text>
+
           <View style={styles.summaryGrid}>
             <View style={styles.cell}>
-              <Text
-                style={{
-                  color: colors.primary,
-                  fontWeight: "800",
-                  fontSize: 16,
-                }}
-              >
+              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
+                Rs. {(reportData.metrics.chickCost ?? reportData.batch?.initialCost)?.toLocaleString?.() || reportData.metrics.chickCost}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                Chick Purchase Cost
+              </Text>
+            </View>
+            <View style={styles.cell}>
+              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
+                Rs. {reportData.metrics.totalBatchCost?.toLocaleString()}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                Total Flock Expenses
+              </Text>
+            </View>
+            <View style={styles.cell}>
+              <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 16 }}>
                 {reportData.metrics.fcr}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
@@ -978,13 +1100,7 @@ export default function ReportsScreen() {
               </Text>
             </View>
             <View style={styles.cell}>
-              <Text
-                style={{
-                  color: colors.danger,
-                  fontWeight: "800",
-                  fontSize: 16,
-                }}
-              >
+              <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 16 }}>
                 {reportData.metrics.mortalityRate}%
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
@@ -992,9 +1108,7 @@ export default function ReportsScreen() {
               </Text>
             </View>
             <View style={styles.cell}>
-              <Text
-                style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}
-              >
+              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>
                 {reportData.metrics.totalFeedKg} kg
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
@@ -1002,20 +1116,158 @@ export default function ReportsScreen() {
               </Text>
             </View>
             <View style={styles.cell}>
-              <Text
-                style={{
-                  color: colors.success,
-                  fontWeight: "800",
-                  fontSize: 16,
-                }}
-              >
+              <Text style={{ color: colors.success, fontWeight: "800", fontSize: 16 }}>
+                Rs. {reportData.metrics.totalSalesRevenue?.toLocaleString()}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                Sales Revenue
+              </Text>
+            </View>
+            <View style={styles.cell}>
+              <Text style={{ color: colors.success, fontWeight: "800", fontSize: 16 }}>
                 Rs. {reportData.metrics.netProfit?.toLocaleString()}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
                 Net Profit
               </Text>
             </View>
+            <View style={styles.cell}>
+              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>
+                {reportData.metrics.birdsRemaining?.toLocaleString()}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                Birds Remaining
+              </Text>
+            </View>
           </View>
+
+          {Array.isArray(reportData.expenses) && reportData.expenses.length > 0 ? (
+            <View style={{ marginTop: 14 }}>
+              <Text style={{ fontWeight: "700", color: colors.text, marginBottom: 6 }}>
+                Expense ledger ({reportData.expenses.length})
+              </Text>
+              {reportData.expenses.slice(0, 12).map((e: any, i: number) => (
+                <View
+                  key={e.id || e._id || i}
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    paddingVertical: 6,
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.border,
+                  }}
+                >
+                  <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>
+                    {e.date} · {e.category} · {e.description}
+                  </Text>
+                  <Text style={{ fontWeight: "700", color: colors.danger, fontSize: 12 }}>
+                    Rs. {Number(e.amount || 0).toLocaleString()}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </Card>
+      )}
+
+      {/* 6. SHED COMPARISON */}
+      {selectedReportType === "sheds" && Array.isArray(reportData) && (
+        <Card elevated style={{ marginTop: 8 }}>
+          <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 }}>
+            SHED COMPARISON
+          </Text>
+          {reportData.map((s: any, idx: number) => (
+            <View
+              key={s.shedId || s.shedName || idx}
+              style={{
+                paddingVertical: 10,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+              }}
+            >
+              <Text style={{ fontWeight: "800", color: colors.text }}>
+                {s.shedName || s.name} · {s.batchNumber || "—"}
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                Placed: {Number(s.chicksPlaced || 0).toLocaleString()} · Live:{" "}
+                {Number(s.birdsRemaining || 0).toLocaleString()} · Mort:{" "}
+                {Number(s.cumulativeMortality || s.totalMortality || 0)} (
+                {Number(s.mortalityPercent || 0)}%) · Feed:{" "}
+                {Number(s.feedConsumedKg || 0).toLocaleString()} kg · Age Day{" "}
+                {s.ageInDays || "—"}
+              </Text>
+            </View>
+          ))}
+        </Card>
+      )}
+
+      {/* 7. FEED USAGE */}
+      {selectedReportType === "feed" && reportData && !Array.isArray(reportData) && (
+        <Card elevated style={{ marginTop: 8 }}>
+          <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 }}>
+            FEED USAGE REPORT
+          </Text>
+          <View style={styles.summaryGrid}>
+            <View style={styles.cell}>
+              <Text style={{ fontWeight: "800", color: colors.text }}>
+                {Number(reportData.totalPurchasedKg || 0).toLocaleString()} kg
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>Purchased</Text>
+            </View>
+            <View style={styles.cell}>
+              <Text style={{ fontWeight: "800", color: colors.text }}>
+                Rs. {Number(reportData.totalPurchasedAmount || 0).toLocaleString()}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>Purchase Cost</Text>
+            </View>
+            <View style={styles.cell}>
+              <Text style={{ fontWeight: "800", color: colors.text }}>
+                {Number(reportData.totalIssuedKg || 0).toLocaleString()} kg
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>Issued to Sheds</Text>
+            </View>
+            <View style={styles.cell}>
+              <Text style={{ fontWeight: "800", color: colors.text }}>
+                {Number(reportData.totalConsumedKg || 0).toLocaleString()} kg
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 10 }}>Consumed</Text>
+            </View>
+          </View>
+        </Card>
+      )}
+
+      {/* 8. SALES / LIFTING */}
+      {selectedReportType === "sales" && (
+        <Card elevated style={{ marginTop: 8 }}>
+          <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 }}>
+            LIFTING / SALES LEDGER
+          </Text>
+          {Array.isArray(reportData) && reportData.length > 0 ? (
+            reportData.map((s: any, idx: number) => (
+              <View
+                key={s.id || s._id || idx}
+                style={{
+                  paddingVertical: 8,
+                  borderBottomWidth: 1,
+                  borderBottomColor: colors.border,
+                }}
+              >
+                <Text style={{ fontWeight: "700", color: colors.text }}>
+                  {s.date} · {s.buyerName || "Buyer"} ·{" "}
+                  {Number(s.birdsSold || 0).toLocaleString()} birds
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                  {Number(s.totalLiveWeightKg || 0)} kg · Rs.{" "}
+                  {Number(s.totalAmount || 0).toLocaleString()} ·{" "}
+                  {s.paymentStatus || ""}
+                </Text>
+              </View>
+            ))
+          ) : (
+            <Text style={{ color: colors.textSecondary, fontStyle: "italic" }}>
+              No lifting/sales recorded yet.
+            </Text>
+          )}
         </Card>
       )}
     </ScrollView>

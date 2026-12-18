@@ -15,6 +15,9 @@ export function TodayHeaderKpi({
   currentLiveBirds,
   doctorsList,
   onCallDoctor,
+  flockBreed = "Cobb 500",
+  flockDay,
+  initialPlaced,
 }: TodayHeaderKpiProps) {
   const { colors, mode } = useTheme();
   const { i18n } = useTranslation();
@@ -24,6 +27,20 @@ export function TodayHeaderKpi({
   const primaryDoctor = doctorsList[0];
   const doctorPhone = primaryDoctor?.phone || "0300-5551234";
   const doctorName = primaryDoctor?.name || "Dr. Ahsan";
+  const dayFromLog = choozaLog[0]?.dayNumber || feedLog[0]?.dayNumber;
+  const dayNum = flockDay || dayFromLog;
+  const hasFlock =
+    (initialPlaced != null && initialPlaced > 0) ||
+    feedLog.length > 0 ||
+    choozaLog.length > 0;
+  const batchLabel = hasFlock
+    ? dayNum
+      ? tx(
+          `Batch: ${flockBreed} • Day ${dayNum}`,
+          `Batch: ${flockBreed} • Din ${dayNum}`,
+        )
+      : tx(`Batch: ${flockBreed}`, `Batch: ${flockBreed}`)
+    : `${currentShedName} • ${tx("Empty (No Active Flock)", "Khali (Koi Active Flock Nahi)")}`;
 
   return (
     <>
@@ -37,13 +54,7 @@ export function TodayHeaderKpi({
         </View>
 
         <View style={styles.batchBadge}>
-          <Text style={styles.batchBadgeText}>
-            {isShed1
-              ? tx("Batch: Cobb 500 • Day 29", "Batch: Cobb 500 • Din 29")
-              : (feedLog.length > 0 || choozaLog.length > 0)
-              ? `${currentShedName} • ${tx("Active Flock", "Active Flock")}`
-              : `${currentShedName} • ${tx("Empty (No Active Flock)", "Khali (Koi Active Flock Nahi)")}`}
-          </Text>
+          <Text style={styles.batchBadgeText}>{batchLabel}</Text>
         </View>
       </View>
 

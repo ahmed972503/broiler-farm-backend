@@ -1,0 +1,9 @@
+TARGET {"host":"127.0.0.1","port":"5432","database":"broiler_test"}
+CONNECTED {"db":"broiler_test","addr":"127.0.0.1/32"}
+TABLES alerts,attendance,audit_logs,batches,daily_medicine_sheets,daily_records,expenses,farm_settings,feed_issues,feed_stock,feed_transfers,inventory_items,medicine_records,sales,sheds,staff,users,vaccination_tasks,weight_records
+WEIGHT_RECORDS_COUNT 1
+WEIGHT_SAMPLE date=2026-03-14 avg_g=865 sample_size=60
+POST_CHECK_OK
+PRODUCTION_NOT_USED_FOR_WRITES true
+TEST_DB_SAFE true
+PHASE6_WRITE_POLICY ALLOW_ISOLATED_TEST_WRITES

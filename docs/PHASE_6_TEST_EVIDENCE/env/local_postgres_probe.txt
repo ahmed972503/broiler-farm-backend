@@ -1,0 +1,6 @@
+﻿Local Postgres server: RUNNING (postgres.exe PID listening on 0.0.0.0:5432)
+Client: C:\Program Files\PostgreSQL\18\bin\psql.exe (18.4) — not on PATH
+Auth: password required (fe_sendauth: no password supplied)
+TEST_DATABASE_URL: NOT configured in env files or process
+broiler_test existence: UNKNOWN (cannot connect without credentials)
+Mutating tests: NOT RUN

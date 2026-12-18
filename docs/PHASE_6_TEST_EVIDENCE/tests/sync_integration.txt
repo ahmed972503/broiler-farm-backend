@@ -1,0 +1,8 @@
+Command: cd apps/api && npx jest --runInBand --forceExit src/__tests__/sync.test.ts
+Guard log: [TEST_DB_GUARD] Isolated test DB OK host=127.0.0.1 db=broiler_test
+Postgres log: Connecting host=127.0.0.1 db=broiler_test source=test
+Exit: 0
+Tests: 12 passed, 12 total
+Includes: WEIGHT_RECORD create/update; idempotency packet test; DAILY_RECORD; ATTENDANCE; FEED_*; SALE; VACCINATION; etc.
+Mutated DB: broiler_test only
+Fixture fix: unique shedNumber/username to avoid seed collision (test fixture defect, not product defect)

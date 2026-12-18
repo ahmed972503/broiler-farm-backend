@@ -345,6 +345,87 @@ export function DatePickerField({
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
   const [showModal, setShowModal] = useState(false);
 
+  // Web: native date input — RN Modal leaves invisible overlays that block all fields
+  if (Platform.OS === "web") {
+    return (
+      <View style={[{ marginBottom: spacing.md }, containerStyle]}>
+        {label ? (
+          <Text
+            style={{
+              fontSize: typography.sizes.sm,
+              fontWeight: typography.weights.semibold,
+              color: colors.text,
+              marginBottom: spacing.xs,
+            }}
+          >
+            {label}
+          </Text>
+        ) : null}
+        <View
+          style={[
+            fieldStyles.inputBox,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              gap: 8,
+            },
+          ]}
+        >
+          <View style={fieldStyles.iconBadge}>
+            <Ionicons name="calendar-outline" size={17} color="#FFFFFF" />
+          </View>
+          {React.createElement("input", {
+            type: "date",
+            value: value || getTodayISO(),
+            onChange: (e: any) => onChangeDate(e?.target?.value || getTodayISO()),
+            style: {
+              flex: 1,
+              minWidth: 0,
+              border: "none",
+              outline: "none",
+              background: "transparent",
+              color: colors.text,
+              fontSize: 14,
+              fontWeight: 700,
+              fontFamily: "inherit",
+              padding: "4px 0",
+              cursor: "pointer",
+            },
+          })}
+        </View>
+        {quickPresets && quickPresets.length > 0 ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            {quickPresets.map((preset, idx) => (
+              <TouchableOpacity
+                key={idx}
+                onPress={() => onChangeDate(preset.iso)}
+                style={[
+                  fieldStyles.webPreset,
+                  {
+                    backgroundColor:
+                      value === preset.iso ? "#065F46" : colors.surface,
+                    borderColor:
+                      value === preset.iso ? "#065F46" : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: "700",
+                    color: value === preset.iso ? "#FFFFFF" : colors.text,
+                  }}
+                >
+                  {preset.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View style={[{ marginBottom: spacing.md }, containerStyle]}>
       {label && (
@@ -388,14 +469,16 @@ export function DatePickerField({
         <Ionicons name="chevron-down" size={16} color={colors.textSecondary} style={{ marginRight: 4 }} />
       </TouchableOpacity>
 
-      <DatePickerModal
-        visible={showModal}
-        currentISO={value || getTodayISO()}
-        title={modalTitle || label}
-        onClose={() => setShowModal(false)}
-        onSelectDate={onChangeDate}
-        quickPresets={quickPresets}
-      />
+      {showModal ? (
+        <DatePickerModal
+          visible={showModal}
+          currentISO={value || getTodayISO()}
+          title={modalTitle || label}
+          onClose={() => setShowModal(false)}
+          onSelectDate={onChangeDate}
+          quickPresets={quickPresets}
+        />
+      ) : null}
     </View>
   );
 }
@@ -581,5 +664,11 @@ const fieldStyles = StyleSheet.create({
   subValue: {
     fontSize: 11,
     marginTop: 1,
+  },
+  webPreset: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
   },
 });

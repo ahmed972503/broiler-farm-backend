@@ -80,38 +80,52 @@ export class DashboardController {
           const today = new Date();
           const ageInDays = Math.max(
             1,
-            Math.ceil(
+            Math.floor(
               (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
-            ),
+            ) + 1,
           );
 
           const allRecords = recordsByBatch.get(String(batch._id || batch.id)) || [];
-          const cumulativeMortality = allRecords.reduce(
-            (sum, r) => sum + (r.mortalityCount || 0),
+          const throughToday = allRecords.filter(
+            (r: any) => String(r.date || "").slice(0, 10) <= todayStr,
+          );
+          const cumulativeMortality = throughToday.reduce(
+            (sum, r) =>
+              sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
             0,
           );
-          const cumulativeCulls = allRecords.reduce(
+          const cumulativeCulls = throughToday.reduce(
             (sum, r) => sum + (r.culls || 0),
             0,
           );
-          const birdsRemaining = calculateBirdsRemaining(
-            batch.chicksPlaced,
-            cumulativeMortality,
-            cumulativeCulls,
-            0,
+          const sorted = [...throughToday].sort((a: any, b: any) =>
+            String(b.date || "").localeCompare(String(a.date || "")),
           );
+          const latestClose = sorted.find(
+            (r: any) =>
+              r.closingBirds != null && !isNaN(Number(r.closingBirds)),
+          );
+          const birdsRemaining =
+            latestClose != null
+              ? Math.max(0, Number(latestClose.closingBirds))
+              : calculateBirdsRemaining(
+                  batch.chicksPlaced,
+                  cumulativeMortality,
+                  cumulativeCulls,
+                  0,
+                );
           const mortalityPercent = calculateMortalityPercent(
             batch.chicksPlaced,
             cumulativeMortality,
             false,
           );
 
-          const todayRecord = allRecords.find((r) => r.date === todayStr);
+          const todayRecord = throughToday.find((r) => r.date === todayStr);
           const latestWeightRecord = latestWeightByBatch.get(
             String(batch._id || batch.id),
           );
 
-          const totalFeedConsumedKg = allRecords.reduce(
+          const totalFeedConsumedKg = throughToday.reduce(
             (sum, r) => sum + (r.feedUsedKg || 0),
             0,
           );

@@ -452,23 +452,28 @@ export function calculateDailyRecordSummary(params: {
     Number(params.feedTransferredOutBags) || 0,
   );
 
+  const rawExpectedClosingFeedStockBags =
+    openingStock - feedUsed24hBags + received - transferredOut;
+
   const expectedClosingFeedStockBags = roundTo(
-    openingStock - feedUsed24hBags + received - transferredOut,
+    Math.max(0, rawExpectedClosingFeedStockBags),
     2,
   );
 
   const closingFeedStockBags =
     params.reportedClosingFeedStockBags !== undefined &&
     params.reportedClosingFeedStockBags !== null
-      ? roundTo(Number(params.reportedClosingFeedStockBags), 2)
+      ? roundTo(Math.max(0, Number(params.reportedClosingFeedStockBags)), 2)
       : expectedClosingFeedStockBags;
 
   const feedStockDiscrepancyBags = roundTo(
     closingFeedStockBags - expectedClosingFeedStockBags,
     2,
   );
-  // Shortage flagged if closing stock is less than expected by more than 0.01 bags
-  const hasFeedStockShortage = feedStockDiscrepancyBags < -0.01;
+  // Shortage: reported below expected, or feed used exceeds available stock
+  const hasFeedStockShortage =
+    feedStockDiscrepancyBags < -0.01 ||
+    rawExpectedClosingFeedStockBags < -0.01;
 
   // Mortality
   const mortDay = Math.max(0, Math.floor(params.mortalityDayShift || 0));

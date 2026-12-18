@@ -936,7 +936,21 @@ export class NeonModel<T = any> {
     const doc: any = await this.findOne(filter);
     if (!doc) {
       if (options.upsert) {
-        const base = { ...filter, ...(update.$set || update) };
+        // Apply $set + $inc on insert so stock/qty upserts don't create empty rows
+        const base: any = { ...filter };
+        if (update.$set && typeof update.$set === "object") {
+          Object.assign(base, update.$set);
+        }
+        if (update.$inc && typeof update.$inc === "object") {
+          for (const [k, v] of Object.entries(update.$inc)) {
+            base[k] = (Number(base[k]) || 0) + Number(v);
+          }
+        }
+        if (!update.$set && !update.$inc) {
+          Object.assign(base, update);
+        }
+        delete base.$set;
+        delete base.$inc;
         return this.create(base);
       }
       return null;

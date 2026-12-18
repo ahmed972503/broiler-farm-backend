@@ -1,4 +1,5 @@
 import { Alert } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { OfflineStore } from "../../../../db/offlineStore";
 import { API_BASE_URL, apiFetch } from "../../../../api/client";
 import { showToast } from "../../../../store/useToastStore";
@@ -8,7 +9,12 @@ import {
   DoctorContactItem,
   MedicalGuideItem,
 } from "../types";
-import { getTodayISO } from "../helpers";
+import {
+  getTodayISO,
+  toDateKey,
+  nextFlockDay,
+  isoToFormattedDate,
+} from "../helpers";
 
 export interface FeedStateSaveParams {
   feedInOutType: "NONE" | "IN" | "OUT";
@@ -72,6 +78,8 @@ export interface UseSaveHandlersParams {
   isShed1: boolean;
   currentShedName: string;
   assignedShedId: string;
+  /** Active flock id for offline DAILY_RECORD sync (required by server). */
+  activeBatchId?: string;
   showAddDoctorModal: boolean;
   setShowAddDoctorModal: (val: boolean) => void;
   showAddMedicineModal: boolean;
@@ -114,6 +122,7 @@ export function useSaveHandlers({
   isShed1,
   currentShedName,
   assignedShedId,
+  activeBatchId = "",
   showAddDoctorModal,
   setShowAddDoctorModal,
   showAddMedicineModal,
@@ -138,50 +147,141 @@ export function useSaveHandlers({
   newMedDoctorPhone,
 }: UseSaveHandlersParams) {
   const handleSaveFeedCalculation = async () => {
+    const dayUsed = Math.max(0, feedState.numFeedDayUsed);
+    const nightUsed = Math.max(0, feedState.numFeedNightUsed);
+    const used24h = dayUsed + nightUsed;
+    const sfOpen = Math.max(0, feedState.numFeedSfOpen);
+    const inOutBags = Math.max(0, feedState.numFeedInOutBags);
+    const inDelta =
+      feedState.feedInOutType === "IN"
+        ? inOutBags
+        : feedState.feedInOutType === "OUT"
+          ? -inOutBags
+          : 0;
+    const available = sfOpen + inDelta;
+
+    if (dayUsed < 0 || nightUsed < 0 || inOutBags < 0) {
+      Alert.alert(
+        tx("Invalid Feed", "Ghalat Feed"),
+        tx("Feed bags cannot be negative.", "Feed boriyan minus mein nahi ho sakti."),
+      );
+      return;
+    }
+
+    if (feedState.feedInOutType === "OUT" && inOutBags > sfOpen) {
+      Alert.alert(
+        tx("Stock Short", "Stock Kam Hai"),
+        tx(
+          `Cannot OUT ${inOutBags} bags. SF Open is only ${sfOpen} bags.`,
+          `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpen} hai.`,
+        ),
+      );
+      return;
+    }
+
+    if (used24h > available) {
+      Alert.alert(
+        tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
+        tx(
+          `Only ${available} bags available (SF Open ${sfOpen}${inDelta ? ` + IN/OUT ${inDelta}` : ""}). You entered ${used24h} bags used. Reduce day/night feed or add Stock IN first.`,
+          `Sirf ${available} boriyan maujood hain (SF Open ${sfOpen}). Aap ne ${used24h} use ki. Day/Night kam karein ya pehle Stock IN add karein.`,
+        ),
+      );
+      return;
+    }
+
+    const sfClose = Math.max(0, available - used24h);
+
     let remarks = "-";
-    if (feedState.feedInOutType === "IN" && feedState.numFeedInOutBags > 0) {
-      remarks = `+${feedState.numFeedInOutBags} bags ${feedState.feedInOutBrand.trim()} (IN)`;
-    } else if (feedState.feedInOutType === "OUT" && feedState.numFeedInOutBags > 0) {
-      remarks = `-${feedState.numFeedInOutBags} bags ${feedState.feedInOutBrand.trim()} (OUT)`;
+    if (feedState.feedInOutType === "IN" && inOutBags > 0) {
+      remarks = `+${inOutBags} bags ${feedState.feedInOutBrand.trim()} (IN)`;
+    } else if (feedState.feedInOutType === "OUT" && inOutBags > 0) {
+      remarks = `-${inOutBags} bags ${feedState.feedInOutBrand.trim()} (OUT)`;
+    }
+
+    const entryKey = toDateKey(feedState.feedDate || getTodayISO());
+    const existingIdx = feedState.feedLog.findIndex(
+      (f) => toDateKey(f.date) === entryKey,
+    );
+    const isUpdate = existingIdx >= 0;
+
+    // Auto flock day: same day keeps day; new day increments from last row
+    let dayNumber = parseInt(feedState.feedDay, 10) || 1;
+    if (isUpdate) {
+      dayNumber = feedState.feedLog[existingIdx].dayNumber || dayNumber;
+    } else if (feedState.feedLog[0]) {
+      dayNumber = nextFlockDay(
+        feedState.feedLog[0].dayNumber || 1,
+        toDateKey(feedState.feedLog[0].date),
+        entryKey,
+      );
     }
 
     const newFeed: FeedEntry = {
-      id: `f-${Date.now()}`,
-      date: feedState.feedDate,
-      dayNumber: parseInt(feedState.feedDay, 10) || 1,
+      id: isUpdate
+        ? feedState.feedLog[existingIdx].id
+        : `f-${Date.now()}`,
+      date: feedState.feedDate || isoToFormattedDate(entryKey),
+      dayNumber,
       timeRange: `${feedState.feedTimeStart} - ${feedState.feedTimeEnd}`,
       targetFlock: isShed1 ? "Shed 1 (Cobb 500)" : `${currentShedName} (Flock)`,
-      sfOpen: feedState.numFeedSfOpen,
-      receivedBags: feedState.feedInOutType === "IN" ? feedState.numFeedInOutBags : 0,
+      sfOpen,
+      receivedBags: feedState.feedInOutType === "IN" ? inOutBags : 0,
       receivedBrand: feedState.feedInOutBrand.trim() || "-",
-      feedDay: feedState.numFeedDayUsed,
-      feedNight: feedState.numFeedNightUsed,
-      usedBags: feedState.numFeed24hUsed,
-      remainingBags: feedState.numFeedSfClose,
+      feedDay: dayUsed,
+      feedNight: nightUsed,
+      usedBags: used24h,
+      remainingBags: sfClose,
       remarks,
     };
 
-    const updatedFeedLog = [newFeed, ...feedState.feedLog];
+    // 1 din = 1 entry: replace same-date row, else prepend
+    const updatedFeedLog = isUpdate
+      ? feedState.feedLog.map((f, i) => (i === existingIdx ? newFeed : f))
+      : [newFeed, ...feedState.feedLog];
     await saveAndPersistFeedLog(updatedFeedLog);
 
-    // Prepare inputs for next day
-    feedState.setFeedSfOpen(`${feedState.numFeedSfClose}`);
-    feedState.setFeedDay(`${newFeed.dayNumber + 1}`);
+    try {
+      await AsyncStorage.setItem(
+        `@broiler_farm_daily_closing_stock_${assignedShedId}`,
+        `${newFeed.remainingBags}`,
+      );
+    } catch {
+      // ignore
+    }
+
+    // Keep flock day on today's number; tomorrow load bumps via last row + 1
+    feedState.setFeedSfOpen(`${sfClose}`);
+    feedState.setFeedDay(`${newFeed.dayNumber}`);
     feedState.setFeedInOutType("NONE");
     feedState.setFeedInOutBags("");
     feedState.setFeedInOutBrand("");
 
     try {
-      await OfflineStore.enqueueMutation("FEED_ISSUE", "CREATE", {
-        type: "usage",
-        date: newFeed.date,
-        dayNumber: newFeed.dayNumber,
-        timeRange: newFeed.timeRange,
-        target: currentShedName,
-        shedId: assignedShedId,
-        usedBags: newFeed.usedBags,
-        remainingBags: newFeed.remainingBags,
-      });
+      // Daily feed usage must sync as DAILY_RECORD (server FEED_ISSUE expects warehouse issue).
+      await OfflineStore.enqueueMutation(
+        "DAILY_RECORD",
+        "CREATE",
+        {
+          date: entryKey,
+          shedId: assignedShedId,
+          batchId: activeBatchId || undefined,
+          id: `daily_${entryKey}_${assignedShedId}`,
+          _id: `daily_${entryKey}_${assignedShedId}`,
+          ageInDays: newFeed.dayNumber,
+          dayNumber: newFeed.dayNumber,
+          openingFeedStockBags: newFeed.sfOpen,
+          feedUsedDayShiftBags: newFeed.feedDay,
+          feedUsedNightShiftBags: newFeed.feedNight,
+          feedUsedBags: newFeed.usedBags,
+          feedReceivedBags: newFeed.receivedBags || 0,
+          feedTransferredOutBags:
+            feedState.feedInOutType === "OUT" ? inOutBags : 0,
+          closingFeedStockBags: newFeed.remainingBags,
+          feedRemarks: newFeed.remarks || currentShedName,
+        },
+        `daily_feed_${entryKey}_${assignedShedId}`,
+      );
 
       if (token && user) {
         syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
@@ -194,31 +294,56 @@ export function useSaveHandlers({
 
     showToast({
       type: "success",
-      title: tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
+      title: isUpdate
+        ? tx("Aaj ki feed entry update", "Today's feed updated")
+        : tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
       message: tx(
         `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Bags • Closing Stock: ${newFeed.remainingBags} Bags.`,
-        `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Borian • Baqi Stock: ${newFeed.remainingBags} Borian.`
+        `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Borian • Baqi Stock: ${newFeed.remainingBags} Borian.`,
       ),
     });
 
     Alert.alert(
-      tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
+      isUpdate
+        ? tx("Updated (1 entry / day)", "Update (1 din = 1 entry)")
+        : tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
       tx(
         `Day ${newFeed.dayNumber} (${newFeed.date})
 • 24h Feed: ${newFeed.usedBags} Bags (${newFeed.usedBags * 50} kg)
-• Closing Stock: ${newFeed.remainingBags} Bags (${newFeed.remainingBags * 50} kg).`,
+• Closing Stock: ${newFeed.remainingBags} Bags (${newFeed.remainingBags * 50} kg).
+${isUpdate ? "Same day save updates the existing row." : "One feed entry allowed per day."}`,
         `Day ${newFeed.dayNumber} (${newFeed.date})
 • 24h Feed: ${newFeed.usedBags} Borian (${newFeed.usedBags * 50} kg)
-• Baqi Stock: ${newFeed.remainingBags} Borian (${newFeed.remainingBags * 50} kg).`
+• Baqi Stock: ${newFeed.remainingBags} Borian (${newFeed.remainingBags * 50} kg).
+${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi feed entry."}`,
       ),
     );
   };
 
   const handleSaveChoozaCalculation = async () => {
+    const entryKey = toDateKey(choozaState.choozaDate || getTodayISO());
+    const existingIdx = choozaState.choozaLog.findIndex(
+      (c) => toDateKey(c.date) === entryKey,
+    );
+    const isUpdate = existingIdx >= 0;
+
+    let dayNumber = parseInt(choozaState.choozaDay, 10) || 1;
+    if (isUpdate) {
+      dayNumber = choozaState.choozaLog[existingIdx].dayNumber || dayNumber;
+    } else if (choozaState.choozaLog[0]) {
+      dayNumber = nextFlockDay(
+        choozaState.choozaLog[0].dayNumber || 1,
+        toDateKey(choozaState.choozaLog[0].date),
+        entryKey,
+      );
+    }
+
     const newChooza: ChoozaEntry = {
-      id: `c-${Date.now()}`,
-      date: choozaState.choozaDate,
-      dayNumber: parseInt(choozaState.choozaDay, 10) || 1,
+      id: isUpdate
+        ? choozaState.choozaLog[existingIdx].id
+        : `c-${Date.now()}`,
+      date: choozaState.choozaDate || isoToFormattedDate(entryKey),
+      dayNumber,
       timeRange: `${choozaState.choozaTimeStart} - ${choozaState.choozaTimeEnd}`,
       chicksPlaced: choozaState.numChoozaStarting,
       mortDay: choozaState.numChoozaMortDay,
@@ -229,12 +354,14 @@ export function useSaveHandlers({
       remainingBirds: choozaState.numChoozaSurviving,
     };
 
-    const updatedChoozaLog = [newChooza, ...choozaState.choozaLog];
+    // 1 din = 1 entry: replace same-date row
+    const updatedChoozaLog = isUpdate
+      ? choozaState.choozaLog.map((c, i) => (i === existingIdx ? newChooza : c))
+      : [newChooza, ...choozaState.choozaLog];
     await saveAndPersistChoozaLog(updatedChoozaLog);
 
-    // Prepare inputs for next day
     choozaState.setChoozaStartingBirds(`${choozaState.numChoozaSurviving}`);
-    choozaState.setChoozaDay(`${newChooza.dayNumber + 1}`);
+    choozaState.setChoozaDay(`${newChooza.dayNumber}`);
     choozaState.setChoozaMortDay("");
     choozaState.setChoozaMortNight("");
     choozaState.setChoozaEs("");
@@ -243,15 +370,41 @@ export function useSaveHandlers({
     choozaState.setCustomReasonNote("");
 
     try {
-      await OfflineStore.enqueueMutation("DAILY_RECORD", "CREATE", {
-        date: newChooza.date,
-        ageInDays: newChooza.dayNumber,
-        mortalityDayShift: newChooza.mortDay,
-        mortalityNightShift: newChooza.mortNight,
-        mortalityCount: newChooza.totalMort24h,
-        deathReason: newChooza.deathReason,
-        remainingBirds: newChooza.remainingBirds,
-      });
+      await AsyncStorage.setItem(
+        `@broiler_farm_live_birds_${assignedShedId}`,
+        `${newChooza.remainingBirds}`,
+      );
+    } catch {
+      // ignore storage errors
+    }
+
+    try {
+      const cullsNum =
+        parseInt(String(newChooza.es).replace(/[^\d]/g, ""), 10) || 0;
+      await OfflineStore.enqueueMutation(
+        "DAILY_RECORD",
+        "CREATE",
+        {
+          date: entryKey,
+          shedId: assignedShedId,
+          batchId: activeBatchId || undefined,
+          id: `daily_${entryKey}_${assignedShedId}`,
+          _id: `daily_${entryKey}_${assignedShedId}`,
+          ageInDays: newChooza.dayNumber,
+          dayNumber: newChooza.dayNumber,
+          mortalityDayShift: newChooza.mortDay,
+          mortalityNightShift: newChooza.mortNight,
+          mortalityCount: newChooza.totalMort24h,
+          // E.S. is tracked separately; do not treat as culls (REQ-CHO-01)
+          customColumnES: cullsNum,
+          culls: 0,
+          openingBirds: newChooza.chicksPlaced,
+          closingBirds: newChooza.remainingBirds,
+          deathReason: newChooza.deathReason,
+          remainingBirds: newChooza.remainingBirds,
+        },
+        `daily_chooza_${entryKey}_${assignedShedId}`,
+      );
 
       if (token && user) {
         syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
@@ -264,22 +417,28 @@ export function useSaveHandlers({
 
     showToast({
       type: "success",
-      title: tx("Chooza Calculation Saved!", "Chooza Hisab Mehfooz Ho Gaya!"),
+      title: isUpdate
+        ? tx("Aaj ki chooza entry update", "Today's chooza updated")
+        : tx("Chooza Calculation Saved!", "Chooza Hisab Mehfooz Ho Gaya!"),
       message: tx(
         `Day ${newChooza.dayNumber} • 24h Mort: ${newChooza.totalMort24h} Birds • Surviving: ${newChooza.remainingBirds.toLocaleString()} Birds.`,
-        `Day ${newChooza.dayNumber} • 24h Amwaat: ${newChooza.totalMort24h} Chooza • Baqi Zinda: ${newChooza.remainingBirds.toLocaleString()} Chooza.`
+        `Day ${newChooza.dayNumber} • 24h Amwaat: ${newChooza.totalMort24h} Chooza • Baqi Zinda: ${newChooza.remainingBirds.toLocaleString()} Chooza.`,
       ),
     });
 
     Alert.alert(
-      tx("Chooza Calculation Saved!", "Chooza Hisab Mehfooz Ho Gaya!"),
+      isUpdate
+        ? tx("Updated (1 entry / day)", "Update (1 din = 1 entry)")
+        : tx("Chooza Calculation Saved!", "Chooza Hisab Mehfooz Ho Gaya!"),
       tx(
         `Day ${newChooza.dayNumber} (${newChooza.date})
 • 24h Mortality: ${newChooza.totalMort24h} Birds
-• Surviving Live Birds: ${newChooza.remainingBirds.toLocaleString()} Birds.`,
+• Surviving Live Birds: ${newChooza.remainingBirds.toLocaleString()} Birds.
+${isUpdate ? "Same day save updates the existing row." : "One chooza entry allowed per day."}`,
         `Day ${newChooza.dayNumber} (${newChooza.date})
 • 24h Amwaat: ${newChooza.totalMort24h} Chooza
-• Baqi Zinda Chooza: ${newChooza.remainingBirds.toLocaleString()} Chooza.`
+• Baqi Zinda Chooza: ${newChooza.remainingBirds.toLocaleString()} Chooza.
+${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi chooza entry."}`,
       ),
     );
   };
@@ -331,10 +490,10 @@ export function useSaveHandlers({
     const newGuide: MedicalGuideItem = {
       id: `med-${Date.now()}`,
       diseaseName: newMedDisease.trim(),
-      doctorName: newMedDoctorName.trim() || "Dr. Ahsan",
-      doctorPhone: newMedDoctorPhone.trim() || "0300-5551234",
+      doctorName: newMedDoctorName.trim() || "",
+      doctorPhone: newMedDoctorPhone.trim() || "",
       medicineSolution: newMedSolution.trim(),
-      instructions: newMedDosage.trim() || "Doctor ki hidayat ke mutabiq chalayein.",
+      instructions: newMedDosage.trim() || "",
       cost: parsedCost > 0 ? parsedCost : undefined,
     };
 

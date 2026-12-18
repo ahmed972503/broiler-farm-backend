@@ -18,13 +18,18 @@ export class DailyRecordController {
       if (req.query.shedId) query.shedId = req.query.shedId;
       if (req.query.date) query.date = req.query.date;
 
-      // Restrict worker to assigned shed
+      // Restrict worker to assigned shed (assignedShedId may be populated object)
       if (req.user?.role === "worker") {
-        if (!req.user.assignedShedId) {
+        const rawShed = req.user.assignedShedId as any;
+        const workerShedId =
+          rawShed && typeof rawShed === "object"
+            ? rawShed.id || rawShed._id || null
+            : rawShed || null;
+        if (!workerShedId) {
           res.json({ success: true, data: [] });
           return;
         }
-        query.shedId = req.user.assignedShedId;
+        query.shedId = String(workerShedId);
       }
 
       const records = await DailyRecord.find(query)
@@ -40,7 +45,12 @@ export class DailyRecordController {
   static async getTodayRecord(req: AuthRequest, res: Response): Promise<void> {
     try {
       const todayStr = new Date().toISOString().split("T")[0];
-      const shedId = req.params.shedId || req.user?.assignedShedId?.toString();
+      const rawAssigned = req.user?.assignedShedId as any;
+      const assignedId =
+        rawAssigned && typeof rawAssigned === "object"
+          ? rawAssigned.id || rawAssigned._id
+          : rawAssigned;
+      const shedId = req.params.shedId || (assignedId ? String(assignedId) : undefined);
       if (!shedId) {
         res.status(400).json({ success: false, error: "Shed ID required" });
         return;
@@ -85,16 +95,22 @@ export class DailyRecordController {
         return;
       }
 
-      // Worker boundary check
-      if (
-        req.user?.role === "worker" &&
-        batch.shedId.toString() !== req.user.assignedShedId?.toString()
-      ) {
-        res.status(403).json({
-          success: false,
-          error: "Forbidden: You can only log records for your assigned shed",
-        });
-        return;
+      // Worker boundary check (assignedShedId may be populated object)
+      if (req.user?.role === "worker") {
+        const raw = req.user.assignedShedId as any;
+        const workerShed =
+          raw && typeof raw === "object" ? raw.id || raw._id : raw;
+        const batchShed =
+          batch.shedId && typeof batch.shedId === "object"
+            ? (batch.shedId as any).id || (batch.shedId as any)._id
+            : batch.shedId;
+        if (String(batchShed) !== String(workerShed)) {
+          res.status(403).json({
+            success: false,
+            error: "Forbidden: You can only log records for your assigned shed",
+          });
+          return;
+        }
       }
 
       // Check existing record for this date
@@ -226,8 +242,8 @@ export class DailyRecordController {
       const recordDate = new Date(req.body.date);
       const diffTime = recordDate.getTime() - placementDate.getTime();
       const ageInDays = Math.max(
-        0,
-        Math.ceil(diffTime / (1000 * 60 * 60 * 24)),
+        1,
+        Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1,
       );
 
       // Prior day cumulative totals
@@ -356,6 +372,32 @@ export class DailyRecordController {
           .status(404)
           .json({ success: false, error: "Daily record not found" });
         return;
+      }
+
+      // Defense-in-depth: workers may only update records for their assigned shed
+      if (req.user?.role === "worker") {
+        const raw = req.user.assignedShedId as any;
+        const workerShed =
+          raw && typeof raw === "object" ? raw.id || raw._id : raw;
+        let recordShed =
+          record.shedId && typeof (record as any).shedId === "object"
+            ? (record as any).shedId.id || (record as any).shedId._id
+            : record.shedId;
+        if (!recordShed && record.batchId) {
+          const batch = await Batch.findById(record.batchId).select("shedId");
+          recordShed =
+            batch?.shedId && typeof (batch as any).shedId === "object"
+              ? (batch as any).shedId.id || (batch as any).shedId._id
+              : batch?.shedId;
+        }
+        if (!workerShed || String(recordShed) !== String(workerShed)) {
+          res.status(403).json({
+            success: false,
+            error:
+              "Forbidden: You can only modify daily records for your assigned shed",
+          });
+          return;
+        }
       }
 
       // Check lock state

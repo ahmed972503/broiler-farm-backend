@@ -1,0 +1,11 @@
+Command: cd apps/api && npx jest --runInBand --forceExit src/__tests__/rbac_middleware.test.ts src/__tests__/rbac.test.ts
+Exit code: 0
+Tests: 32 passed, 32 total
+DB: Neon/Supabase via API test fixtures (unique shed/user names)
+
+Command: node scripts/audit_rbac_phase2_live.js
+WORKER_OWN_SHED 200
+WORKER_OTHER_SHED 403 Forbidden: You are only authorized to access your assigned shed
+WORKER_WEIGHT_NO_SHED 403 Forbidden: shedId or batchId is required to authorize shed access
+ADMIN_OTHER_SHED 200
+Read-only / authorization verification only — no production data mutations.

@@ -5,6 +5,11 @@ import { apiFetch } from "../api/client";
 import { useAuthStore } from "../store/useAuthStore";
 
 jest.mock("../api/client", () => ({
+  getCachedApiData: jest.fn(() => null),
+  setCachedApiData: jest.fn(),
+  invalidateApiCache: jest.fn(),
+  subscribeToApiCache: jest.fn(() => () => {}),
+  API_BASE_URL: "http://localhost:5000",
   apiFetch: jest.fn(async (url: string, opts?: any) => {
     if (url.includes("/api/sheds")) {
       return {
@@ -86,9 +91,10 @@ describe("Catching (Lifting) & Sales Screen Component Tests", () => {
   it("renders catching screen and displays flock consistency reconciliation status", async () => {
     const { getByText, getByTestId } = render(<AdminSalesScreen />);
 
-    expect(getByText(/Bird Catching & Lifting Notes/i)).toBeTruthy();
-
     await waitFor(() => {
+      expect(
+        getByText(/Bird Catching & Lifting Notes|Gari Bharai & Sale/i),
+      ).toBeTruthy();
       expect(getByTestId("lifting-consistency-card")).toBeTruthy();
       expect(getByText("19,888")).toBeTruthy(); // Chicks placed
       expect(getByText("-1894")).toBeTruthy(); // Mortality
@@ -98,7 +104,9 @@ describe("Catching (Lifting) & Sales Screen Component Tests", () => {
   });
 
   it("opens new catching lot form and auto-computes birds from total weight and average weight", async () => {
-    const { getByTestId, getByText } = render(<AdminSalesScreen />);
+    const { getByTestId, getAllByText } = render(<AdminSalesScreen />);
+
+    await waitFor(() => expect(getByTestId("new-sale-toggle-btn")).toBeTruthy());
 
     // Toggle form open
     const newLotBtn = getByTestId("new-sale-toggle-btn");
@@ -120,14 +128,13 @@ describe("Catching (Lifting) & Sales Screen Component Tests", () => {
     expect(computedBirdsEl).toBeTruthy();
     expect(computedBirdsEl.props.children[0]).toBe(1544);
 
-    // Check total invoice: 3475 * 420 = 1,459,500
-    expect(getByText(/Rs\. 1,459,500/i)).toBeTruthy();
+    // Check total invoice: 3475 * 420 = 1,459,500 (may appear in form + summary)
+    expect(getByTestId("total-invoice-amount-text")).toBeTruthy();
+    expect(getAllByText(/Rs\. 1,459,500/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it("allows manual override of bird count with mandatory reason and submits sale", async () => {
-    const { getByTestId, getByText, getAllByText } = render(
-      <AdminSalesScreen />,
-    );
+    const { getByTestId } = render(<AdminSalesScreen />);
 
     // Wait for initial data load so selectedShedId is populated
     await waitFor(() =>

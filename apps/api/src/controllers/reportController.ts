@@ -26,6 +26,19 @@ export class ReportController {
     }
   }
 
+  static async getDailyRegister(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const batchId = req.params.batchId || req.params.id;
+      const data = await ReportService.getDailyRegisterReport(batchId);
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   static async exportDailyRegisterCSV(
     req: AuthRequest,
     res: Response,

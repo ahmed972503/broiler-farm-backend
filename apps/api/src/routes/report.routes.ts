@@ -11,6 +11,10 @@ router.get("/batch/:id", ReportController.getBatchReport);
 router.get("/batch/:id/csv", ReportController.getBatchCSV);
 router.get("/weekly-summary/:batchId", ReportController.getWeeklySummary);
 router.get(
+  "/daily-register/:batchId",
+  ReportController.getDailyRegister,
+);
+router.get(
   "/daily-register/:batchId/csv",
   ReportController.exportDailyRegisterCSV,
 );

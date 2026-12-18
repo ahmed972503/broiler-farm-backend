@@ -1,0 +1,13 @@
+﻿Phase 6 mutating integration (broiler_test only):
+- rbac.test.ts: 11/11 PASS
+- sync.test.ts: 12/12 PASS (WEIGHT_RECORD + idempotency)
+- Guard unit: 10/10 PASS
+- Migrate: MIGRATE_OK on broiler_test
+- Post-check: WEIGHT_RECORDS_COUNT 1 on broiler_test
+
+Prior safe suites (unchanged thresholds):
+- Shared 74/74 branches 89.71%
+- Mobile 39/39
+- Live RBAC read-only 200/403/403/200 (production reads only; no Phase 6 writes)
+
+Android / airplane offline: BLOCKED

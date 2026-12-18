@@ -3,6 +3,7 @@ import { SyncEntity, SyncAction, SyncItem } from "@broiler/shared";
 
 describe("expo-sqlite Offline Store & Sync Queue Tests", () => {
   beforeEach(async () => {
+    OfflineStore.__resetForTests();
     await OfflineStore.clearAll();
   });
 

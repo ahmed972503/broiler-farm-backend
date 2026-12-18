@@ -1,0 +1,6 @@
+Command: cd apps/api && npx jest --runInBand --forceExit src/__tests__/rbac.test.ts
+Guard log: [TEST_DB_GUARD] Isolated test DB OK host=127.0.0.1 db=broiler_test
+Postgres log: Connecting host=127.0.0.1 db=broiler_test source=test
+Exit: 0
+Tests: 11 passed, 11 total
+Mutated DB: broiler_test only

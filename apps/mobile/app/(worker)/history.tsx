@@ -44,7 +44,10 @@ import {
   DailyLogSection,
 } from "../../src/components/worker/history/sections";
 import { DeleteConfirmModal } from "../../src/components/worker/today/DeleteConfirmModal";
-import { ROZ_MARRA_LEDGER_ENABLED } from "../../src/features/flags";
+import {
+  ROZ_MARRA_LEDGER_ENABLED,
+  WORKER_STOCK_INOUT_ENABLED,
+} from "../../src/features/flags";
 
 export { WorkerExpensePreset, getWorkerCategoryDetails };
 
@@ -110,192 +113,7 @@ export const WORKER_ROZMARRA_PRESETS: WorkerExpensePreset[] = [
   },
 ];
 
-export const INITIAL_WORKER_EXPENSES = [
-  // November 2026
-  {
-    _id: "exp-w-1",
-    id: "exp-w-1",
-    category: "food_tea",
-    amount: 250,
-    description: "Sham ki chai farm labor ke liye",
-    paidTo: "Local Hotel",
-    paymentMethod: "cash",
-    date: "2026-11-23T17:00:00.000Z",
-    formattedDate: "23-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-2",
-    id: "exp-w-2",
-    category: "food_tea",
-    amount: 700,
-    description: "Dopahar ka khana aur daal roti",
-    paidTo: "Bismillah Hotel",
-    paymentMethod: "cash",
-    date: "2026-11-22T13:30:00.000Z",
-    formattedDate: "22-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-3",
-    id: "exp-w-3",
-    category: "fuel_generator",
-    amount: 2000,
-    description: "Load shedding generator ke liye 8L diesel",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-11-20T10:00:00.000Z",
-    formattedDate: "20-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-4",
-    id: "exp-w-4",
-    category: "cleaning_disinfection",
-    amount: 450,
-    description: "Shed gate par dalne ke liye 2 thailay choona",
-    paidTo: "Madina Store",
-    paymentMethod: "cash",
-    date: "2026-11-18T09:00:00.000Z",
-    formattedDate: "18-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-5",
-    id: "exp-w-5",
-    category: "maintenance",
-    amount: 1200,
-    description: "Shed wiring aur bulb replacement",
-    paidTo: "Electric Store",
-    paymentMethod: "cash",
-    date: "2026-11-12T14:00:00.000Z",
-    formattedDate: "12-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  // October 2026
-  {
-    _id: "exp-w-6",
-    id: "exp-w-6",
-    category: "fuel_generator",
-    amount: 5200,
-    description: "Diesel generator 20 Litres emergency backup",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-10-28T11:00:00.000Z",
-    formattedDate: "28-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-7",
-    id: "exp-w-7",
-    category: "food_tea",
-    amount: 400,
-    description: "Vaccination team ke liye chai aur biscuits",
-    paidTo: "Local Hotel",
-    paymentMethod: "cash",
-    date: "2026-10-20T16:00:00.000Z",
-    formattedDate: "20-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-8",
-    id: "exp-w-8",
-    category: "cleaning_disinfection",
-    amount: 1800,
-    description: "Disinfectant phenyl aur spray chemical",
-    paidTo: "Agri Chemicals",
-    paymentMethod: "cash",
-    date: "2026-10-14T09:30:00.000Z",
-    formattedDate: "14-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-9",
-    id: "exp-w-9",
-    category: "transport",
-    amount: 600,
-    description: "Market se emergency dawai lani thi (Rikshaw)",
-    paidTo: "Rikshaw Driver",
-    paymentMethod: "cash",
-    date: "2026-10-06T15:00:00.000Z",
-    formattedDate: "06-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  // September 2026
-  {
-    _id: "exp-w-10",
-    id: "exp-w-10",
-    category: "maintenance",
-    amount: 2500,
-    description: "Flock tayari: Pani motor aur feeder repair",
-    paidTo: "Rehman Mistri",
-    paymentMethod: "cash",
-    date: "2026-09-25T12:00:00.000Z",
-    formattedDate: "25-Sep-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-11",
-    id: "exp-w-11",
-    category: "fuel_generator",
-    amount: 4800,
-    description: "Generator service oil aur diesel 18L",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-09-18T10:00:00.000Z",
-    formattedDate: "18-Sep-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-12",
-    id: "exp-w-12",
-    category: "food_tea",
-    amount: 850,
-    description: "Safai labor dopahar khana",
-    paidTo: "Bismillah Hotel",
-    paymentMethod: "cash",
-    date: "2026-09-10T13:00:00.000Z",
-    formattedDate: "10-Sep-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  // August 2026
-  {
-    _id: "exp-w-13",
-    id: "exp-w-13",
-    category: "cleaning_disinfection",
-    amount: 900,
-    description: "Choona 4 thailay aur shed wash safai",
-    paidTo: "Madina Store",
-    paymentMethod: "cash",
-    date: "2026-08-28T09:00:00.000Z",
-    formattedDate: "28-Aug-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-14",
-    id: "exp-w-14",
-    category: "fuel_generator",
-    amount: 3900,
-    description: "Generator diesel 15 Litres",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-08-20T11:00:00.000Z",
-    formattedDate: "20-Aug-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-15",
-    id: "exp-w-15",
-    category: "maintenance",
-    amount: 950,
-    description: "Curtain parday rassi aur killi marammat",
-    paidTo: "Hardware Store",
-    paymentMethod: "cash",
-    date: "2026-08-11T16:00:00.000Z",
-    formattedDate: "11-Aug-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-];
+export const INITIAL_WORKER_EXPENSES: any[] = [];
 
 // Real historical Feed In & Feed Out entries matching the active flock (Cobb 500 - Nov 2026)
 const INITIAL_REAL_FEED_IN = [
@@ -355,7 +173,11 @@ export default function WorkerHistoryScreen() {
   // -------------------------------------------------------------------------
   const { shedId, shedName: currentShedName, isShed1 } = resolveWorkerShed(user);
 
-  const [activeTab, setActiveTab] = useState<"in" | "out" | "expenses" | "daily">("in");
+  // Stock IN/OUT disabled → default to Daily Log (see WORKER_STOCK_INOUT_ENABLED)
+  const [activeTab, setActiveTab] = useState<"in" | "out" | "expenses" | "daily">(
+    WORKER_STOCK_INOUT_ENABLED ? "in" : "daily",
+  );
+  const [expenseFlocks, setExpenseFlocks] = useState<{ id: string; label: string }[]>([]);
 
   // -------------------------------------------------------------------------
   // EXTRACTED STATE HOOKS (FEED TRANSACTIONS, EXPENSES & DAILY LOGS)
@@ -463,6 +285,31 @@ export default function WorkerHistoryScreen() {
       // Roz-Marra paused via feature flag — keep code, skip network
       if (ROZ_MARRA_LEDGER_ENABLED) {
         await expenseState.loadExpensesData();
+        try {
+          const ov = await apiFetch("/api/sheets/worker-overview", {
+            forceRefresh: true,
+          });
+          const list = Array.isArray(ov?.data?.flocks) ? ov.data.flocks : [];
+          const mapped = list
+            .map((f: any) => ({
+              id: String(f.batchId || f.id || ""),
+              label: String(f.label || f.batchNumber || f.batchId || "Flock"),
+              status: String(f.status || ""),
+            }))
+            .filter((f: { id: string }) => !!f.id);
+          setExpenseFlocks(mapped.map(({ id, label }) => ({ id, label })));
+          // Expense always belongs to the active flock — no form picker
+          const active =
+            mapped.find((f) => f.status === "active") ||
+            mapped.find((f) => f.id === String(ov?.data?.batchId || "")) ||
+            mapped[0];
+          if (active && expenseState.setExpBatchId) {
+            expenseState.setExpBatchId(active.id);
+            expenseState.setExpFlockLabel?.(active.label);
+          }
+        } catch (e) {
+          console.warn("Could not load flocks for expenses", e);
+        }
       }
     } catch (err) {
       console.warn("Error loading ledger data", err);
@@ -472,10 +319,16 @@ export default function WorkerHistoryScreen() {
     }
   };
 
-  // If flag is off, never stay stuck on the hidden expenses tab
+  // If flags are off, never stay stuck on a hidden tab
   useEffect(() => {
     if (!ROZ_MARRA_LEDGER_ENABLED && activeTab === "expenses") {
-      setActiveTab("in");
+      setActiveTab(WORKER_STOCK_INOUT_ENABLED ? "in" : "daily");
+    }
+    if (
+      !WORKER_STOCK_INOUT_ENABLED &&
+      (activeTab === "in" || activeTab === "out")
+    ) {
+      setActiveTab("daily");
     }
   }, [activeTab]);
 
@@ -561,7 +414,9 @@ export default function WorkerHistoryScreen() {
             >
               {activeTab === "expenses"
                 ? tx("Farm Roz-Marra Khata", "Roz-Marra Kharcha Khata")
-                : tx("Feed Stock Ledger", "Khorak Ka Khata")}
+                : WORKER_STOCK_INOUT_ENABLED
+                  ? tx("Feed Stock Ledger", "Khorak Ka Khata")
+                  : tx("Daily Log History", "Rozana Khata")}
             </Text>
           </View>
           <Text
@@ -573,7 +428,9 @@ export default function WorkerHistoryScreen() {
           >
             {activeTab === "expenses"
               ? tx("Daily Petty Cash • Tea, Food, Diesel, Maintenance", "Rozana Kharcha • Chai, Khana, Diesel, Choona, Kiraya")
-              : tx("Flock Register • Stock IN & OUT Ledger", "Notebook Khata • Feed Aamad aur Rawangi")}
+              : WORKER_STOCK_INOUT_ENABLED
+                ? tx("Flock Register • Stock IN & OUT Ledger", "Notebook Khata • Feed Aamad aur Rawangi")
+                : tx("Flock daily records history", "Flock ke rozana records")}
           </Text>
         </View>
 
@@ -604,7 +461,8 @@ export default function WorkerHistoryScreen() {
               {showExpenseModal ? tx("Close", "Band Karein") : tx("Add Expense", "Kharcha Darj")}
             </Text>
           </TouchableOpacity>
-        ) : (
+        ) : WORKER_STOCK_INOUT_ENABLED ? (
+          /* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Feed Entry (Stock IN/OUT) button */
           <TouchableOpacity
             onPress={() => setShowAddModal(!showAddModal)}
             style={[
@@ -631,10 +489,11 @@ export default function WorkerHistoryScreen() {
               {showAddModal ? tx("Close", "Band Karein") : tx("Feed Entry", "Feed Entry")}
             </Text>
           </TouchableOpacity>
-        )}
+        ) : null}
       </View>
 
-      {/* Stock Overview Cards */}
+      {/* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Stock Overview Cards (IN / OUT / Available) */}
+      {WORKER_STOCK_INOUT_ENABLED ? (
       <View style={styles.statsRow}>
         <View
           style={[
@@ -690,8 +549,10 @@ export default function WorkerHistoryScreen() {
           <Text style={{ fontSize: 10, color: mode === "dark" ? "#BFDBFE" : "#1D4ED8" }}>{tx("Bags in Shed", "Shed Mein Borian")}</Text>
         </View>
       </View>
+      ) : null}
 
-      {/* Add Feed Transaction Modal/Card */}
+      {/* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Add Feed Transaction Modal/Card */}
+      {WORKER_STOCK_INOUT_ENABLED ? (
       <FeedTransactionFormCard
         visible={showAddModal}
         transType={transType}
@@ -710,6 +571,7 @@ export default function WorkerHistoryScreen() {
         typography={typography}
         mode={mode}
       />
+      ) : null}
 
       {/* Tabs Switcher: Feed In | Feed Out | Roz-Marra | Daily Records */}
       <ScrollView
@@ -718,6 +580,8 @@ export default function WorkerHistoryScreen() {
         contentContainerStyle={{ flexDirection: "row", alignItems: "center" }}
         style={[styles.tabsRow, { borderBottomColor: colors.border }]}
       >
+        {/* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Stock IN tab */}
+        {WORKER_STOCK_INOUT_ENABLED ? (
         <TouchableOpacity
           onPress={() => setActiveTab("in")}
           style={[
@@ -748,7 +612,10 @@ export default function WorkerHistoryScreen() {
             </Text>
           </View>
         </TouchableOpacity>
+        ) : null}
 
+        {/* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Stock OUT tab */}
+        {WORKER_STOCK_INOUT_ENABLED ? (
         <TouchableOpacity
           onPress={() => setActiveTab("out")}
           style={[
@@ -779,6 +646,7 @@ export default function WorkerHistoryScreen() {
             </Text>
           </View>
         </TouchableOpacity>
+        ) : null}
 
         {ROZ_MARRA_LEDGER_ENABLED ? (
           <TouchableOpacity
@@ -848,9 +716,9 @@ export default function WorkerHistoryScreen() {
       </ScrollView>
 
       {/* ========================================================================= */}
-      {/* TAB 1: FEED IN TABLE (PHOTO 4 PAGE 1) */}
+      {/* TAB 1: FEED IN TABLE — COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false */}
       {/* ========================================================================= */}
-      {activeTab === "in" && (
+      {WORKER_STOCK_INOUT_ENABLED && activeTab === "in" ? (
         <StockInSection
           feedState={feedState}
           tx={tx}
@@ -858,12 +726,12 @@ export default function WorkerHistoryScreen() {
           mode={mode}
           styles={styles}
         />
-      )}
+      ) : null}
 
       {/* ========================================================================= */}
-      {/* TAB 2: FEED OUT TABLE (PHOTO 4 PAGE 2) */}
+      {/* TAB 2: FEED OUT TABLE — COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false */}
       {/* ========================================================================= */}
-      {activeTab === "out" && (
+      {WORKER_STOCK_INOUT_ENABLED && activeTab === "out" ? (
         <StockOutSection
           feedState={feedState}
           tx={tx}
@@ -871,7 +739,7 @@ export default function WorkerHistoryScreen() {
           mode={mode}
           styles={styles}
         />
-      )}
+      ) : null}
 
       {/* ========================================================================= */}
       {/* TAB 3: DAILY RECORDS HISTORY */}
@@ -896,6 +764,7 @@ export default function WorkerHistoryScreen() {
           handleOpenEditExpense={handleOpenEditExpense}
           handleUpdateExpense={handleUpdateExpense}
           handleDeleteExpense={handleDeleteExpense}
+          flockOptions={expenseFlocks}
           isShed1={isShed1}
           tx={tx}
           colors={colors}

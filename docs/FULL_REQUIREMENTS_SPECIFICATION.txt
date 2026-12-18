@@ -1,0 +1,254 @@
+Al-Barakah Broiler Farm
+FULL REQUIREMENTS SPECIFICATION
+For Complete Testing · 17 December 2026 · Version 1.0
+Yeh document poori application ki requirements ek jagah rakhta hai taake har cheez requirements ke mutabiq test ho sake. Har requirement ka ID (REQ-…) checklist ke liye use karein: Pass / Fail / N/A.
+Legend: MUST = lazmi · SHOULD = preferred · ADMIN = admin only · WORKER = worker only · BOTH = dono roles.
+0. Product Overview
+App: Broiler Farm Management System (Expo/React Native + Node API + Postgres).
+Brand / farm: Al-Barakah Broiler Farm.
+Roles: Admin (farm owner/manager), Worker (shed in-charge).
+Languages: English + Roman Urdu toggle.
+Themes: Light / Dark.
+Offline-first worker entry with sync queue.
+Goal: Paper register jaisa rozana khata, flock cost, feed, mortality, sales, reports — digital + testable.
+Area
+Worker
+Admin
+Daily feed / mortality / register
+Yes (assigned shed)
+Yes (all sheds)
+Flock create / close
+No
+Yes
+Feed warehouse purchase / issue
+No
+Yes
+Sales / buyer khata
+No
+Yes
+Formal expenses + reports
+No
+Yes
+Blank flock kharcha
+Yes (own shed)
+Yes (all)
+Users / settings / alerts resolve
+No
+Yes
+1. Authentication & Users
+1.1 Login / Session
+REQ-AUTH-01 — MUST: Valid admin credentials open Admin Portal.
+REQ-AUTH-02 — MUST: Valid worker credentials open Worker Today (assigned shed).
+REQ-AUTH-03 — MUST: Wrong password rejected; no session created.
+REQ-AUTH-04 — MUST: Access token stored securely (web localStorage / mobile secure store).
+REQ-AUTH-05 — SHOULD: Expired token silently refreshes without forcing re-login.
+REQ-AUTH-06 — MUST: Logout clears session and returns to login.
+REQ-AUTH-07 — MUST: Deactivated user cannot login.
+1.2 User Management (ADMIN)
+REQ-USER-01 — MUST: Admin create worker with username, name, password, assigned shed.
+REQ-USER-02 — MUST: Admin edit user; reassign shed updates shed↔worker 2-way.
+REQ-USER-03 — MUST: Admin reset worker password.
+REQ-USER-04 — MUST: Admin delete/deactivate users.
+REQ-USER-05 — MUST: Worker cannot access User Management screens/APIs.
+2. Role-Based Access (RBAC)
+REQ-RBAC-01 — MUST: Worker sees only assigned shed data (UI + API).
+REQ-RBAC-02 — MUST: Worker cannot open Admin routes; redirect to Today.
+REQ-RBAC-03 — MUST: Worker API calls to other sheds return 403.
+REQ-RBAC-04 — MUST: Worker blocked from admin-only modules: Dashboard finance, Sales, Reports, Staff wages, Inventory, Settings write, Batch create/close, Feed purchase/issue.
+REQ-RBAC-05 — MUST: Admin has farm-wide read/write across all sheds/flocks.
+REQ-RBAC-06 — MUST: Locked past daily records — worker cannot edit; admin can unlock.
+3. Sheds
+REQ-SHED-01 — MUST: Admin list all sheds with status, worker, active flock summary.
+REQ-SHED-02 — MUST: Admin create / edit / delete shed (delete blocked if active flock).
+REQ-SHED-03 — MUST: Admin assign/change worker on shed.
+REQ-SHED-04 — MUST: Shed detail shows flock Day (from placement), remaining birds, mortality, daily records Day 1→today.
+REQ-SHED-05 — MUST: Remaining birds = latest daily closing on/before today for active flock (not future seed rows).
+REQ-SHED-06 — MUST: After flock close, shed status → cleaning; currentBatchId cleared.
+REQ-SHED-07 — WORKER: Header shows assigned shed name clearly.
+4. Flocks (Batches)
+REQ-FLK-01 — MUST: Admin create flock: shed, batch number, placement date, breed, supplier, chick rate.
+REQ-FLK-02 — MUST: Chick cost = chicksPlaced × chickRate; stored as initialCost / chick cost record.
+REQ-FLK-03 — MUST: Only one active flock per shed.
+REQ-FLK-04 — MUST: Creating flock seeds vaccination tasks + chick expense.
+REQ-FLK-05 — MUST: Flock day = placement day is Day 1; today day = days since placement + 1.
+REQ-FLK-06 — MUST: Admin close flock with closedAt, optional final mort/culls, notes.
+REQ-FLK-07 — MUST: Close computes closeSummary: placed, remaining, mortality %, feed, FCR, costs, sales, profit, EPEF, livability.
+REQ-FLK-08 — MUST: Closed flock cost/P&L still readable in reports.
+REQ-FLK-09 — MUST: Worker/Admin never mix another flock’s bird counts (e.g. 8000) into a 5500 flock.
+REQ-FLK-10 — MUST: Ledger rows date ≥ placement date; filter by active batchId.
+5. Worker — Today (Feed / Chooza / Doctor)
+5.1 Common
+REQ-TOD-01 — MUST: Tabs: Feed | Chooza | Doctor.
+REQ-TOD-02 — MUST: KPI badge LIVE BIRDS = STARTING LIVE BIRDS field (same number).
+REQ-TOD-03 — MUST: Header flock day matches form FLOCK DAY (placement-based).
+REQ-TOD-04 — MUST: EN/UR + theme + logout + sync banner.
+REQ-TOD-05 — MUST: Pull-to-refresh reloads from server for active flock.
+REQ-TOD-06 — MUST: Offline save queues mutations; sync when online.
+5.2 Feed Calculation
+REQ-FEED-W-01 — MUST: Enter date, flock day, SF Open, day/night feed bags, optional Stock IN/OUT.
+REQ-FEED-W-02 — MUST: SF CLOSE = SF Open + IN − OUT − 24h feed; never negative.
+REQ-FEED-W-03 — MUST: Block save if used feed > available stock; show clear alert.
+REQ-FEED-W-04 — MUST: 1 calendar day = 1 feed entry (re-save updates same day).
+REQ-FEED-W-05 — MUST: Flock Feed Ledger shows Day 1 → current flock day (ascending), this flock only.
+REQ-FEED-W-06 — MUST: Table full width on desktop/web.
+REQ-FEED-W-07 — MUST: Edit/delete row; edit also cannot create negative SF CLOSE.
+REQ-FEED-W-08 — SHOULD: Export Feed PDF.
+5.3 Chooza / Mortality
+REQ-CHO-01 — MUST: Starting birds, day/night mortality, culls/E.S., reason, surviving = start − 24h mort (E.S. not deducted from close).
+REQ-CHO-02 — MUST: 1 calendar day = 1 chooza entry.
+REQ-CHO-03 — MUST: Flock Chooza Ledger Day 1 → current day; starting birds on Day 1 = chicksPlaced.
+REQ-CHO-04 — MUST: Rows cannot show another flock’s placement (reject opening > chicksPlaced).
+REQ-CHO-05 — MUST: LIVE BIRDS KPI = last through-today closing = admin remaining for same flock.
+REQ-CHO-06 — SHOULD: Export Chooza PDF.
+5.4 Doctor & Medicine Guide
+REQ-DOC-01 — MUST: Add/edit/delete doctor contacts; call action.
+REQ-DOC-02 — MUST: Add/edit/delete medicine guide entries; search.
+REQ-DOC-03 — SHOULD: Medical PDF export.
+6. Worker — Daily Entry (Rozana Register)
+REQ-DR-01 — MUST: Paper-register style row: day/night feed, mortality, culls, stocks, remarks, E.S.
+REQ-DR-02 — MUST: Save offline-first; merge to 16-column register view.
+REQ-DR-03 — MUST: Past dates lock for worker; admin unlock required to edit.
+REQ-DR-04 — MUST: Closed batch rejects new daily records.
+REQ-DR-05 — MUST: Worker list filtered to assigned shed only.
+7. Vaccinations & Daily Medicine
+REQ-VAC-01 — WORKER: View tasks for assigned shed; mark complete.
+REQ-VAC-02 — WORKER: Medicine register — day select, ditto yesterday, save.
+REQ-VAC-03 — ADMIN: Create/edit vaccination templates.
+REQ-VAC-04 — MUST: New flock auto-creates standard vaccine tasks.
+REQ-VAC-05 — MUST: Rozana peene wali dawai sheet separate from Medicine Receive/Out stock sheets.
+8. Worker — Ledger, Kharcha, Weight
+REQ-LED-01 — WORKER: Stock IN/OUT ledger (when flag on); local + sync.
+REQ-LED-02 — WORKER: Daily log tab read-only with LOCKED/EDITABLE badges.
+REQ-LED-03 — WORKER: Kharcha — add date/description/amount linked to active flock; see totals.
+REQ-LED-04 — WORKER: Cannot pick other flocks; auto active flock.
+REQ-WGT-01 — WORKER: Record weight samples; compare to breed target (local archive OK).
+9. Admin — Dashboard & Alerts
+REQ-DASH-01 — MUST: Farm KPIs — birds, mortality, feed, alerts.
+REQ-DASH-02 — MUST: Shed cards with age, live birds, last entry.
+REQ-ALRT-01 — MUST: Mortality spike alert when 24h mort ≥ threshold (~1%).
+REQ-ALRT-02 — MUST: Missed daily entry warning.
+REQ-ALRT-03 — MUST: Admin resolve alerts; trigger sweep.
+REQ-ALRT-04 — WORKER: Can list alerts for awareness; cannot resolve (admin).
+10. Admin — Daily Records
+REQ-ADR-01 — MUST: View farm-wide daily records.
+REQ-ADR-02 — MUST: Unlock locked row with reason.
+REQ-ADR-03 — MUST: Historical CSV import into daily register.
+REQ-ADR-04 — MUST: Shed detail daily list Day 1 → today for active flock (same as worker ledger source).
+11. Admin — Feed Stock
+REQ-FEED-A-01 — MUST: Record feed purchase; warehouse stock increases.
+REQ-FEED-A-02 — MUST: Issue/assign feed to shed+batch; warehouse decreases.
+REQ-FEED-A-03 — MUST: Stock / reconciliation / purchases / issues lists.
+REQ-FEED-A-04 — SHOULD: Low stock alert when warehouse below threshold.
+REQ-FEED-A-05 — MUST: Feed party ledger endpoint available for reports.
+12. Admin — Sales & Buyers
+REQ-SALE-01 — MUST: Record sale: birds, weight, rate/kg, buyer, amount.
+REQ-SALE-02 — MUST: Buyer payments update running balance.
+REQ-SALE-03 — MUST: Partial payment status supported.
+REQ-SALE-04 — MUST: Buyer Cash Khata (Nayi Sheets): Date | Desc | Weight | Rate | Debit (بنام) | Credit (جمع) | Balance.
+REQ-SALE-05 — MUST: Credit = Weight × Rate; payments as Debit; running balance after each row.
+REQ-SALE-06 — MUST: Prior/opening balance carries forward.
+REQ-SALE-07 — MUST: Buyer khata admin-only.
+13. Expenses & Blank Kharcha
+REQ-EXP-01 — MUST: Admin formal expenses CRUD with categories; filter by flock.
+REQ-EXP-02 — MUST: Expense linked to batch updates flock cost.
+REQ-EXP-03 — MUST: Admin sees worker/flock related costs (visibility).
+REQ-KH-01 — MUST: Blank flock kharcha — free description + amount + date; running total.
+REQ-KH-02 — MUST: Worker: own shed active flock only; Admin: all flocks.
+REQ-KH-03 — MUST: Flock grand total visible.
+REQ-KH-04 — MUST: Blank kharcha separate from categorized Expenses module.
+14. Admin — Nayi Sheets (Paper Registers)
+14.1 Medicine Receive + Out
+REQ-MED-01 — MUST: Medicine Receive: date, supplier, name, qty, unit, amount, received by, notes.
+REQ-MED-02 — MUST: Medicine Out: date, name, qty, destination farm, reason, charged-to.
+REQ-MED-03 — MUST: Stock summary = received − out.
+REQ-MED-04 — MUST: Does not replace rozana peene wali dawai sheet.
+14.2 Feed Bags Receive + Out
+REQ-FB-01 — MUST: Feed bags Receive: date, qty, rate (visible), amount, remarks.
+REQ-FB-02 — MUST: Feed bags Out: qty, destination, reason, charged-to.
+REQ-FB-03 — MUST: Large receives can be split into multiple lines.
+REQ-FB-04 — MUST: Pattern consistent with medicine In/Out UX.
+14.3 Other sheets
+REQ-SHT-01 — MUST: Shed-wise feed stock view.
+REQ-SHT-02 — MUST: Flock P&L sheet.
+REQ-SHT-03 — MUST: Worker overview for kharcha/flocks where applicable.
+15. Labour / Staff
+REQ-STF-01 — MUST: Staff CRUD.
+REQ-STF-02 — MUST: Attendance: Present / Absent / Half / Leave.
+REQ-STF-03 — MUST: Advances recorded.
+REQ-STF-04 — MUST: Monthly wage = present×wage + half×0.5×wage − advances.
+16. Reports (ADMIN)
+REQ-REP-01 — MUST: Weekly paper summary per flock.
+REQ-REP-02 — MUST: Daily register report per flock including chickCost.
+REQ-REP-03 — MUST: Flock Cost & P&L — kon sa flock kitne ka aya (chick cost, expenses, sales, profit).
+REQ-REP-04 — MUST: Shed comparison report.
+REQ-REP-05 — MUST: Feed usage, expenses, sales, wages reports.
+REQ-REP-06 — MUST: Feed party ledger report.
+REQ-REP-07 — MUST: CSV export for weekly / daily / batch.
+REQ-REP-08 — MUST: Closed flock still appears in P&L/cost record.
+17. Inventory & Settings
+REQ-INV-01 — MUST: Admin inventory items list/add (admin API).
+REQ-INV-02 — SHOULD: Medicine expiry within 30 days alerts.
+REQ-SET-01 — MUST: Admin read/update farm settings (formulas, register options).
+REQ-SET-02 — WORKER: May read settings; cannot write.
+18. Data Integrity & Sync (Critical)
+REQ-SYNC-01 — MUST: Worker LIVE BIRDS = Admin remaining birds for same shed/flock.
+REQ-SYNC-02 — MUST: Worker ledger Day 1 starting = chicksPlaced of that flock.
+REQ-SYNC-03 — MUST: No cross-shed/cross-batch contamination in Today tables.
+REQ-SYNC-04 — MUST: Stale local cache (19480, 19888, 8000-on-5500, pre-placement dates) discarded on load.
+REQ-SYNC-05 — MUST: Hydrate worker Today from active batchId daily records.
+REQ-SYNC-06 — MUST: Feed SF CLOSE never displays or saves negative.
+REQ-SYNC-07 — MUST: Through-today filter: ignore future-dated seed rows for remaining birds & Day N ledger.
+19. UX, i18n, Platforms
+REQ-UX-01 — MUST: EN ↔ UR toggle on admin and worker.
+REQ-UX-02 — MUST: Light/Dark theme toggle.
+REQ-UX-03 — MUST: Admin desktop sidebar; mobile hamburger nav.
+REQ-UX-04 — MUST: Worker bottom tabs with large touch targets.
+REQ-UX-05 — SHOULD: Worker daily entry completable in < 60 seconds.
+20. Non-Functional
+REQ-NF-01 — MUST: API secured with JWT + RBAC middleware.
+REQ-NF-02 — MUST: Postgres as system of record (live DATABASE_URL).
+REQ-NF-03 — SHOULD: Audit log on flock close and critical admin actions.
+REQ-NF-04 — MUST: Offline queue entity types support daily record / feed / expense / vaccine sync.
+REQ-NF-05 — SHOULD: Automated unit/API tests for formulas, RBAC, batch close.
+21. Future / Out of Current Batch (Documented)
+SuperAdmin + per-customer feature flags (screens on/off) — idea only.
+Plastic/screen feet material sheet — undecided.
+Multi-tenant billing plans — later.
+Inhen abhi Pass criteria mein mat gino unless separately approved.
+22. Testing Matrix (How to Use This Doc)
+Har REQ-ID ke liye tester likhe:
+REQ-ID
+Role
+Steps (short)
+Expected
+Result
+REQ-…
+Admin/Worker
+…
+…
+Pass / Fail
+22.1 Smoke checklist (must-run every release)
+Admin login → Sheds → Shed 1 remaining = worker LIVE BIRDS.
+Worker1 Today → Feed + Chooza ledgers Day 1 → today; Day 1 start = 5500 for S1.
+Negative feed blocked.
+Header Day = form Flock Day.
+Close one flock → shed cleaning + P&L retained.
+Reports: weekly, daily, batch P&L, sheds, feed, expenses, sales, wages.
+RBAC: worker cannot open admin sales/reports.
+22.2 Known good reference data (Shed 1 sample)
+Field
+Expected (example)
+Batch
+FLOCK-2026-S1-1
+Chicks placed
+5500
+Placement
+2026-12-09 = Day 1
+If today 2026-12-15
+Flock Day 7
+Remaining (through today)
+Matches last daily closing ≤ today
+Worker vs Admin birds
+Identical
+— End of Full Requirements Specification —
+Document generated for complete requirement-based testing of Al-Barakah Broiler Farm app.

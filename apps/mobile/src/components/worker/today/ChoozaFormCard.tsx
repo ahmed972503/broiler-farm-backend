@@ -8,6 +8,7 @@ import { DateSelector } from "./DateSelector";
 import { TimeRangeSelector } from "./TimeRangeSelector";
 import { sectionStyles as styles } from "./sectionStyles";
 import { ChoozaFormCardProps } from "./types";
+import { WORKER_SHIFT_TIME_ENABLED } from "../../../features/flags";
 
 export function ChoozaFormCard({
   showForm,
@@ -106,7 +107,8 @@ export function ChoozaFormCard({
             </View>
           </View>
 
-          {/* 2. Shift / Time Range */}
+          {/* 2. Shift / Time Range — COMMENTED OUT when WORKER_SHIFT_TIME_ENABLED=false */}
+          {WORKER_SHIFT_TIME_ENABLED ? (
           <TimeRangeSelector
             start24={timeStartISO}
             end24={timeEndISO}
@@ -114,6 +116,7 @@ export function ChoozaFormCard({
             end12={timeEnd12}
             onSelectTimes={onSelectTimes}
           />
+          ) : null}
 
           {/* 3. Starting Birds Count */}
           <View style={[styles.formSectionHeader, { backgroundColor: mode === "dark" ? colors.surface : "#F1F5F9", borderLeftColor: "#2563EB" }]}>
@@ -140,7 +143,7 @@ export function ChoozaFormCard({
                 label={tx("STARTING LIVE BIRDS", "SHURU ZINDA CHOOZA")}
                 value={startingBirds}
                 onChangeText={onChangeStartingBirds}
-                placeholder={lastSurvivingBirds !== undefined ? `${lastSurvivingBirds}` : "19135"}
+                placeholder={lastSurvivingBirds !== undefined ? `${lastSurvivingBirds}` : "0"}
                 keyboardType="number-pad"
                 containerStyle={{ marginBottom: 0 }}
               />

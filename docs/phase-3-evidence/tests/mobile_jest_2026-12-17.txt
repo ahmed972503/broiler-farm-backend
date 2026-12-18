@@ -1,0 +1,6 @@
+Command: cd apps/mobile && npx jest --runInBand --forceExit --coverage=false
+Exit code: 0
+Test Suites: 7 passed, 7 total
+Tests:       39 passed, 39 total
+Date: 2026-12-17
+DB target: none (unit/component mocks only)

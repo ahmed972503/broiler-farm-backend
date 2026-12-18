@@ -5,14 +5,22 @@ import {
   ChoozaEntry,
   DoctorContactItem,
   MedicalGuideItem,
-  INITIAL_FEED_LOG,
-  INITIAL_CHOOZA_LOG,
 } from "../types";
-import { getTodayISO, calculateFlockDay } from "../helpers";
+import {
+  getTodayISO,
+  calculateFlockDay,
+  toDateKey,
+  nextFlockDay,
+  flockDayFromPlacement,
+  isoToFormattedDate,
+  isStaleFeedCache,
+  dedupeByDateKey,
+} from "../helpers";
 import {
   getFeedBrands,
   FeedBrandItem,
 } from "../../../../services/feedBrandService";
+import { apiFetch } from "../../../../api/client";
 
 export interface UsePersistenceParams {
   assignedShedId: string;
@@ -27,6 +35,10 @@ export interface UsePersistenceParams {
   setChoozaDay: (val: string) => void;
   setFeedBrandsList: (brands: FeedBrandItem[]) => void;
   setActiveTab: (tab: "feed" | "chooza" | "doctor") => void;
+  setInitialPlaced?: (n: number) => void;
+  setFlockBreed?: (breed: string) => void;
+  setPlacementDateISO?: (iso: string) => void;
+  setActiveBatchId?: (id: string) => void;
 }
 
 export function usePersistence({
@@ -42,6 +54,10 @@ export function usePersistence({
   setChoozaDay,
   setFeedBrandsList,
   setActiveTab,
+  setInitialPlaced,
+  setFlockBreed,
+  setPlacementDateISO,
+  setActiveBatchId,
 }: UsePersistenceParams) {
   const STORAGE_KEY_FEED = `@broiler_farm_feed_log_${assignedShedId}`;
   const STORAGE_KEY_CHOOZA = `@broiler_farm_chooza_log_${assignedShedId}`;
@@ -98,57 +114,49 @@ export function usePersistence({
       const storedFeed = await AsyncStorage.getItem(STORAGE_KEY_FEED);
       if (storedFeed) {
         const parsed = JSON.parse(storedFeed);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setFeedLog(parsed);
-          if (parsed[0]?.remainingBags !== undefined) {
-            setFeedSfOpen(`${parsed[0].remainingBags}`);
+        // Drop notebook mock rows (id f-1…f-4 → remainingBags 356 demo)
+        const realFeed = Array.isArray(parsed)
+          ? parsed.filter((r: any) => !String(r?.id || "").match(/^f-\d$/))
+          : [];
+        // Negative SF CLOSE / pre-placement dates = stale cache → clear, hydrate from API
+        if (realFeed.length > 0 && !isStaleFeedCache(realFeed, null)) {
+          const sanitized = realFeed.map((r: any) => ({
+            ...r,
+            sfOpen: Math.max(0, Number(r.sfOpen) || 0),
+            remainingBags: Math.max(0, Number(r.remainingBags) || 0),
+            feedDay: Math.max(0, Number(r.feedDay) || 0),
+            feedNight: Math.max(0, Number(r.feedNight) || 0),
+            usedBags: Math.max(0, Number(r.usedBags) || 0),
+            receivedBags: Math.max(0, Number(r.receivedBags) || 0),
+          }));
+          setFeedLog(sanitized);
+          if (sanitized[0]?.remainingBags !== undefined) {
+            setFeedSfOpen(`${sanitized[0].remainingBags}`);
           }
-          if (parsed[0]?.dayNumber) {
-            setFeedDay(`${parsed[0].dayNumber + 1}`);
-          }
-        } else {
-          setFeedLog([]);
-          setFeedSfOpen(isShed1 ? "191" : "0");
-          setFeedDay(isShed1 ? calculateFlockDay(getTodayISO()) : "1");
-        }
-      } else {
-        if (isShed1) {
-          setFeedLog(INITIAL_FEED_LOG);
-          setFeedSfOpen("191");
-          setFeedDay(calculateFlockDay(getTodayISO()));
+          // Day number set after placement is known (below)
         } else {
           setFeedLog([]);
           setFeedSfOpen("0");
           setFeedDay("1");
-        }
-      }
-
-      const storedChooza = await AsyncStorage.getItem(STORAGE_KEY_CHOOZA);
-      if (storedChooza) {
-        const parsed = JSON.parse(storedChooza);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setChoozaLog(parsed);
-          if (parsed[0]?.remainingBirds !== undefined) {
-            setChoozaStartingBirds(`${parsed[0].remainingBirds}`);
-          }
-          if (parsed[0]?.dayNumber) {
-            setChoozaDay(`${parsed[0].dayNumber + 1}`);
-          }
-        } else {
-          setChoozaLog([]);
-          setChoozaStartingBirds(isShed1 ? "19115" : "0");
-          setChoozaDay(isShed1 ? calculateFlockDay(getTodayISO()) : "1");
+          await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
         }
       } else {
-        if (isShed1) {
-          setChoozaLog(INITIAL_CHOOZA_LOG);
-          setChoozaStartingBirds("19115");
-          setChoozaDay(calculateFlockDay(getTodayISO()));
-        } else {
-          setChoozaLog([]);
-          setChoozaStartingBirds("0");
-          setChoozaDay("1");
-        }
+        // First visit: start empty. Real rows come from daily-records / worker saves.
+        setFeedLog([]);
+        setFeedSfOpen("0");
+        setFeedDay("1");
+      }
+
+      const liveBirdsKey = `@broiler_farm_live_birds_${assignedShedId}`;
+      // Do NOT trust local live badge yet — server sync below is source of truth.
+      // Keep chooza table empty until we know placed/server remaining (avoids flash of 19480).
+      setChoozaLog([]);
+      setChoozaStartingBirds("0");
+      setChoozaDay("1");
+      try {
+        await AsyncStorage.removeItem(liveBirdsKey);
+      } catch {
+        // ignore
       }
 
       const storedDocs = await AsyncStorage.getItem(STORAGE_KEY_DOCTORS);
@@ -179,6 +187,342 @@ export function usePersistence({
         storedActiveTab === "doctor"
       ) {
         setActiveTab(storedActiveTab);
+      }
+
+      // Sync badge numbers from Daily Entry closing stock + active batch birds
+      try {
+        const dailyClose = await AsyncStorage.getItem(
+          `@broiler_farm_daily_closing_stock_${assignedShedId}`,
+        );
+        if (dailyClose && !isNaN(parseFloat(dailyClose))) {
+          setFeedSfOpen(dailyClose);
+        }
+
+        const shedRes = await apiFetch(`/api/sheds/${assignedShedId}`);
+        const batch =
+          shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+        const chicksPlaced = Number(batch?.chicksPlaced) || 0;
+        if (chicksPlaced > 0) {
+          setInitialPlaced?.(chicksPlaced);
+        }
+        if (batch?.breed) {
+          setFlockBreed?.(String(batch.breed));
+        }
+        if (batch?.placementDate) {
+          const placeISO = String(batch.placementDate).slice(0, 10);
+          setPlacementDateISO?.(placeISO);
+          // Header + form MUST share the same placement-based day
+          const todayDay = `${flockDayFromPlacement(getTodayISO(), placeISO)}`;
+          setChoozaDay(todayDay);
+          setFeedDay(todayDay);
+
+          // Re-check feed cache against placement (drop pre-placement demo rows)
+          try {
+            const feedNowRaw = await AsyncStorage.getItem(STORAGE_KEY_FEED);
+            const feedNow = feedNowRaw ? JSON.parse(feedNowRaw) : [];
+            const realNow = Array.isArray(feedNow)
+              ? feedNow.filter((r: any) => !String(r?.id || "").match(/^f-\d$/))
+              : [];
+            if (isStaleFeedCache(realNow, placeISO)) {
+              setFeedLog([]);
+              await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        // ALWAYS sync LIVE BIRDS from server (admin source of truth)
+        const serverBirds =
+          batch?.birdsRemaining != null
+            ? Number(batch.birdsRemaining)
+            : batch?.chicksPlaced != null
+              ? Number(batch.chicksPlaced)
+              : null;
+        if (serverBirds != null && serverBirds > 0) {
+          const live = `${serverBirds}`;
+          setChoozaStartingBirds(live);
+          await AsyncStorage.setItem(liveBirdsKey, live);
+        }
+
+        // Hydrate ONLY this shed's ACTIVE flock (never another shed's 8000 birds on a 5500 flock)
+        const activeBatchId = String(
+          batch?.id || batch?._id || shedRes?.data?.currentBatchId || "",
+        );
+        if (activeBatchId) {
+          setActiveBatchId?.(activeBatchId);
+        }
+        const dailyUrl = activeBatchId
+          ? `/api/daily-records?batchId=${encodeURIComponent(activeBatchId)}`
+          : `/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`;
+        const dailyRes = await apiFetch(dailyUrl);
+        const rawDailyAll = Array.isArray(dailyRes?.data)
+          ? dailyRes.data
+          : Array.isArray(dailyRes?.data?.records)
+            ? dailyRes.data.records
+            : [];
+
+        const placeISOChooza = batch?.placementDate
+          ? String(batch.placementDate).slice(0, 10)
+          : null;
+
+        const rawDaily = rawDailyAll.filter((r: any) => {
+          if (!r || (r.date == null && r.openingBirds == null)) return false;
+          const rid = String(
+            r.batchId?.id || r.batchId?._id || r.batchId || "",
+          );
+          if (activeBatchId && rid && rid !== activeBatchId) return false;
+          const dateISO = String(r.date || "").slice(0, 10);
+          if (placeISOChooza && dateISO && dateISO < placeISOChooza) {
+            return false;
+          }
+          // Drop wrong-flock rows (e.g. 8000 open on a 5500 placement)
+          const open = Number(r.openingBirds);
+          if (
+            chicksPlaced > 0 &&
+            Number.isFinite(open) &&
+            open > chicksPlaced
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+        // Wipe any stale local chooza that belongs to another flock (8000 vs 5500)
+        try {
+          const staleRaw = await AsyncStorage.getItem(STORAGE_KEY_CHOOZA);
+          const staleParsed = staleRaw ? JSON.parse(staleRaw) : [];
+          if (Array.isArray(staleParsed) && staleParsed.length > 0) {
+            const bad = staleParsed.some(
+              (row: any) =>
+                (chicksPlaced > 0 &&
+                  Number(row?.chicksPlaced) > chicksPlaced) ||
+                (chicksPlaced > 0 &&
+                  Number(row?.remainingBirds) > chicksPlaced) ||
+                (placeISOChooza &&
+                  toDateKey(String(row?.date || "")) < placeISOChooza),
+            );
+            if (bad) {
+              await AsyncStorage.setItem(STORAGE_KEY_CHOOZA, JSON.stringify([]));
+              setChoozaLog([]);
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        // Always rebuild chooza ledger from THIS flock's daily records (matches admin)
+        if (rawDaily.length > 0) {
+          const mapped: ChoozaEntry[] = rawDaily
+            .map((r: any) => {
+              const dateISO = String(r.date || "").slice(0, 10);
+              const mortDay = Number(r.mortalityDayShift) || 0;
+              const mortNight = Number(r.mortalityNightShift) || 0;
+              const mort24 =
+                Number(r.mortality24h) ||
+                Number(r.mortalityCount) ||
+                mortDay + mortNight;
+              const open = Math.min(
+                chicksPlaced > 0 ? chicksPlaced : Number.MAX_SAFE_INTEGER,
+                Number(r.openingBirds) ||
+                  (Number(r.closingBirds) || 0) + mort24 ||
+                  chicksPlaced,
+              );
+              const close = Math.min(
+                open,
+                Number(r.closingBirds) || Math.max(0, open - mort24),
+              );
+              const dayNum =
+                Number(r.ageInDays) ||
+                Number(r.dayNumber) ||
+                (placeISOChooza
+                  ? flockDayFromPlacement(dateISO, placeISOChooza)
+                  : 1);
+              return {
+                id: String(r.id || r._id || `daily-${dateISO}`),
+                date: isoToFormattedDate(dateISO || getTodayISO()),
+                dayNumber: dayNum,
+                timeRange: "08:00 AM - 08:00 PM",
+                chicksPlaced: open,
+                mortDay,
+                mortNight,
+                totalMort24h: mort24,
+                es:
+                  r.culls != null && r.culls !== ""
+                    ? r.culls
+                    : r.customColumnES != null && r.customColumnES !== ""
+                      ? r.customColumnES
+                      : "-",
+                deathReason:
+                  r.mortalityDayCause || r.deathReason || "Normal",
+                remainingBirds: close,
+              } as ChoozaEntry;
+            })
+            .sort((a: ChoozaEntry, b: ChoozaEntry) =>
+              toDateKey(b.date).localeCompare(toDateKey(a.date)),
+            );
+          // 1 calendar day = 1 chooza row
+          const mappedDeduped = dedupeByDateKey(mapped);
+          if (mappedDeduped.length > 0) {
+            const mapped = mappedDeduped;
+            setChoozaLog(mapped);
+            await AsyncStorage.setItem(
+              STORAGE_KEY_CHOOZA,
+              JSON.stringify(mapped),
+            );
+            // LIVE BIRDS = last row on/before today (Day 1→current), same as admin
+            const todayKey = getTodayISO();
+            const throughToday = [...mapped]
+              .filter((r) => toDateKey(String(r.date || "")) <= todayKey)
+              .sort(
+                (a, b) => (Number(a.dayNumber) || 0) - (Number(b.dayNumber) || 0),
+              );
+            const lastThroughToday = throughToday[throughToday.length - 1];
+            const liveNum =
+              lastThroughToday?.remainingBirds != null
+                ? Math.max(0, Number(lastThroughToday.remainingBirds) || 0)
+                : serverBirds != null && serverBirds > 0
+                  ? serverBirds
+                  : 0;
+            const live = `${liveNum}`;
+            setChoozaStartingBirds(live);
+            await AsyncStorage.setItem(liveBirdsKey, live);
+            setChoozaDay(
+              placeISOChooza
+                ? `${flockDayFromPlacement(todayKey, placeISOChooza)}`
+                : `${lastThroughToday?.dayNumber || 1}`,
+            );
+          }
+        } else if (serverBirds != null && serverBirds > 0) {
+          // No daily rows yet — still show admin remaining
+          setChoozaStartingBirds(`${serverBirds}`);
+          await AsyncStorage.setItem(liveBirdsKey, `${serverBirds}`);
+        }
+
+        const localFeedRaw = await AsyncStorage.getItem(STORAGE_KEY_FEED);
+        const localFeedParsed = localFeedRaw ? JSON.parse(localFeedRaw) : [];
+        const placeISOHydrate = batch?.placementDate
+          ? String(batch.placementDate).slice(0, 10)
+          : null;
+        const realFeedLocal = Array.isArray(localFeedParsed)
+          ? localFeedParsed.filter(
+              (r: any) => !String(r?.id || "").match(/^f-\d$/),
+            )
+          : [];
+        // Also invalidate feed cache if it came from another flock
+        if (
+          chicksPlaced > 0 &&
+          realFeedLocal.some(
+            (r: any) =>
+              (placeISOHydrate &&
+                toDateKey(String(r?.date || "")) < placeISOHydrate),
+          )
+        ) {
+          await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
+          setFeedLog([]);
+        }
+
+        const feedNeedsHydrate =
+          realFeedLocal.length === 0 ||
+          isStaleFeedCache(realFeedLocal, placeISOHydrate) ||
+          (placeISOHydrate &&
+            realFeedLocal.some(
+              (r: any) =>
+                toDateKey(String(r?.date || "")) < placeISOHydrate,
+            ));
+        if (feedNeedsHydrate && rawDaily.length > 0) {
+          const feedMapped: FeedEntry[] = rawDaily
+            .filter(
+              (r: any) =>
+                r &&
+                (r.feedUsedBags != null ||
+                  r.closingFeedStockBags != null ||
+                  r.openingFeedStockBags != null),
+            )
+            .map((r: any) => {
+              const dateISO = String(r.date || "").slice(0, 10);
+              const dayNum =
+                Number(r.ageInDays) ||
+                Number(r.dayNumber) ||
+                (batch?.placementDate
+                  ? flockDayFromPlacement(
+                      dateISO,
+                      String(batch.placementDate).slice(0, 10),
+                    )
+                  : 1);
+              const usedDay = Number(r.feedUsedDayShiftBags) || 0;
+              const usedNight = Number(r.feedUsedNightShiftBags) || 0;
+              const used =
+                Number(r.feedUsedBags) ||
+                Number(r.feedUsed24hBags) ||
+                usedDay + usedNight;
+              const openBags = Math.max(0, Number(r.openingFeedStockBags) || 0);
+              const recv = Math.max(0, Number(r.feedReceivedBags) || 0);
+              const closeRaw = Number(r.closingFeedStockBags);
+              const closeBags = Math.max(
+                0,
+                Number.isFinite(closeRaw) && closeRaw !== null
+                  ? closeRaw
+                  : openBags + recv - used,
+              );
+              return {
+                id: String(r.id || r._id || `feed-${dateISO}`),
+                date: isoToFormattedDate(dateISO || getTodayISO()),
+                dayNumber: dayNum,
+                timeRange: "08:00 AM - 08:00 PM",
+                targetFlock: batch?.batchNumber || "Active flock",
+                sfOpen: openBags,
+                receivedBags: recv,
+                receivedBrand: r.feedType || "-",
+                feedDay: Math.max(0, usedDay),
+                feedNight: Math.max(0, usedNight),
+                usedBags: Math.max(0, used),
+                remainingBags: closeBags,
+                remarks: r.feedRemarks || "-",
+              } as FeedEntry;
+            })
+            .sort((a, b) =>
+              toDateKey(b.date).localeCompare(toDateKey(a.date)),
+            );
+          // 1 calendar day = 1 feed row
+          const feedDeduped = dedupeByDateKey(feedMapped);
+          if (feedDeduped.length > 0) {
+            setFeedLog(feedDeduped);
+            await AsyncStorage.setItem(
+              STORAGE_KEY_FEED,
+              JSON.stringify(feedDeduped),
+            );
+            // SF Open for TODAY = previous calendar day's close (not latest seed day)
+            const todayKey = getTodayISO();
+            const todayIdx = feedDeduped.findIndex(
+              (f) => toDateKey(f.date) === todayKey,
+            );
+            const prevRow =
+              todayIdx >= 0
+                ? feedDeduped[todayIdx + 1]
+                : feedDeduped.find((f) => toDateKey(f.date) < todayKey);
+            const openBags =
+              prevRow?.remainingBags ??
+              feedDeduped.find((f) => toDateKey(f.date) === todayKey)?.sfOpen ??
+              0;
+            setFeedSfOpen(`${Math.max(0, Number(openBags) || 0)}`);
+            await AsyncStorage.setItem(
+              `@broiler_farm_daily_closing_stock_${assignedShedId}`,
+              `${Math.max(0, Number(openBags) || 0)}`,
+            );
+            setFeedDay(
+              placeISOHydrate
+                ? `${flockDayFromPlacement(todayKey, placeISOHydrate)}`
+                : `${nextFlockDay(
+                    feedDeduped[0].dayNumber,
+                    toDateKey(feedDeduped[0].date),
+                    todayKey,
+                  )}`,
+            );
+          }
+        }
+      } catch {
+        // offline — keep local values
       }
     } catch (err) {
       console.warn("Failed to load persisted farm records", err);

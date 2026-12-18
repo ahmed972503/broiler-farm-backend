@@ -52,6 +52,7 @@ export default function BuyerKhataSheetScreen() {
 
   const [showNewBuyer, setShowNewBuyer] = useState(false);
   const [newBuyerName, setNewBuyerName] = useState("");
+  const [showEntryForm, setShowEntryForm] = useState(false);
   const [entryMode, setEntryMode] = useState<EntryMode>("sale");
   const [showFlockPicker, setShowFlockPicker] = useState(false);
 
@@ -59,9 +60,12 @@ export default function BuyerKhataSheetScreen() {
   const [batchId, setBatchId] = useState("");
   const [weight, setWeight] = useState("");
   const [rate, setRate] = useState("");
+  const [extraAmount, setExtraAmount] = useState("");
+  const [extraDescription, setExtraDescription] = useState("");
   const [saleNotes, setSaleNotes] = useState("");
   const [payAmount, setPayAmount] = useState("");
   const [payNotes, setPayNotes] = useState("Paid Online");
+  const [openingBalance, setOpeningBalance] = useState("0");
   const [editingRow, setEditingRow] = useState<{
     id: string;
     kind: EntryMode;
@@ -72,8 +76,10 @@ export default function BuyerKhataSheetScreen() {
   const creditPreview = useMemo(() => {
     const w = Number(weight) || 0;
     const r = Number(rate) || 0;
-    return w > 0 && r > 0 ? w * r : 0;
-  }, [weight, rate]);
+    const extra = Number(extraAmount) || 0;
+    const lifting = w > 0 && r > 0 ? w * r : 0;
+    return lifting + Math.max(0, extra);
+  }, [weight, rate, extraAmount]);
 
   const loadBuyers = async () => {
     try {
@@ -114,13 +120,23 @@ export default function BuyerKhataSheetScreen() {
     }
   };
 
-  const loadKhata = async (name: string) => {
+  const loadKhata = async (name: string, opening?: string) => {
     try {
+      const ob = opening ?? openingBalance;
+      const q =
+        ob && Number(ob) !== 0
+          ? `?openingBalance=${encodeURIComponent(ob)}`
+          : "";
       const res = await apiFetch(
-        `/api/sheets/buyer-khata/${encodeURIComponent(name)}`,
+        `/api/sheets/buyer-khata/${encodeURIComponent(name)}${q}`,
         { forceRefresh: true, skipCache: true },
       );
-      if (res.success) setKhata(res.data);
+      if (res.success) {
+        setKhata(res.data);
+        if (res.data?.openingBalance != null) {
+          setOpeningBalance(String(res.data.openingBalance));
+        }
+      }
     } catch (e) {
       console.warn(e);
     }
@@ -136,6 +152,7 @@ export default function BuyerKhataSheetScreen() {
     setShowNewBuyer(false);
     setKhata(null);
     setEditingRow(null);
+    setShowEntryForm(false);
     setEntryMode("sale");
     await loadKhata(name);
   };
@@ -145,6 +162,7 @@ export default function BuyerKhataSheetScreen() {
     setSelected(null);
     setKhata(null);
     setEditingRow(null);
+    setShowEntryForm(true);
     setEntryMode("sale");
   };
 
@@ -157,6 +175,8 @@ export default function BuyerKhataSheetScreen() {
   const resetSaleFields = () => {
     setWeight("");
     setRate("");
+    setExtraAmount("");
+    setExtraDescription("");
     setSaleNotes("");
   };
 
@@ -168,18 +188,35 @@ export default function BuyerKhataSheetScreen() {
     setPayNotes("Paid Online");
   };
 
+  const closeEntryForm = () => {
+    cancelEdit();
+    setShowEntryForm(false);
+    setShowFlockPicker(false);
+  };
+
   const startEditRow = (r: any) => {
     setEditingRow({ id: r.id, kind: r.kind });
     setEntryMode(r.kind);
     setEntryDate(r.date || getTodayISO());
+    setShowEntryForm(true);
     setShowFlockPicker(false);
     if (r.kind === "sale") {
       if (r.batchId) setBatchId(r.batchId);
       setWeight(r.weight != null ? String(r.weight) : "");
       setRate(r.rate != null ? String(r.rate) : "");
+      setExtraAmount(
+        r.extraAmount != null && Number(r.extraAmount) > 0
+          ? String(r.extraAmount)
+          : "",
+      );
+      setExtraDescription(r.extraDescription || "");
       setSaleNotes(
-        r.description && r.description !== "Lifting / Sale"
-          ? r.description
+        r.description &&
+          r.description !== "Lifting / Sale" &&
+          !String(r.description).startsWith("Extra:")
+          ? String(r.description)
+              .replace(/\s*·\s*Extra:.*$/i, "")
+              .trim()
           : "",
       );
     } else {
@@ -267,14 +304,14 @@ export default function BuyerKhataSheetScreen() {
     if (!name || name.length < 2) {
       showToast({
         type: "error",
-        title: tx("Buyer name likho", "Buyer ka naam likho"),
+        title: tx("Enter buyer name", "Buyer ka naam likho"),
       });
       return;
     }
     if (!batchId) {
       showToast({
         type: "error",
-        title: tx("Flock select karo", "Flock chunein"),
+        title: tx("Select a flock", "Flock chunein"),
       });
       return;
     }
@@ -283,11 +320,10 @@ export default function BuyerKhataSheetScreen() {
     if (!w || w <= 0 || !r || r <= 0) {
       showToast({
         type: "error",
-        title: tx("Weight + Rate likho", "Weight aur Rate darj karo"),
+        title: tx("Enter weight and rate", "Weight aur Rate darj karo"),
       });
       return;
     }
-
     setSubmitting(true);
     try {
       const flock =
@@ -297,32 +333,37 @@ export default function BuyerKhataSheetScreen() {
         showToast({
           type: "error",
           title: tx(
-            "Is flock ki shed nahi mili — dubara flock select karo",
+            "Shed not found for this flock — select flock again",
             "Shed missing — flock dubara chunein",
           ),
         });
         return;
       }
 
-      const avgGuess = 2.0; // birds count helper — avg weight not on Excel sheet
       const isEdit = editingRow?.kind === "sale";
+      const extra = Math.max(0, Number(extraAmount) || 0);
+      const body: any = {
+        batchId,
+        shedId,
+        buyerName: name,
+        date: entryDate,
+        totalLiveWeightKg: w,
+        ratePerKg: r,
+        // Hidden default so API bird calc still works without Avg/Birds UI
+        averageWeightKg: 2.0,
+        extraAmount: extra,
+        extraDescription: extraDescription.trim() || undefined,
+        ...(isEdit ? {} : { amountPaid: 0, paymentStatus: "pending" }),
+        notes: saleNotes || "",
+      };
+
       const res = await apiFetch(
         isEdit
           ? `/api/sales/${encodeURIComponent(editingRow!.id)}`
           : "/api/sales",
         {
           method: isEdit ? "PUT" : "POST",
-          body: JSON.stringify({
-            batchId,
-            shedId,
-            buyerName: name,
-            date: entryDate,
-            totalLiveWeightKg: w,
-            averageWeightKg: avgGuess,
-            ratePerKg: r,
-            ...(isEdit ? {} : { amountPaid: 0, paymentStatus: "pending" }),
-            notes: saleNotes || "",
-          }),
+          body: JSON.stringify(body),
         },
       );
       if (res.success) {
@@ -332,7 +373,7 @@ export default function BuyerKhataSheetScreen() {
           type: "success",
           title: isEdit
             ? tx("Sale updated", "Sale update ho gayi")
-            : tx("Sale / جمع saved", "جمع row save ho gayi"),
+            : tx("Sale / credit saved", "جمع row save ho gayi"),
         });
         setSelected(name);
         setShowNewBuyer(false);
@@ -352,7 +393,7 @@ export default function BuyerKhataSheetScreen() {
     if (!name || name.length < 2) {
       showToast({
         type: "error",
-        title: tx("Buyer name likho", "Buyer ka naam likho"),
+        title: tx("Enter buyer name", "Buyer ka naam likho"),
       });
       return;
     }
@@ -386,7 +427,7 @@ export default function BuyerKhataSheetScreen() {
           type: "success",
           title: isEdit
             ? tx("Payment updated", "Payment update ho gayi")
-            : tx("Payment / بنام saved", "بنام row save ho gayi"),
+            : tx("Payment / debit saved", "بنام row save ho gayi"),
         });
         setSelected(name);
         setShowNewBuyer(false);
@@ -414,7 +455,7 @@ export default function BuyerKhataSheetScreen() {
     if (!name || name.length < 2) {
       showToast({
         type: "error",
-        title: tx("Buyer name likho", "Buyer ka naam likho"),
+        title: tx("Enter buyer name", "Buyer ka naam likho"),
       });
       return;
     }
@@ -429,7 +470,7 @@ export default function BuyerKhataSheetScreen() {
       showToast({
         type: "error",
         title: tx(
-          "Weight + Rate ya Debit (Payment) likho",
+          "Enter weight + rate or a payment amount",
           "Weight + Rate ya Debit (Payment) darj karo",
         ),
       });
@@ -439,7 +480,7 @@ export default function BuyerKhataSheetScreen() {
     if (hasSale && (w <= 0 || r <= 0)) {
       showToast({
         type: "error",
-        title: tx("Weight aur Rate dono likho", "Weight aur Rate dono darj karo"),
+        title: tx("Enter both weight and rate", "Weight aur Rate dono darj karo"),
       });
       return;
     }
@@ -447,7 +488,7 @@ export default function BuyerKhataSheetScreen() {
     if (hasSale && !batchId) {
       showToast({
         type: "error",
-        title: tx("Flock select karo", "Flock chunein"),
+        title: tx("Select a flock", "Flock chunein"),
       });
       return;
     }
@@ -462,12 +503,13 @@ export default function BuyerKhataSheetScreen() {
           showToast({
             type: "error",
             title: tx(
-              "Is flock ki shed nahi mili — dubara flock select karo",
+              "Shed not found for this flock — select flock again",
               "Shed missing — flock dubara chunein",
             ),
           });
           return;
         }
+        const extra = Math.max(0, Number(extraAmount) || 0);
         const res = await apiFetch("/api/sales", {
           method: "POST",
           body: JSON.stringify({
@@ -478,6 +520,8 @@ export default function BuyerKhataSheetScreen() {
             totalLiveWeightKg: w,
             averageWeightKg: 2.0,
             ratePerKg: r,
+            extraAmount: extra,
+            extraDescription: extraDescription.trim() || undefined,
             amountPaid: 0,
             paymentStatus: "pending",
             notes: saleNotes.trim() || undefined,
@@ -514,7 +558,7 @@ export default function BuyerKhataSheetScreen() {
       setPayNotes("");
       showToast({
         type: "success",
-        title: tx("Row save ho gayi", "Row save ho gayi"),
+        title: tx("Row saved", "Row save ho gayi"),
       });
       setSelected(name);
       setShowNewBuyer(false);
@@ -547,8 +591,8 @@ export default function BuyerKhataSheetScreen() {
           }}
         >
           {editingRow
-            ? tx("Row Edit Karein", "Row Edit Karein")
-            : tx("Nayi row likho (Excel jaisi)", "Excel jaisi nayi row")}
+            ? tx("Edit row", "Row Edit Karein")
+            : tx("Add new row (Excel-style)", "Excel jaisi nayi row")}
         </Text>
         {editingRow ? (
           <TouchableOpacity onPress={cancelEdit}>
@@ -583,7 +627,7 @@ export default function BuyerKhataSheetScreen() {
               textAlign: "center",
             }}
           >
-            {tx("جمع Sale (Wt×Rate)", "جمع · Weight × Rate")}
+            {tx("Credit / Sale (Wt×Rate)", "جمع · Weight × Rate")}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -607,7 +651,7 @@ export default function BuyerKhataSheetScreen() {
               textAlign: "center",
             }}
           >
-            {tx("بنام Payment", "بنام · Payment")}
+            {tx("Debit / Payment", "بنام · Payment")}
           </Text>
         </TouchableOpacity>
       </View>
@@ -635,7 +679,7 @@ export default function BuyerKhataSheetScreen() {
               marginBottom: 6,
             }}
           >
-            {tx("Flock (lifting kis flock se)", "Flock select")}
+            {tx("Flock (which flock was lifted)", "Flock select")}
           </Text>
           <TouchableOpacity
             onPress={() => setShowFlockPicker(!showFlockPicker)}
@@ -649,7 +693,7 @@ export default function BuyerKhataSheetScreen() {
             }}
           >
             <Text style={{ color: colors.text, fontWeight: "600" }}>
-              {selectedFlock?.label || tx("Flock chunein", "Choose flock")}
+              {selectedFlock?.label || tx("Choose flock", "Flock chunein")}
             </Text>
           </TouchableOpacity>
           {showFlockPicker ? (
@@ -689,6 +733,28 @@ export default function BuyerKhataSheetScreen() {
             keyboardType="numeric"
             placeholder="363"
           />
+          <Input
+            label={tx(
+              "Extra amount (medicine / other)",
+              "Extra raqam (medicine / aur cheezein)",
+            )}
+            value={extraAmount}
+            onChangeText={setExtraAmount}
+            keyboardType="numeric"
+            placeholder="0"
+          />
+          <Input
+            label={tx(
+              "Extra description",
+              "Extra tafseel (medicine, crate…)",
+            )}
+            value={extraDescription}
+            onChangeText={setExtraDescription}
+            placeholder={tx(
+              "e.g. Medicine + crates",
+              "maslan Medicine + crates",
+            )}
+          />
           <View
             style={{
               backgroundColor: colors.infoBg,
@@ -701,7 +767,7 @@ export default function BuyerKhataSheetScreen() {
               {tx("Credit (جمع)", "Credit (جمع)")}: Rs. {fmt(creditPreview)}
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
-              Weight × Rate auto
+              (Weight × Rate) + Extra
             </Text>
           </View>
           <Input
@@ -713,8 +779,8 @@ export default function BuyerKhataSheetScreen() {
           <Button
             title={
               editingRow?.kind === "sale"
-                ? tx("Update جمع row", "جمع row Update")
-                : tx("Save جمع row", "جمع row Save")
+                ? tx("Update credit row", "جمع row Update")
+                : tx("Save credit row", "جمع row Save")
             }
             onPress={addSaleRow}
             loading={submitting}
@@ -723,7 +789,7 @@ export default function BuyerKhataSheetScreen() {
       ) : (
         <>
           <Input
-            label={tx("Amount (Rs) — Debit / بنام", "Raqam (بنام)")}
+            label={tx("Amount (Rs) — Debit", "Raqam (بنام)")}
             value={payAmount}
             onChangeText={setPayAmount}
             keyboardType="numeric"
@@ -738,8 +804,8 @@ export default function BuyerKhataSheetScreen() {
           <Button
             title={
               editingRow?.kind === "payment"
-                ? tx("Update بنام row", "بنام row Update")
-                : tx("Save بنام row", "بنام row Save")
+                ? tx("Update debit row", "بنام row Update")
+                : tx("Save debit row", "بنام row Save")
             }
             onPress={addPayment}
             loading={submitting}
@@ -786,7 +852,7 @@ export default function BuyerKhataSheetScreen() {
         }}
       >
         {tx(
-          "Excel sheet yahin: Weight×Rate = جمع, Payment = بنام, running Balance.",
+          "Excel-style sheet: Weight×Rate = Credit, Payment = Debit, running Balance.",
           "Excel jaisi sheet: Weight×Rate = جمع, Payment = بنام, Balance.",
         )}
       </Text>
@@ -794,7 +860,7 @@ export default function BuyerKhataSheetScreen() {
       {!selected && !showNewBuyer ? (
         <View>
           <Button
-            title={tx("+ Naya buyer / pehli entry", "+ Naya buyer khata")}
+            title={tx("+ New buyer / first entry", "+ Naya buyer khata")}
             onPress={startNewBuyer}
             style={{ marginBottom: spacing.base }}
           />
@@ -808,7 +874,7 @@ export default function BuyerKhataSheetScreen() {
               }}
             >
               {tx(
-                "Abhi koi buyer nahi — upar se naya buyer banao aur pehli row likho.",
+                "No buyers yet — add a new buyer above and enter the first row.",
                 "Abhi buyer nahi — pehli entry se khata shuru karo.",
               )}
             </Text>
@@ -844,6 +910,11 @@ export default function BuyerKhataSheetScreen() {
                 >
                   Billed {fmt(b.totalBilled)} · Paid {fmt(b.totalPaid)} · Bal{" "}
                   {fmt(b.balance)}
+                  {Number(b.balance) < 0
+                    ? tx(" (buyer owes)", " (buyer ka dena)")
+                    : Number(b.balance) > 0
+                      ? tx(" (advance)", " (advance)")
+                      : ""}
                 </Text>
               </TouchableOpacity>
             ))
@@ -867,7 +938,21 @@ export default function BuyerKhataSheetScreen() {
             onChangeText={setNewBuyerName}
             placeholder="Haji Aslam Chicken Trader"
           />
-          {renderEntryForm()}
+          <View style={{ marginTop: 10, gap: 10 }}>
+            <Button
+              title={
+                showEntryForm
+                  ? tx("Close form", "Form band karo")
+                  : tx("+ Open entry form", "+ Entry form kholo")
+              }
+              variant={showEntryForm ? "outline" : "primary"}
+              onPress={() => {
+                if (showEntryForm) closeEntryForm();
+                else setShowEntryForm(true);
+              }}
+            />
+            {showEntryForm ? renderEntryForm() : null}
+          </View>
         </View>
       ) : null}
 
@@ -906,7 +991,12 @@ export default function BuyerKhataSheetScreen() {
                 }}
               >
                 <Text style={{ color: "#fff", fontSize: 12 }}>
-                  Closing balance
+                  Closing balance{" "}
+                  {Number(khata.closingBalance) < 0
+                    ? tx("(buyer owes)", "(buyer ka dena)")
+                    : Number(khata.closingBalance) > 0
+                      ? tx("(advance / farm owes)", "(advance)")
+                      : ""}
                 </Text>
                 <Text
                   style={{
@@ -919,23 +1009,72 @@ export default function BuyerKhataSheetScreen() {
                 </Text>
               </View>
 
+              <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
+                <Input
+                  label={tx(
+                    "Opening balance (Excel start)",
+                    "Opening balance (Excel start)",
+                  )}
+                  value={openingBalance}
+                  onChangeText={setOpeningBalance}
+                  keyboardType="numeric"
+                  placeholder="0"
+                />
+                <Button
+                  title={tx("Apply opening → reload", "Opening apply / reload")}
+                  onPress={() =>
+                    selected && loadKhata(selected, openingBalance)
+                  }
+                  variant="secondary"
+                />
+              </Card>
+
+              <View style={{ marginBottom: spacing.base, gap: 10 }}>
+                <Button
+                  title={
+                    showEntryForm
+                      ? tx("Close form", "Form band karo")
+                      : tx("+ Add / edit row", "+ Row add / edit")
+                  }
+                  variant={showEntryForm ? "outline" : "primary"}
+                  onPress={() => {
+                    if (showEntryForm) closeEntryForm();
+                    else setShowEntryForm(true);
+                  }}
+                />
+                {showEntryForm ? renderEntryForm() : null}
+              </View>
+
+              <Text
+                style={{
+                  color: colors.text,
+                  fontWeight: "700",
+                  marginBottom: 8,
+                  fontSize: 14,
+                }}
+              >
+                {tx("Khata table", "Khata table")}
+              </Text>
+
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator
                 contentContainerStyle={{ flexGrow: 1 }}
               >
-                <View style={{ minWidth: 800, width: "100%" }}>
+                <View style={{ minWidth: 980, width: "100%" }}>
                   <View
                     style={[styles.row, { borderBottomColor: colors.border }]}
                   >
                     {[
                       { label: "Date", flex: 1, minWidth: 95 },
-                      { label: "Desc", flex: 1.4, minWidth: 130 },
-                      { label: "Weight", flex: 0.9, minWidth: 85 },
-                      { label: "Rate", flex: 0.8, minWidth: 75 },
-                      { label: "Debit (بنام)", flex: 1.1, minWidth: 105 },
-                      { label: "Credit (جمع)", flex: 1.1, minWidth: 105 },
-                      { label: "Balance", flex: 1.1, minWidth: 105 },
+                      { label: "Desc", flex: 1.2, minWidth: 110 },
+                      { label: "Weight", flex: 0.8, minWidth: 75 },
+                      { label: "Rate", flex: 0.7, minWidth: 65 },
+                      { label: "Extra", flex: 0.85, minWidth: 80 },
+                      { label: "Extra desc", flex: 1.2, minWidth: 110 },
+                      { label: "Debit (بنام)", flex: 1, minWidth: 95 },
+                      { label: "Credit (جمع)", flex: 1, minWidth: 95 },
+                      { label: "Balance", flex: 1, minWidth: 95 },
                       { label: "Actions", flex: 0.7, minWidth: 80 },
                     ].map((h) => (
                       <Text
@@ -964,8 +1103,8 @@ export default function BuyerKhataSheetScreen() {
                       }}
                     >
                       {tx(
-                        "Abhi rows nahi — neeche form se pehli entry karo.",
-                        "Neeche se pehli row add karo.",
+                        "No rows yet — use the form above to add the first entry.",
+                        "Abhi rows nahi — upar form se pehli entry karo.",
                       )}
                     </Text>
                   ) : (
@@ -988,18 +1127,11 @@ export default function BuyerKhataSheetScreen() {
                         <Text
                           style={[
                             styles.cell,
-                            { color: colors.text, flex: 1.4, minWidth: 130 },
+                            { color: colors.text, flex: 1.2, minWidth: 110 },
                           ]}
+                          numberOfLines={2}
                         >
                           {r.description || "—"}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.cell,
-                            { color: colors.text, flex: 0.9, minWidth: 85 },
-                          ]}
-                        >
-                          {r.weight != null ? fmt(r.weight) : "—"}
                         </Text>
                         <Text
                           style={[
@@ -1007,12 +1139,41 @@ export default function BuyerKhataSheetScreen() {
                             { color: colors.text, flex: 0.8, minWidth: 75 },
                           ]}
                         >
+                          {r.weight != null ? fmt(r.weight) : "—"}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.cell,
+                            { color: colors.text, flex: 0.7, minWidth: 65 },
+                          ]}
+                        >
                           {r.rate != null ? fmt(r.rate) : "—"}
                         </Text>
                         <Text
                           style={[
                             styles.cell,
-                            { color: colors.text, flex: 1.1, minWidth: 105 },
+                            { color: colors.text, flex: 0.85, minWidth: 80 },
+                          ]}
+                        >
+                          {r.kind === "sale" && Number(r.extraAmount) > 0
+                            ? fmt(r.extraAmount)
+                            : "—"}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.cell,
+                            { color: colors.text, flex: 1.2, minWidth: 110 },
+                          ]}
+                          numberOfLines={2}
+                        >
+                          {r.kind === "sale" && r.extraDescription
+                            ? r.extraDescription
+                            : "—"}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.cell,
+                            { color: colors.text, flex: 1, minWidth: 95 },
                           ]}
                         >
                           {r.debit ? fmt(r.debit) : "—"}
@@ -1020,7 +1181,7 @@ export default function BuyerKhataSheetScreen() {
                         <Text
                           style={[
                             styles.cell,
-                            { color: colors.text, flex: 1.1, minWidth: 105 },
+                            { color: colors.text, flex: 1, minWidth: 95 },
                           ]}
                         >
                           {r.credit ? fmt(r.credit) : "—"}
@@ -1031,8 +1192,8 @@ export default function BuyerKhataSheetScreen() {
                             {
                               color: colors.primary,
                               fontWeight: "700",
-                              flex: 1.1,
-                              minWidth: 105,
+                              flex: 1,
+                              minWidth: 95,
                             },
                           ]}
                         >
@@ -1073,8 +1234,6 @@ export default function BuyerKhataSheetScreen() {
                   )}
                 </View>
               </ScrollView>
-
-              {renderEntryForm()}
             </>
           ) : (
             <LoadingScreen />
@@ -1117,8 +1276,8 @@ export default function BuyerKhataSheetScreen() {
               }}
             >
               {deleteTarget?.kind === "sale"
-                ? tx("Sale Row Delete Karein?", "Sale Row Delete Karein?")
-                : tx("Payment Row Delete Karein?", "Payment Row Delete Karein?")}
+                ? tx("Delete this sale row?", "Sale Row Delete Karein?")
+                : tx("Delete this payment row?", "Payment Row Delete Karein?")}
             </Text>
             <Text
               style={{

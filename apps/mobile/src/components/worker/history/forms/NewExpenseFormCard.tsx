@@ -67,7 +67,7 @@ export default function NewExpenseFormCard({
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
         <Ionicons name="add-circle" size={18} color="#D97706" style={{ marginRight: 6 }} />
         <Text style={{ fontSize: typography?.sizes?.base ?? 14, fontWeight: typography?.weights?.bold ?? "700", color: "#D97706" }}>
-          {tx("Record Farm Petty Expense", "Naya Roz-Marra Kharcha Darj Karein")}
+          {tx("Add Daily Expense", "Rozana Kharcha Darj Karein")}
         </Text>
       </View>
 

@@ -1,4 +1,5 @@
 import { FeedEntry } from "../types";
+import { WORKER_SHIFT_TIME_ENABLED } from "../../../../features/flags";
 
 export function exportFeedPdfHtml(
   feedLog: FeedEntry[],
@@ -8,6 +9,7 @@ export function exportFeedPdfHtml(
   totalFeed24hAll: number,
   currentFeedStock: number
 ): string {
+  const showTime = WORKER_SHIFT_TIME_ENABLED;
   const rowsHtml = feedLog
     .map(
       (f, idx) => `
@@ -15,7 +17,7 @@ export function exportFeedPdfHtml(
         <td>${idx + 1}</td>
         <td><strong>${f.date}</strong></td>
         <td style="font-weight:bold;">Day ${f.dayNumber}</td>
-        <td>${f.timeRange}</td>
+        ${showTime ? `<td>${f.timeRange}</td>` : ""}
         <td style="font-weight:bold;">${f.sfOpen}</td>
         <td style="color:#059669; font-weight:bold;">${f.receivedBags > 0 ? `+${f.receivedBags} Bags` : "-"}</td>
         <td style="color:#2563eb;">${f.feedDay}</td>
@@ -26,6 +28,8 @@ export function exportFeedPdfHtml(
       </tr>`
     )
     .join("");
+
+  const totalsColspan = showTime ? 4 : 3;
 
   return `
     <!DOCTYPE html>
@@ -55,7 +59,7 @@ export function exportFeedPdfHtml(
             <strong>Shed:</strong> Shed 1 &bull; 
             <strong>Worker / Uploaded By:</strong> ${user?.name || "Bashir Ahmed"} &bull; 
             <strong>Flock Breed:</strong> Cobb 500 &bull; 
-            <strong>Printed On:</strong> ${new Date().toLocaleString()}
+            <strong>Printed On:</strong> ${new Date().toLocaleDateString()}
           </div>
         </div>
 
@@ -65,7 +69,7 @@ export function exportFeedPdfHtml(
               <th>#</th>
               <th>DATE</th>
               <th>DAY</th>
-              <th>TIME RANGE</th>
+              ${showTime ? "<th>TIME RANGE</th>" : ""}
               <th>SF OPEN (BAGS)</th>
               <th>STOCK IN (AAMAD)</th>
               <th>DAY FEED</th>
@@ -80,7 +84,7 @@ export function exportFeedPdfHtml(
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="4" style="text-align:right;">TOTALS (KUL HISAB):</td>
+              <td colspan="${totalsColspan}" style="text-align:right;">TOTALS (KUL HISAB):</td>
               <td>-</td>
               <td style="color:#059669;">${feedLog.reduce((acc, f) => acc + f.receivedBags, 0)} Bags In</td>
               <td style="color:#2563eb;">${totalFeedDayAll} Bags</td>
@@ -93,8 +97,8 @@ export function exportFeedPdfHtml(
         </table>
 
         <div class="signatures">
-          <div class="sign-box">Supervisor / Farm Incharge Sign</div>
-          <div class="sign-box">Worker Sign (${user?.name || "Bashir Ahmed"})</div>
+          <div class="sign-box">Worker Signature</div>
+          <div class="sign-box">Manager / Admin</div>
         </div>
       </body>
     </html>

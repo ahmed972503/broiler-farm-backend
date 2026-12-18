@@ -104,11 +104,21 @@ export function useEditHandlers({
 
   const handleUpdateFeedRow = async () => {
     if (!editFeedTarget) return;
-    const sfOpen = parseInt(editFeedSfOpen, 10) || 0;
-    const feedDay = parseInt(editFeedDayUsed, 10) || 0;
-    const feedNight = parseInt(editFeedNightUsed, 10) || 0;
+    const sfOpen = Math.max(0, parseInt(editFeedSfOpen, 10) || 0);
+    const feedDay = Math.max(0, parseInt(editFeedDayUsed, 10) || 0);
+    const feedNight = Math.max(0, parseInt(editFeedNightUsed, 10) || 0);
     const usedBags = feedDay + feedNight;
-    const receivedBags = parseInt(editFeedReceivedBags, 10) || 0;
+    const receivedBags = Math.max(0, parseInt(editFeedReceivedBags, 10) || 0);
+    if (usedBags > sfOpen + receivedBags) {
+      Alert.alert(
+        tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
+        tx(
+          `Only ${sfOpen + receivedBags} bags available. You entered ${usedBags} used.`,
+          `Sirf ${sfOpen + receivedBags} boriyan maujood hain. Aap ne ${usedBags} use ki.`,
+        ),
+      );
+      return;
+    }
     const remainingBags = Math.max(0, sfOpen + receivedBags - usedBags);
 
     const updated = feedLog.map((item) =>

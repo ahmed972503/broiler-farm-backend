@@ -1,22 +1,20 @@
 import { useState } from "react";
 import { ChoozaEntry } from "../types";
-import { getTodayISO, calculateFlockDay, isoToFormattedDate } from "../helpers";
+import { getTodayISO, isoToFormattedDate } from "../helpers";
 
 export interface UseChoozaStateParams {
-  isShed1: boolean;
+  isShed1?: boolean;
   choozaLog: ChoozaEntry[];
 }
 
-export function useChoozaState({ isShed1, choozaLog }: UseChoozaStateParams) {
+export function useChoozaState({ choozaLog }: UseChoozaStateParams) {
   // Form Collapse/Expand Toggle
   const [showChoozaForm, setShowChoozaForm] = useState(true);
 
   // Form Inputs
   const [choozaDateISO, setChoozaDateISO] = useState(getTodayISO());
   const [choozaDate, setChoozaDate] = useState(isoToFormattedDate(getTodayISO()));
-  const [choozaDay, setChoozaDay] = useState(() =>
-    isShed1 ? calculateFlockDay(getTodayISO()) : "1"
-  );
+  const [choozaDay, setChoozaDay] = useState("1");
   const [choozaTimeStartISO, setChoozaTimeStartISO] = useState("08:00");
   const [choozaTimeEndISO, setChoozaTimeEndISO] = useState("20:00");
   const [choozaTimeStart, setChoozaTimeStart] = useState("08:00 AM");
@@ -24,9 +22,7 @@ export function useChoozaState({ isShed1, choozaLog }: UseChoozaStateParams) {
   const [choozaStartingBirds, setChoozaStartingBirds] = useState(
     choozaLog[0]?.remainingBirds !== undefined
       ? `${choozaLog[0].remainingBirds}`
-      : isShed1
-      ? "19115"
-      : "0"
+      : "0",
   );
   const [choozaMortDay, setChoozaMortDay] = useState("");
   const [choozaMortNight, setChoozaMortNight] = useState("");
@@ -58,12 +54,8 @@ export function useChoozaState({ isShed1, choozaLog }: UseChoozaStateParams) {
     (acc, c) => acc + c.totalMort24h,
     0
   );
-  const currentLiveBirds =
-    choozaLog[0]?.remainingBirds !== undefined
-      ? choozaLog[0].remainingBirds
-      : isShed1
-      ? 19115
-      : 0;
+  // Badge + STARTING LIVE BIRDS field MUST be the same number
+  const currentLiveBirds = Math.max(0, numChoozaStarting);
 
   return {
     showChoozaForm,

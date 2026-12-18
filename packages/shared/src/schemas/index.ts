@@ -317,6 +317,7 @@ export type CreateInventoryItemInput = z.infer<
 // Expense Schema
 export const CreateExpenseSchema = z.object({
   batchId: z.string().optional().nullable(),
+  flockLabel: z.string().optional(),
   category: z.enum(EXPENSE_CATEGORIES),
   amount: z.number().positive("Amount in PKR must be positive"),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
@@ -352,6 +353,9 @@ export const CreateSaleSchema = z.object({
   isManualBirdCountOverride: z.boolean().default(false),
   overrideReason: z.string().optional(),
   ratePerKg: z.number().positive("Rate per kg must be positive"), // Manually editable
+  /** Medicine / crates / other items buyer takes with lifting — added to Credit (جمع). */
+  extraAmount: z.number().min(0).optional().default(0),
+  extraDescription: z.string().optional(),
   amountPaid: z.number().min(0).default(0),
   paymentStatus: z.enum(["paid", "partial", "pending"]).default("pending"),
   vehicleNo: z.string().optional(),
@@ -374,18 +378,33 @@ export const CreateBuyerPaymentSchema = z.object({
 export type CreateBuyerPaymentInput = z.infer<typeof CreateBuyerPaymentSchema>;
 
 // Staff & Attendance Schema
-export const CreateStaffSchema = z.object({
-  name: z.string().min(2, "Staff name is required"),
-  phone: z.string().min(10, "Valid phone number is required"),
-  role: z.enum(["worker", "admin", "other"]).default("worker"),
-  assignedShedId: z.string().optional().nullable(),
-  dailyWage: z.number().positive("Daily wage in PKR must be positive"),
-  status: z.enum(["active", "inactive"]).default("active"),
-  joiningDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Joining date format YYYY-MM-DD"),
-  notes: z.string().optional(),
-});
+export const CreateStaffSchema = z
+  .object({
+    name: z.string().min(2, "Staff name is required"),
+    phone: z.string().min(3, "Phone is required").default("N/A"),
+    role: z.enum(["worker", "admin", "other"]).default("worker"),
+    assignedShedId: z.string().optional().nullable(),
+    /** Prefer monthlySalary for simple labour UI; dailyWage kept for older clients. */
+    dailyWage: z.number().positive().optional(),
+    monthlySalary: z.number().positive().optional(),
+    status: z.enum(["active", "inactive"]).default("active"),
+    joiningDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Joining date format YYYY-MM-DD"),
+    leavingDate: z
+      .union([
+        z.literal(""),
+        z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Leaving date format YYYY-MM-DD"),
+      ])
+      .optional(),
+    notes: z.string().optional(),
+  })
+  .refine((d) => !!(d.dailyWage || d.monthlySalary), {
+    message: "Monthly salary or daily wage is required",
+    path: ["monthlySalary"],
+  });
 export type CreateStaffInput = z.infer<typeof CreateStaffSchema>;
 
 export const RecordAttendanceSchema = z.object({

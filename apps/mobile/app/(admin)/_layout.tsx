@@ -101,6 +101,15 @@ const NAV_ITEMS: NavItem[] = [
     path: "/(admin)/sales",
   },
   {
+    name: "expenses",
+    labelKey: "nav.expenses",
+    fallbackLabel: "Expenses",
+    renderIcon: (color) => (
+      <Ionicons name="wallet-outline" size={18} color={color} />
+    ),
+    path: "/(admin)/expenses",
+  },
+  {
     name: "sheets",
     labelKey: "nav.sheets",
     fallbackLabel: "Nayi Sheets",
@@ -108,6 +117,15 @@ const NAV_ITEMS: NavItem[] = [
       <Ionicons name="documents-outline" size={18} color={color} />
     ),
     path: "/(admin)/sheets",
+  },
+  {
+    name: "staff",
+    labelKey: "nav.staff",
+    fallbackLabel: "Labour",
+    renderIcon: (color) => (
+      <Ionicons name="people-outline" size={18} color={color} />
+    ),
+    path: "/(admin)/staff",
   },
   {
     name: "reports",
@@ -135,6 +153,15 @@ const NAV_ITEMS: NavItem[] = [
       <Ionicons name="person-circle-outline" size={18} color={color} />
     ),
     path: "/(admin)/users",
+  },
+  {
+    name: "inventory",
+    labelKey: "nav.inventory",
+    fallbackLabel: "Inventory",
+    renderIcon: (color) => (
+      <Ionicons name="cube-outline" size={18} color={color} />
+    ),
+    path: "/(admin)/inventory",
   },
   {
     name: "settings",

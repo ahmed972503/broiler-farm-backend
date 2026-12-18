@@ -87,7 +87,7 @@ export default function WorkerLayout() {
                 },
               ]}
             >
-              {user?.name || (isUrdu ? "Bashir Ahmed" : "Worker")}
+              {user?.name || "Worker"}
             </Text>
           </View>
         </View>

@@ -34,11 +34,37 @@ export interface ExpenseSectionProps {
   handleOpenEditExpense: (item: any) => void;
   handleUpdateExpense: () => void;
   handleDeleteExpense: (item: any) => void;
+  flockOptions?: { id: string; label: string }[];
   isShed1?: boolean;
   tx: (en: string, ur: string) => string;
   colors: any;
   mode: string;
   styles: any;
+}
+
+function formatExpenseDateOnly(item: any): string {
+  if (item?.formattedDate) {
+    // Strip any time portion accidentally stored in formattedDate
+    return String(item.formattedDate).replace(/\s+\d{1,2}:\d{2}.*$/, "").trim();
+  }
+  const raw = String(item?.date || "");
+  const isoDay = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoDay) {
+    const [y, m, d] = isoDay[1].split("-");
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return `${d}-${months[Number(m) - 1]}-${y}`;
+  }
+  if (raw) {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    }
+  }
+  return "Today";
 }
 
 interface FilterOption {
@@ -176,6 +202,7 @@ export default function ExpenseSection({
   handleOpenEditExpense,
   handleUpdateExpense,
   handleDeleteExpense,
+  flockOptions = [],
   isShed1 = true,
   tx,
   colors,
@@ -203,6 +230,10 @@ export default function ExpenseSection({
     quickFilter,
     selectedExpCategory,
     setSelectedExpCategory,
+    selectedFlockFilter,
+    setSelectedFlockFilter,
+    expenseView,
+    setExpenseView,
     expSearchQuery,
     setExpSearchQuery,
     applyExpenseDateFilter,
@@ -256,7 +287,16 @@ export default function ExpenseSection({
 
   useEffect(() => {
     setPage(0);
-  }, [rowsPerPage, quickFilter, selectedExpYear, selectedExpMonth, selectedExpCategory, expSearchQuery]);
+  }, [
+    rowsPerPage,
+    quickFilter,
+    selectedExpYear,
+    selectedExpMonth,
+    selectedExpCategory,
+    selectedFlockFilter,
+    expenseView,
+    expSearchQuery,
+  ]);
 
   const safePage = Math.min(page, totalPages - 1);
   const pageRows = sortedExpenses.slice(safePage * rowsPerPage, (safePage + 1) * rowsPerPage);
@@ -296,17 +336,88 @@ export default function ExpenseSection({
     [tx]
   );
 
+  const flockTotals = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; count: number; total: number }>();
+    for (const item of rozMarraList) {
+      const id = String(item.batchId || item.flockId || "");
+      const key = id || "unassigned";
+      const label =
+        item.flockLabel ||
+        item.batchNumber ||
+        flockOptions.find((f) => f.id === id)?.label ||
+        (key === "unassigned" ? tx("No flock", "Bina flock") : key);
+      const cur = map.get(key) || { key, label, count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += Number(item.amount) || 0;
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [rozMarraList, flockOptions, tx]);
+
+  // Full month totals (not filtered) for the month-wise chip strip.
+  const monthTotals = useMemo(() => {
+    const groups: {
+      key: string;
+      monthLabel: string;
+      total: number;
+      count: number;
+    }[] = [];
+    const map = new Map<string, { key: string; monthLabel: string; total: number; count: number }>();
+    for (const item of rozMarraList) {
+      const key = expenseYearMonth(item);
+      if (!key) continue;
+      const d = new Date(`${key}-01T00:00:00`);
+      const monthLabel = !isNaN(d.getTime())
+        ? d.toLocaleDateString("en-US", { month: "short", year: "numeric" })
+        : key;
+      const cur = map.get(key) || { key, monthLabel, total: 0, count: 0 };
+      cur.total += Number(item.amount) || 0;
+      cur.count += 1;
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
+  }, [rozMarraList]);
+
+  const switchExpenseView = (view: "daily" | "flock" | "month") => {
+    setExpenseView(view);
+    setSelectedFlockFilter("all");
+    if (view === "daily") {
+      applyExpenseQuickFilter("today");
+    } else if (view === "month") {
+      applyExpenseQuickFilter("thisMonth");
+    } else {
+      applyExpenseQuickFilter("allTime");
+    }
+  };
+
   // Scope label for the amber summary banner.
   const scopeLabel = useMemo(() => {
+    if (expenseView === "daily" || quickFilter === "today") return tx("TODAY", "AAJ");
     if (quickFilter === "thisMonth") return tx("THIS MONTH", "IS MAHEENA");
     if (quickFilter === "allTime") return tx("ALL TIME", "TAMAM WAQT");
+    if (selectedFlockFilter !== "all") {
+      const flock =
+        flockOptions.find((f) => f.id === selectedFlockFilter) ||
+        flockTotals.find((f) => f.key === selectedFlockFilter);
+      if (flock) return flock.label.toUpperCase();
+      if (selectedFlockFilter === "unassigned") return tx("NO FLOCK", "BINA FLOCK");
+    }
     const parts: string[] = [];
     if (selectedExpYear !== "all") parts.push(selectedExpYear);
     if (selectedExpMonth !== "all") {
       parts.push(MONTH_LABELS[Number(selectedExpMonth) - 1] || selectedExpMonth);
     }
     return parts.length ? parts.join(" ") : tx("ALL TIME", "TAMAM WAQT");
-  }, [quickFilter, selectedExpYear, selectedExpMonth, tx]);
+  }, [
+    expenseView,
+    quickFilter,
+    selectedExpYear,
+    selectedExpMonth,
+    selectedFlockFilter,
+    flockOptions,
+    flockTotals,
+    tx,
+  ]);
 
   const categoryScope =
     selectedExpCategory === "all"
@@ -335,13 +446,54 @@ export default function ExpenseSection({
   }, [availableYears, rozMarraList]);
 
   const resetFilters = () => {
-    applyExpenseQuickFilter("allTime");
+    setSelectedFlockFilter("all");
     setSelectedExpCategory("all");
     setExpSearchQuery("");
+    if (expenseView === "daily") applyExpenseQuickFilter("today");
+    else if (expenseView === "month") applyExpenseQuickFilter("thisMonth");
+    else applyExpenseQuickFilter("allTime");
   };
+
+  const viewTabs: { id: "daily" | "flock" | "month"; en: string; ur: string }[] = [
+    { id: "daily", en: "Daily", ur: "Rozana" },
+    { id: "flock", en: "Flock-wise", ur: "Flock hisab" },
+    { id: "month", en: "Month-wise", ur: "Mahinawar" },
+  ];
 
   return (
     <View style={{ marginTop: 4 }}>
+      {/* View switcher: Daily | Flock | Month */}
+      <View style={{ flexDirection: "row", gap: 6, marginBottom: 10 }}>
+        {viewTabs.map((tab) => {
+          const active = expenseView === tab.id;
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              onPress={() => switchExpenseView(tab.id)}
+              style={[
+                styles.catFilterChip,
+                {
+                  flex: 1,
+                  alignItems: "center",
+                  backgroundColor: active ? "#D97706" : colors.surface,
+                  borderColor: active ? "#D97706" : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: active ? "800" : "600",
+                  color: active ? "#FFFFFF" : colors.text,
+                }}
+              >
+                {tx(tab.en, tab.ur)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {/* Roz-Marra Summary KPI Banner (reflects the active filters) */}
       <View
         style={[
@@ -371,7 +523,7 @@ export default function ExpenseSection({
         </View>
       </View>
 
-      {/* Quick Expense Logging Form (unchanged) */}
+      {/* Quick Expense Logging Form */}
       <NewExpenseFormCard
         visible={showExpenseModal}
         expCategory={expCategory}
@@ -393,10 +545,97 @@ export default function ExpenseSection({
         mode={mode}
       />
 
-      {/* Compact filter bar: Year | Month | Category | Monthly Summary.
-          Elevate the WHOLE row while a dropdown is open: on react-native-web a
-          child z-index cannot escape a lower stacking context created by this
-          row, so the search input / table below would otherwise paint on top. */}
+      {/* Flock-wise summary chips */}
+      {expenseView === "flock" ? (
+        <View style={{ marginBottom: 10 }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textSecondary, marginBottom: 6 }}>
+            {tx("Flock expenses", "Flock ke kharche")}
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => setSelectedFlockFilter("all")}
+                style={[
+                  styles.catFilterChip,
+                  {
+                    backgroundColor: selectedFlockFilter === "all" ? "#D97706" : colors.surface,
+                    borderColor: selectedFlockFilter === "all" ? "#D97706" : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: "700",
+                    color: selectedFlockFilter === "all" ? "#fff" : colors.text,
+                  }}
+                >
+                  {tx("All flocks", "Tamam flocks")}
+                </Text>
+              </TouchableOpacity>
+              {flockTotals.map((f) => {
+                const sel = selectedFlockFilter === f.key;
+                return (
+                  <TouchableOpacity
+                    key={f.key}
+                    onPress={() => setSelectedFlockFilter(f.key)}
+                    style={[
+                      styles.catFilterChip,
+                      {
+                        backgroundColor: sel ? "#D97706" : colors.surface,
+                        borderColor: sel ? "#D97706" : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: sel ? "#fff" : colors.text }}>
+                      {f.label} · Rs. {f.total.toLocaleString()} ({f.count})
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {/* Month-wise grouped totals */}
+      {expenseView === "month" ? (
+        <View style={{ marginBottom: 10 }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textSecondary, marginBottom: 6 }}>
+            {tx("Month totals", "Mahinawar kul")}
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {monthTotals.map((g) => {
+                const [y, m] = String(g.key).split("-");
+                const sel =
+                  (quickFilter === "custom" || quickFilter === "thisMonth") &&
+                  selectedExpYear === y &&
+                  selectedExpMonth === m;
+                return (
+                  <TouchableOpacity
+                    key={g.key}
+                    onPress={() => applyExpenseDateFilter(y, m)}
+                    style={[
+                      styles.catFilterChip,
+                      {
+                        backgroundColor: sel ? "#D97706" : colors.surface,
+                        borderColor: sel ? "#D97706" : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: sel ? "#fff" : colors.text }}>
+                      {g.monthLabel} · Rs. {Number(g.total || 0).toLocaleString()}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {/* Compact filter bar: Year | Month | Category | Monthly Summary */}
       <View
         style={{
           marginBottom: 10,
@@ -409,30 +648,34 @@ export default function ExpenseSection({
           {tx("Filter Khata", "Khata Filter Karein")}
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 6 }}>
-          <FilterDropdown
-            id="year"
-            label={tx("Year", "Saal")}
-            value={selectedExpYear}
-            options={yearOptions}
-            onSelect={(year) => applyExpenseDateFilter(year, selectedExpMonth)}
-            onToggle={(id) => setOpenDropdown((current) => (current === id ? null : id))}
-            onClose={() => setOpenDropdown(null)}
-            open={openDropdown === "year"}
-            colors={colors}
-            styles={styles}
-          />
-          <FilterDropdown
-            id="month"
-            label={tx("Month", "Maheena")}
-            value={selectedExpMonth}
-            options={monthOptions}
-            onSelect={(month) => applyExpenseDateFilter(selectedExpYear, month)}
-            onToggle={(id) => setOpenDropdown((current) => (current === id ? null : id))}
-            onClose={() => setOpenDropdown(null)}
-            open={openDropdown === "month"}
-            colors={colors}
-            styles={styles}
-          />
+          {expenseView !== "daily" ? (
+            <>
+              <FilterDropdown
+                id="year"
+                label={tx("Year", "Saal")}
+                value={selectedExpYear}
+                options={yearOptions}
+                onSelect={(year) => applyExpenseDateFilter(year, selectedExpMonth)}
+                onToggle={(id) => setOpenDropdown((current) => (current === id ? null : id))}
+                onClose={() => setOpenDropdown(null)}
+                open={openDropdown === "year"}
+                colors={colors}
+                styles={styles}
+              />
+              <FilterDropdown
+                id="month"
+                label={tx("Month", "Maheena")}
+                value={selectedExpMonth}
+                options={monthOptions}
+                onSelect={(month) => applyExpenseDateFilter(selectedExpYear, month)}
+                onToggle={(id) => setOpenDropdown((current) => (current === id ? null : id))}
+                onClose={() => setOpenDropdown(null)}
+                open={openDropdown === "month"}
+                colors={colors}
+                styles={styles}
+              />
+            </>
+          ) : null}
           <FilterDropdown
             id="category"
             label={tx("Category", "Qisam")}
@@ -449,7 +692,7 @@ export default function ExpenseSection({
             onPress={() => setSummaryVisible(true)}
             accessibilityLabel={tx("Monthly Summary", "Mahinawar Khulasa")}
             style={{
-              marginTop: 15,
+              marginTop: expenseView === "daily" ? 15 : 15,
               paddingVertical: 6,
               paddingHorizontal: 8,
               minWidth: 58,
@@ -468,8 +711,6 @@ export default function ExpenseSection({
           </TouchableOpacity>
         </View>
 
-        {/* Search bar (existing search behaviour) — kept below the filter row
-            in the stacking order so it never covers an open dropdown. */}
         <View
           style={[
             styles.searchBox,
@@ -497,10 +738,37 @@ export default function ExpenseSection({
           )}
         </View>
 
-        {/* Quick toggles — "This Month" is active by default on first load */}
-        <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+        {/* Quick date toggles */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
           <TouchableOpacity
-            onPress={() => applyExpenseQuickFilter("thisMonth")}
+            onPress={() => {
+              setExpenseView("daily");
+              applyExpenseQuickFilter("today");
+            }}
+            accessibilityLabel={tx("Today", "Aaj")}
+            style={[
+              styles.catFilterChip,
+              {
+                backgroundColor: quickFilter === "today" ? "#D97706" : colors.surface,
+                borderColor: quickFilter === "today" ? "#D97706" : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: quickFilter === "today" ? "800" : "600",
+                color: quickFilter === "today" ? "#FFFFFF" : colors.text,
+              }}
+            >
+              {tx("Today", "Aaj")}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => {
+              setExpenseView("month");
+              applyExpenseQuickFilter("thisMonth");
+            }}
             accessibilityLabel={tx("This Month", "Is Maheena")}
             style={[
               styles.catFilterChip,
@@ -590,10 +858,10 @@ export default function ExpenseSection({
             horizontal
             showsHorizontalScrollIndicator={false}
             style={{ width: "100%" }}
-            contentContainerStyle={{ flexGrow: 1, minWidth: 680 }}
+            contentContainerStyle={{ flexGrow: 1, minWidth: expenseView === "flock" ? 780 : 680 }}
           >
             <View style={{ flexGrow: 1 }}>
-              {/* Table Header — dark slate so white header text stays readable */}
+              {/* Table Header — date only (no time column) */}
               <View
                 style={[
                   styles.tableHeader,
@@ -607,6 +875,11 @@ export default function ExpenseSection({
                 <Text style={[styles.tHeadText, { flex: 1.1, textAlign: "left", paddingLeft: 8 }]}>
                   {tx("Date", "Tareekh")}
                 </Text>
+                {expenseView === "flock" ? (
+                  <Text style={[styles.tHeadText, { flex: 1.3, textAlign: "left" }]}>
+                    {tx("Flock", "Flock")}
+                  </Text>
+                ) : null}
                 <Text style={[styles.tHeadText, { flex: 1.2, textAlign: "left" }]}>
                   {tx("Category", "Qisam")}
                 </Text>
@@ -625,15 +898,12 @@ export default function ExpenseSection({
               {pageRows.map((item: any) => {
                 const details = getWorkerCategoryDetails(item.category);
                 const itemId = item._id || item.id;
-                const dateStr =
-                  item.formattedDate ||
-                  (item.date
-                    ? new Date(item.date).toLocaleDateString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "Today");
+                const dateStr = formatExpenseDateOnly(item);
+                const flockName =
+                  item.flockLabel ||
+                  item.batchNumber ||
+                  flockOptions.find((f) => f.id === (item.batchId || item.flockId))?.label ||
+                  tx("No flock", "Bina flock");
 
                 return (
                   <View
@@ -641,10 +911,17 @@ export default function ExpenseSection({
                     style={[styles.tableRow, { borderBottomColor: colors.border }]}
                   >
                     <View style={{ flex: 1.1, paddingHorizontal: 8 }}>
-                      <Text style={[styles.tCellMuted, { color: colors.textSecondary }]} numberOfLines={2}>
+                      <Text style={[styles.tCellMuted, { color: colors.textSecondary }]} numberOfLines={1}>
                         {dateStr}
                       </Text>
                     </View>
+                    {expenseView === "flock" ? (
+                      <View style={{ flex: 1.3, paddingHorizontal: 4 }}>
+                        <Text style={[styles.tCellMuted, { color: colors.text, fontWeight: "700" }]} numberOfLines={2}>
+                          {flockName}
+                        </Text>
+                      </View>
+                    ) : null}
                     <View style={{ flex: 1.2, paddingHorizontal: 4, alignItems: "flex-start" }}>
                       <Badge label={isUrdu ? details.labelUr : details.labelEn} variant="warning" size="sm" />
                     </View>

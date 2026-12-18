@@ -1,6 +1,6 @@
 import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { apiFetch, invalidateApiCache } from "../../../../api/client";
+import { invalidateApiCache } from "../../../../api/client";
 
 export interface UseSaveHandlersProps {
   feedState: any;
@@ -134,6 +134,8 @@ export function useSaveHandlers({
   };
 
   // Save new Roz-Marra Petty Cash expense (Chai, Khana, Diesel, Safai, etc.)
+  // Workers cannot POST /api/expenses (admin-only). Persist locally + enqueue
+  // EXPENSE on OfflineStore; authenticated /api/sync delivers it with idempotency.
   const handleSaveExpense = async () => {
     const numAmt = parseFloat(expenseState.expAmount);
     if (isNaN(numAmt) || numAmt <= 0) {
@@ -154,54 +156,132 @@ export function useSaveHandlers({
       year: "numeric",
     });
 
+    const localId = `exp-${Date.now()}`;
+    const description =
+      expenseState.expDesc.trim() ||
+      tx("Daily farm petty expense", "Roz-marra farm kharcha");
+    const paidTo =
+      expenseState.expPaidTo.trim() ||
+      user?.name ||
+      (isShed1 ? "Bashir Ahmed (Worker)" : "Worker");
+
     const newExpItem = {
-      _id: `exp-${Date.now()}`,
-      id: `exp-${Date.now()}`,
+      _id: localId,
+      id: localId,
       category: expenseState.expCategory,
       amount: numAmt,
-      description: expenseState.expDesc.trim() || (tx("Daily farm petty expense", "Roz-marra farm kharcha")),
-      paidTo: expenseState.expPaidTo.trim() || user?.name || (isShed1 ? "Bashir Ahmed (Worker)" : "Worker"),
-      paymentMethod: "cash",
+      description,
+      paidTo,
+      paymentMethod: "cash" as const,
       date: todayISO,
       formattedDate: todayFormatted,
       loggedBy: user?.name || (isShed1 ? "Bashir Ahmed" : "Worker"),
+      batchId: expenseState.expBatchId || null,
+      flockLabel: expenseState.expFlockLabel || "",
+      pendingSync: true,
+      clientMutationId: localId,
     };
 
     try {
       const updated = [newExpItem, ...expenseState.expensesList];
       expenseState.setExpensesList(updated);
-      await AsyncStorage.setItem(expenseState.STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(updated));
+      await AsyncStorage.setItem(
+        expenseState.STORAGE_KEY_OFFLINE_EXPENSES,
+        JSON.stringify(updated),
+      );
 
-      // Sync with API. Keep the server ID on the local record so later
-      // edit/delete actions target the real server document.
-      const syncRes = await apiFetch("/api/expenses", {
-        method: "POST",
-        body: JSON.stringify({
+      // Stable idempotency key = local expense id (survives retry / restart)
+      await OfflineStore.enqueueMutation(
+        "EXPENSE",
+        "CREATE",
+        {
           category: expenseState.expCategory,
           amount: numAmt,
-          description: newExpItem.description,
-          paidTo: newExpItem.paidTo,
+          description,
+          paidTo,
           paymentMethod: "cash",
           date: todayISO,
-        }),
-      });
-      if (syncRes.success && syncRes.data?._id && expenseState.applyServerExpenseId) {
-        await expenseState.applyServerExpenseId(newExpItem._id, syncRes.data._id, updated);
-      } else if (!syncRes.success) {
-        console.warn("Offline expense will sync later", syncRes.error);
+          batchId: expenseState.expBatchId || null,
+          flockLabel: expenseState.expFlockLabel || undefined,
+          id: localId,
+        },
+        localId,
+      );
+
+      let syncedToServer = false;
+      if (token && user?.id) {
+        try {
+          const ok = await syncWithServer(API_BASE_URL, token, user.id);
+          if (ok) {
+            // Prefer sync results for serverId mapping (workers lack /api/expenses)
+            try {
+              const { useSyncStore } = require("../../../../store/useSyncStore");
+              const results = useSyncStore.getState().lastSyncResults || [];
+              const match = results.find(
+                (r: any) =>
+                  r.clientMutationId === localId &&
+                  (r.status === "synced" ||
+                    r.status === "duplicate" ||
+                    r.status === "conflict") &&
+                  r.serverId,
+              );
+              if (match?.serverId && expenseState.applyServerExpenseId) {
+                await expenseState.applyServerExpenseId(
+                  localId,
+                  match.serverId,
+                  updated,
+                );
+                syncedToServer = true;
+              } else {
+                // Mutation cleared from queue ⇒ accepted; keep local id until remap
+                const stillQueued = (await OfflineStore.getQueue()).some(
+                  (q: any) => q.clientMutationId === localId,
+                );
+                syncedToServer = !stillQueued;
+              }
+            } catch {
+              syncedToServer = ok;
+            }
+          }
+        } catch (e) {
+          console.warn("Expense sync deferred (offline or server error)", e);
+        }
+      }
+
+      if (syncedToServer) {
+        const cleared = updated.map((e: any) =>
+          e._id === localId || e.id === localId
+            ? { ...e, pendingSync: false }
+            : e,
+        );
+        expenseState.setExpensesList(cleared);
+        await AsyncStorage.setItem(
+          expenseState.STORAGE_KEY_OFFLINE_EXPENSES,
+          JSON.stringify(cleared),
+        );
       }
 
       invalidateApiCache("/api/expenses");
 
       showToast({
         type: "success",
-        title: tx("Expense Recorded!", "Kharcha Darj Ho Gaya!"),
-        message: `Rs. ${numAmt.toLocaleString()} ${newExpItem.description}`,
+        title: syncedToServer
+          ? tx("Expense Recorded!", "Kharcha Darj Ho Gaya!")
+          : tx("Saved offline — will sync", "Offline mehfooz — baad mein sync"),
+        message: `Rs. ${numAmt.toLocaleString()} ${description}`,
       });
 
       Alert.alert(
         tx("Saved!", "Mehfooz Ho Gaya!"),
-        tx(`Rs. ${numAmt.toLocaleString()} recorded in Roz-Marra Khata.`, `Rs. ${numAmt.toLocaleString()} Roz-Marra Khata mein mehfooz ho gaye.`)
+        syncedToServer
+          ? tx(
+              `Rs. ${numAmt.toLocaleString()} recorded in Roz-Marra Khata.`,
+              `Rs. ${numAmt.toLocaleString()} Roz-Marra Khata mein mehfooz ho gaye.`,
+            )
+          : tx(
+              `Rs. ${numAmt.toLocaleString()} saved on device. Will sync when online.`,
+              `Rs. ${numAmt.toLocaleString()} device pe mehfooz. Online hone par sync hoga.`,
+            ),
       );
 
       expenseState.setShowExpenseModal(false);

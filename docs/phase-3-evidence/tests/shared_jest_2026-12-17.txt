@@ -1,0 +1,5 @@
+Command: npm run test:shared
+Exit code: 1 (coverage threshold only)
+Tests: 68 passed, 68 total
+Branch coverage: 79.83% (threshold 85%) — not lowered
+DB target: none

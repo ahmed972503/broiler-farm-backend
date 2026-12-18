@@ -236,6 +236,22 @@ describe("Zod Schemas Validation Tests", () => {
     });
     expect(validStaff.success).toBe(true);
 
+    const monthlyOnlyStaff = CreateStaffSchema.safeParse({
+      name: "Sajid Ali",
+      phone: "03001234567",
+      monthlySalary: 45000,
+      joiningDate: "2025-06-01",
+      leavingDate: "",
+    });
+    expect(monthlyOnlyStaff.success).toBe(true);
+
+    const missingWageStaff = CreateStaffSchema.safeParse({
+      name: "No Wage",
+      phone: "03001112233",
+      joiningDate: "2025-06-01",
+    });
+    expect(missingWageStaff.success).toBe(false);
+
     const validAttendance = RecordAttendanceSchema.safeParse({
       staffId: "staff-1",
       date: "2026-03-15",

@@ -1,0 +1,6 @@
+Command: node scripts/phase3_env_safety.js
+ACTIVE_DATABASE host: aws-0-ap-southeast-2.pooler.supabase.com
+database: postgres
+CLASSIFICATION: PRODUCTION_LIKE
+PHASE3_WRITE_POLICY: BLOCK_WRITES — read-only / unit-test / isolated fixtures only
+adb: NOT AVAILABLE (UI E2E screenshots BLOCKED)

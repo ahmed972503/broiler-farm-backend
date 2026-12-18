@@ -22,7 +22,8 @@ import { apiFetch } from "../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
-import { Ionicons } from "@expo/vector-icons";
+// COMMENTED OUT — only used by flock picker UI
+// import { Ionicons } from "@expo/vector-icons";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -30,8 +31,9 @@ function fmt(n: number) {
 
 /**
  * Worker farm-floor needs:
- * - Rozana blank kharcha (kiryana, labour, chhoti purchases) on THEIR flock
- * - Apni shed pe kitni feed baqi
+ * - Rozana blank kharcha (kiryana, labour, chhoti purchases) on THEIR active flock
+ * - Flock is automatic (current active flock) — no picker
+ * COMMENTED OUT: shed feed-baqi card + flock dropdown (see JSX below)
  * NOT: buyer khata, flock P&L, medicine purchase rates, warehouse buy
  */
 export default function WorkerKharchaScreen() {
@@ -44,7 +46,8 @@ export default function WorkerKharchaScreen() {
 
   const [flocks, setFlocks] = useState<any[]>([]);
   const [batchId, setBatchId] = useState("");
-  const [shedFeed, setShedFeed] = useState<any | null>(null);
+  // COMMENTED OUT — feed baqi card state (kept for restore)
+  const [, setShedFeed] = useState<any | null>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [grandTotal, setGrandTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -53,7 +56,8 @@ export default function WorkerKharchaScreen() {
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [showFlockPicker, setShowFlockPicker] = useState(false);
+  // COMMENTED OUT — flock picker UI (expense always uses active flock)
+  // const [showFlockPicker, setShowFlockPicker] = useState(false);
 
   const selectedFlock = flocks.find((f) => f.batchId === batchId);
   const activeFlocks = flocks.filter((f) => f.status === "active");
@@ -62,10 +66,16 @@ export default function WorkerKharchaScreen() {
     const list = payload?.flocks || [];
     setFlocks(list);
     setShedFeed(payload?.shedFeed || null);
+    // Always bind to current active flock — no manual flock pick
+    const active =
+      list.find((f: any) => f.status === "active") ||
+      list.find((f: any) => f.batchId === payload?.batchId) ||
+      list[0];
     const nextBatch =
       (preferBatch && list.some((f: any) => f.batchId === preferBatch)
         ? preferBatch
         : null) ||
+      active?.batchId ||
       payload?.batchId ||
       "";
     setBatchId(nextBatch);
@@ -117,10 +127,19 @@ export default function WorkerKharchaScreen() {
 
   const addRow = async () => {
     const amt = Number(amount);
-    if (!batchId) {
+    // Resolve active flock at save time (common sense — no picker)
+    const activeId =
+      batchId ||
+      activeFlocks[0]?.batchId ||
+      flocks[0]?.batchId ||
+      "";
+    if (!activeId) {
       showToast({
         type: "error",
-        title: tx("Flock select karo", "Select flock"),
+        title: tx(
+          "Is shed pe active flock nahi mila",
+          "No active flock on this shed",
+        ),
       });
       return;
     }
@@ -139,14 +158,15 @@ export default function WorkerKharchaScreen() {
           date,
           description: description.trim(),
           amount: amt,
-          batchId,
+          batchId: activeId,
         }),
       });
       if (res.success) {
         setDescription("");
         setAmount("");
+        setBatchId(activeId);
         showToast({ type: "success", title: tx("Save ho gaya", "Saved") });
-        await loadKharcha(batchId);
+        await loadKharcha(activeId);
       } else {
         showToast({ type: "error", title: res.error || "Failed" });
       }
@@ -157,10 +177,11 @@ export default function WorkerKharchaScreen() {
 
   if (loading) return <LoadingScreen />;
 
-  const remaining =
-    shedFeed?.latestClosingFeedStockBags != null
-      ? shedFeed.latestClosingFeedStockBags
-      : shedFeed?.estimatedRemainingBags;
+  // COMMENTED OUT — feed baqi card (image UI)
+  // const remaining =
+  //   shedFeed?.latestClosingFeedStockBags != null
+  //     ? shedFeed.latestClosingFeedStockBags
+  //     : shedFeed?.estimatedRemainingBags;
 
   return (
     <ScrollView
@@ -196,108 +217,47 @@ export default function WorkerKharchaScreen() {
         }}
       >
         {tx(
-          `${shedName} — kiryana, labour, chhoti khareed. Sirf apni shed/flock.`,
-          `${shedName} — kiryana, labour, chhoti khareed. Sirf apni shed/flock.`,
+          `${shedName} — current flock pe rozana kharcha.`,
+          `${shedName} — current flock pe rozana kharcha.`,
         )}
       </Text>
 
-      {/* Shed feed remaining — worker need */}
+      {/* ============================================================
+          COMMENTED OUT — "Meri shed — feed baqi" card (per client)
+          Restore by uncommenting this block.
       {shedFeed ? (
         <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
-          <Text
-            style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}
-          >
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
             {tx("Merí shed — feed baqi", "My shed — feed left")}
           </Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-            {shedFeed.shedName}
-          </Text>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              marginTop: 12,
-            }}
-          >
-            <View>
-              <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                {tx("Remaining", "Baqi")}
-              </Text>
-              <Text
-                style={{
-                  color: colors.primary,
-                  fontSize: 28,
-                  fontWeight: "800",
-                }}
-              >
-                {fmt(remaining ?? 0)}
-              </Text>
-              <Text style={{ color: colors.textMuted, fontSize: 11 }}>bags</Text>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                {tx("Issued", "Issue")}: {fmt(shedFeed.issuedBags)}
-              </Text>
-              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                {tx("Used", "Use")}: {fmt(shedFeed.usedBags)}
-              </Text>
-            </View>
-          </View>
+          ...
         </Card>
       ) : null}
+          ============================================================ */}
 
       <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
-        <Text
-          style={{
-            fontSize: typography.sizes.sm,
-            fontWeight: typography.weights.semibold,
-            color: colors.text,
-            marginBottom: 6,
-          }}
-        >
-          {tx("Flock (apni shed)", "Flock (apni shed)")}
-        </Text>
-        <TouchableOpacity
-          onPress={() => setShowFlockPicker(!showFlockPicker)}
-          style={{
-            borderWidth: 1.5,
-            borderColor: colors.border,
-            borderRadius: borderRadius.md,
-            padding: 12,
-            backgroundColor: colors.surface,
-            marginBottom: 12,
-            flexDirection: "row",
-            alignItems: "center",
-          }}
-        >
-          <Text style={{ color: colors.text, flex: 1, fontWeight: "600" }}>
-            {selectedFlock?.label ||
-              tx("Flock chunein", "Choose flock")}
+        {/* Active flock label only — no picker (expense always on current flock) */}
+        {selectedFlock?.label ? (
+          <Text
+            style={{
+              fontSize: 12,
+              color: colors.textSecondary,
+              marginBottom: 10,
+              fontWeight: "600",
+            }}
+          >
+            {tx("Active flock: ", "Active flock: ")}
+            {selectedFlock.label}
           </Text>
-          <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
-        {showFlockPicker ? (
-          <View style={{ marginBottom: 12 }}>
-            {(activeFlocks.length ? activeFlocks : flocks).map((f) => (
-              <TouchableOpacity
-                key={f.batchId}
-                onPress={() => {
-                  setShowFlockPicker(false);
-                  void loadKharcha(f.batchId);
-                }}
-                style={{
-                  paddingVertical: 10,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: colors.border,
-                }}
-              >
-                <Text style={{ color: colors.text, fontWeight: "600" }}>
-                  {f.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
         ) : null}
+
+        {/* ============================================================
+            COMMENTED OUT — flock picker dropdown (per client)
+            Expense always uses the shed's current active flock.
+        <Text ...>{tx("Flock (apni shed)", ...)}</Text>
+        <TouchableOpacity onPress={() => setShowFlockPicker(...)}>...</TouchableOpacity>
+        {showFlockPicker ? ( ... flock list ... ) : null}
+            ============================================================ */}
 
         <DatePickerField
           label={tx("Date", "Tareekh")}

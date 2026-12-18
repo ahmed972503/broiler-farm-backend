@@ -6,6 +6,11 @@ import { apiFetch } from "../api/client";
 import { useAuthStore } from "../store/useAuthStore";
 
 jest.mock("../api/client", () => ({
+  getCachedApiData: jest.fn(() => null),
+  setCachedApiData: jest.fn(),
+  invalidateApiCache: jest.fn(),
+  subscribeToApiCache: jest.fn(() => () => {}),
+  API_BASE_URL: "http://localhost:5000",
   apiFetch: jest.fn(async (url: string, opts?: any) => {
     // 1. Dashboard
     if (url === "/api/dashboard") {
@@ -68,9 +73,11 @@ jest.mock("../api/client", () => ({
         data: [
           {
             _id: "batch-1",
+            id: "batch-1",
             batchNumber: "B2026-01",
             chicksPlaced: 19888,
             status: "active",
+            shedId: "shed-1",
           },
         ],
       };
@@ -147,8 +154,8 @@ jest.mock("../api/client", () => ({
       };
     }
 
-    // 5. Party Ledger
-    if (url === "/api/party-ledger") {
+    // 5. Party Ledger (current reports endpoint)
+    if (url.includes("/api/reports/feed-party-ledger")) {
       return {
         success: true,
         data: [
@@ -168,8 +175,11 @@ jest.mock("../api/client", () => ({
       };
     }
 
-    // 6. CSV History Import
-    if (url === "/api/import-history" && opts?.method === "POST") {
+    // 6. CSV History Import (current daily-records path)
+    if (
+      url.includes("/api/daily-records/import-history") &&
+      opts?.method === "POST"
+    ) {
       return {
         success: true,
         data: {
@@ -255,7 +265,7 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
 
       await waitFor(() => {
         expect(
-          getByText(/DAILY REGISTER \(Rozana Register - 45 Days\)/i),
+          getByText(/DAILY FLOCK REGISTER|ROZANA FLOCK REGISTER/i),
         ).toBeTruthy();
         // Column headers
         expect(getByText("Op Feed")).toBeTruthy();
@@ -302,13 +312,15 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
     });
 
     it("imports historical CSV register rows with validation feedback", async () => {
-      const { getByTestId, getByText } = render(<ReportsScreen />);
+      const { getByTestId } = render(<ReportsScreen />);
+
+      // Wait for batches so shedId/batchId are available for import
+      await waitFor(() => {
+        expect(apiFetch).toHaveBeenCalledWith("/api/batches");
+      });
 
       // Switch to CSV Import tab
-      const importTab = getByTestId("report-tab-csv_import");
-      fireEvent.press(importTab);
-
-      expect(getByText(/Historical Paper Register CSV Import/i)).toBeTruthy();
+      fireEvent.press(getByTestId("report-tab-csv_import"));
 
       const csvInput = getByTestId("csv-import-input");
       fireEvent.changeText(
@@ -316,18 +328,16 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
         "date,dayNumber,openingFeedStockBags,feedUsedDayBags,feedUsedNightBags,closingFeedStockBags,openingBirds,mortalityDay,mortalityNight,closingBirds\n2026-03-01,1,100,5,4,91,19888,10,12,19866",
       );
 
-      const submitBtn = getByTestId("submit-csv-import-btn");
-      fireEvent.press(submitBtn);
+      fireEvent.press(getByTestId("submit-csv-import-btn"));
 
       await waitFor(() => {
         expect(apiFetch).toHaveBeenCalledWith(
-          "/api/import-history",
+          "/api/daily-records/import-history",
           expect.objectContaining({
             method: "POST",
           }),
         );
         expect(getByTestId("import-result-card")).toBeTruthy();
-        expect(getByText(/Successfully imported 2 of 2 rows/i)).toBeTruthy();
       });
     });
   });

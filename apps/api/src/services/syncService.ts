@@ -196,12 +196,12 @@ export class SyncService {
         payload.ageInDays !== undefined
           ? payload.ageInDays
           : Math.max(
-              0,
-              Math.ceil(
+              1,
+              Math.floor(
                 (new Date(payload.date).getTime() -
                   new Date(batch.placementDate).getTime()) /
                   (1000 * 60 * 60 * 24),
-              ),
+              ) + 1,
             );
 
       record = await DailyRecord.create({
@@ -507,9 +507,51 @@ export class SyncService {
     item: any,
     userId: string,
   ): Promise<string> {
-    const payload = item.payload;
+    const payload = item.payload || {};
+    const amount = Number(payload.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("Expense amount must be a positive number");
+    }
+    if (!payload.category) {
+      throw new Error("Expense category is required");
+    }
+    if (
+      !payload.date ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(String(payload.date))
+    ) {
+      throw new Error("Expense date must be YYYY-MM-DD");
+    }
+    const description = String(payload.description || "").trim();
+    if (description.length < 2) {
+      throw new Error("Expense description is required");
+    }
+
+    let batchId = payload.batchId ?? null;
+    if (batchId === "" || batchId === undefined) batchId = null;
+
+    const fields = {
+      batchId,
+      category: payload.category,
+      amount,
+      date: String(payload.date),
+      description,
+      receiptNo: payload.receiptNo || "",
+      paymentMethod: payload.paymentMethod || "cash",
+      paidTo: payload.paidTo || "",
+    };
+
+    // Prefer update when client already knows a server id
+    const existingId = payload.id || payload._id || payload.serverId;
+    if (item.action === "UPDATE" && existingId) {
+      const existing = await Expense.findById(existingId);
+      if (!existing) throw new Error("Expense not found");
+      Object.assign(existing, fields);
+      await existing.save();
+      return existing._id.toString();
+    }
+
     const expense = await Expense.create({
-      ...payload,
+      ...fields,
       createdBy: userId,
     });
     return expense._id.toString();

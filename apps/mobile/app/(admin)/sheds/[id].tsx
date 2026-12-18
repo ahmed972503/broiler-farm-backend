@@ -19,74 +19,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTranslation } from "react-i18next";
 
 // Fallback register records for Shed 1 (Cobb 500)
-const FALLBACK_REGISTER_ROWS = [
-  {
-    id: "reg-29",
-    date: "24-Nov-2026",
-    day: 29,
-    feed24h: 51,
-    mort24h: 20,
-    mortDay: 10,
-    mortNight: 10,
-    birdsClose: 19115,
-    notes: "Heat Stress",
-  },
-  {
-    id: "reg-28",
-    date: "23-Nov-2026",
-    day: 28,
-    feed24h: 49,
-    mort24h: 132,
-    mortDay: 54,
-    mortNight: 78,
-    birdsClose: 19135,
-    notes: "Heat Stress",
-  },
-  {
-    id: "reg-27",
-    date: "22-Nov-2026",
-    day: 27,
-    feed24h: 46,
-    mort24h: 117,
-    mortDay: 45,
-    mortNight: 72,
-    birdsClose: 19267,
-    notes: "Weakness / CRD",
-  },
-  {
-    id: "reg-26",
-    date: "21-Nov-2026",
-    day: 26,
-    feed24h: 45,
-    mort24h: 72,
-    mortDay: 36,
-    mortNight: 36,
-    birdsClose: 19384,
-    notes: "Normal",
-  },
-  {
-    id: "reg-25",
-    date: "20-Nov-2026",
-    day: 25,
-    feed24h: 42,
-    mort24h: 67,
-    mortDay: 45,
-    mortNight: 22,
-    birdsClose: 19456,
-    notes: "Normal",
-  },
-  {
-    id: "reg-24",
-    date: "19-Nov-2026",
-    day: 24,
-    feed24h: 39,
-    mort24h: 30,
-    mortDay: 13,
-    mortNight: 17,
-    birdsClose: 19523,
-    notes: "Normal",
-  },
-];
+const FALLBACK_REGISTER_ROWS: any[] = [];
 
 export default function ShedDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -122,20 +55,41 @@ export default function ShedDetailScreen() {
       }
 
       // 2. Fetch Daily Records from API
-      const batchId = currentShed?.activeBatch?._id || currentShed?.currentBatchId;
+      const batchId =
+        currentShed?.activeBatch?.id ||
+        currentShed?.activeBatch?._id ||
+        currentShed?.currentBatchId;
       const recordsRes = await apiFetch(
-        batchId ? `/api/daily-records?batchId=${batchId}` : `/api/daily-records?shedId=${id}`
+        batchId
+          ? `/api/daily-records?batchId=${batchId}`
+          : `/api/daily-records?shedId=${id}`,
       );
-      if (recordsRes.success && Array.isArray(recordsRes.data) && recordsRes.data.length > 0) {
-        setDailyRecords(recordsRes.data);
-        const latestRec = recordsRes.data[0];
-        const closingFeed =
-          latestRec?.closingStockBags ??
-          latestRec?.feedClosing ??
-          latestRec?.feedRemainingBags ??
-          latestRec?.feedClosingBags ??
-          0;
-        setRemainingFeedBags(closingFeed);
+      if (
+        recordsRes.success &&
+        Array.isArray(recordsRes.data) &&
+        recordsRes.data.length > 0
+      ) {
+        const todayKey = new Date().toISOString().slice(0, 10);
+        // Day 1 → today (same flock window as worker); hide future seed rows
+        const throughToday = recordsRes.data.filter(
+          (r: any) => String(r.date || "").slice(0, 10) <= todayKey,
+        );
+        const sorted = [...throughToday].sort((a: any, b: any) =>
+          String(a.date || "").localeCompare(String(b.date || "")),
+        ); // Day 1 upward
+        setDailyRecords(sorted);
+        const latestRec = [...sorted].reverse()[0];
+        const closingFeed = Number(
+          latestRec?.closingFeedStockBags ??
+            latestRec?.closingStockBags ??
+            latestRec?.feedClosing ??
+            latestRec?.feedRemainingBags ??
+            latestRec?.feedClosingBags ??
+            0,
+        );
+        setRemainingFeedBags(
+          Number.isFinite(closingFeed) ? Math.max(0, closingFeed) : 0,
+        );
       } else {
         setDailyRecords([]);
         setRemainingFeedBags(0);
@@ -190,7 +144,11 @@ export default function ShedDetailScreen() {
   const activeBatch = shed?.activeBatch || shed?.currentBatch;
 
   const displayRecords = dailyRecords.length > 0 ? dailyRecords : (isShed1 ? localRegister : []);
-  const latestRecord = displayRecords.length > 0 ? displayRecords[0] : null;
+  // dailyRecords are sorted Day 1 → today (ascending); latest = last row
+  const latestRecord =
+    displayRecords.length > 0
+      ? displayRecords[displayRecords.length - 1]
+      : null;
 
   const placedCount = activeBatch?.chicksPlaced || 0;
 

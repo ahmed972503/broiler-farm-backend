@@ -78,7 +78,16 @@ export default function FeedManagementScreen() {
           apiFetch("/api/feed/issues"),
         ]);
 
-      if (stockRes.success && stockRes.data) setStocks(stockRes.data);
+      if (stockRes.success && Array.isArray(stockRes.data)) {
+        setStocks(
+          stockRes.data.map((s: any) => ({
+            ...s,
+            currentBags: Number(s.currentBags) || 0,
+            currentKg: Number(s.currentKg) || 0,
+            reorderThresholdBags: Number(s.reorderThresholdBags) || 20,
+          })),
+        );
+      }
       if (reconRes.success && reconRes.data) setReconciliation(reconRes.data);
       if (shedRes.success && shedRes.data) {
         setSheds(shedRes.data);
@@ -695,28 +704,45 @@ export default function FeedManagementScreen() {
         </Text>
       </View>
 
-      <View style={styles.gridRow}>
-        {stocks.map((s) => {
-          const isLow = s.currentBags <= s.reorderThresholdBags;
-          return (
-            <View
-              key={s.feedType}
-              style={{
-                width: isMobile ? "100%" : isTablet ? "50%" : "33.333%",
-                padding: 4,
-              }}
-            >
-              <StatCard
-                title={s.feedType.toUpperCase()}
-                value={`${s.currentBags} ${tx("bags", "borian")}`}
-                subtitle={`= ${(s.currentKg || s.currentBags * 50).toLocaleString()} kg live stock`}
-                badgeLabel={isLow ? tx("LOW STOCK", "STOCK KAM") : tx("AVAILABLE", "MOJOOD")}
-                badgeVariant={isLow ? "danger" : "success"}
-              />
-            </View>
-          );
-        })}
-      </View>
+      {stocks.length === 0 ? (
+        <Card elevated style={{ alignItems: "center", padding: 20, marginBottom: 8 }}>
+          <Text style={{ color: colors.textMuted, fontSize: 13, textAlign: "center" }}>
+            {tx(
+              "No warehouse stock yet. Add a purchase delivery above.",
+              "Warehouse stock abhi khali hai. Upar se purchase add karo.",
+            )}
+          </Text>
+        </Card>
+      ) : (
+        <View style={styles.gridRow}>
+          {stocks.map((s) => {
+            const bags = Number(s.currentBags) || 0;
+            const threshold = Number(s.reorderThresholdBags) || 20;
+            const isLow = bags <= threshold;
+            return (
+              <View
+                key={s.feedType || s._id || s.id}
+                style={{
+                  width: isMobile ? "100%" : isTablet ? "50%" : "33.333%",
+                  padding: 4,
+                }}
+              >
+                <StatCard
+                  title={String(s.feedType || "FEED").toUpperCase()}
+                  value={`${bags} ${tx("bags", "borian")}`}
+                  subtitle={`= ${(Number(s.currentKg) || bags * 50).toLocaleString()} kg live stock`}
+                  badgeLabel={
+                    isLow
+                      ? tx("LOW STOCK", "STOCK KAM")
+                      : tx("AVAILABLE", "MOJOOD")
+                  }
+                  badgeVariant={isLow ? "danger" : "success"}
+                />
+              </View>
+            );
+          })}
+        </View>
+      )}
 
       {/* 5. ITEMIZIED FEED PURCHASES HISTORY */}
       <View style={{ marginTop: spacing.lg }}>

@@ -45,3 +45,37 @@ allprojects {
         maven { url 'https://www.jitpack.io' }
     }
 }
+
+// Room kapt on Windows: force sqlite-jdbc extract dir onto EVERY kapt worker JVM.
+// Without this, workers often use cwd C:\WINDOWS → AccessDeniedException on *.dll.lck
+def broilerSqliteTmp = (System.getenv("BROILER_SQLITE_TMP")
+        ?: "${System.getenv("LOCALAPPDATA")}\\Temp\\broiler-sqlite")
+        .replace("\\", "/")
+new File(broilerSqliteTmp).mkdirs()
+
+subprojects { sub ->
+    sub.pluginManager.withPlugin("kotlin-kapt") {
+        sub.tasks.withType(org.jetbrains.kotlin.gradle.internal.KaptWithoutKotlincTask).configureEach {
+            kaptProcessJvmArgs.addAll([
+                    "-Dorg.sqlite.tmpdir=${broilerSqliteTmp}",
+                    "-Djava.io.tmpdir=${broilerSqliteTmp}",
+                    "-Dorg.sqlite.lib.path=${broilerSqliteTmp}",
+                    "-Dorg.sqlite.lib.name=sqlitejdbc.dll",
+            ])
+        }
+    }
+    sub.tasks.configureEach { task ->
+        if (task.class.name.contains("KaptWithoutKotlincTask")) {
+            try {
+                task.kaptProcessJvmArgs.addAll([
+                        "-Dorg.sqlite.tmpdir=${broilerSqliteTmp}",
+                        "-Djava.io.tmpdir=${broilerSqliteTmp}",
+                        "-Dorg.sqlite.lib.path=${broilerSqliteTmp}",
+                        "-Dorg.sqlite.lib.name=sqlitejdbc.dll",
+                ])
+            } catch (Exception ignored) {
+                // property may not exist on some task wrappers
+            }
+        }
+    }
+}

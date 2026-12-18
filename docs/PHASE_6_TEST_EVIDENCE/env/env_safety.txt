@@ -1,0 +1,6 @@
+﻿ACTIVE_DATABASE {"host":"aws-0-ap-southeast-2.pooler.supabase.com","port":"6543","database":"postgres","productionLike":true}
+TEST_DATABASE NOT_CONFIGURED
+TEST_DB_SAFE false
+PHASE5_WRITE_POLICY BLOCK_WRITES
+BLOCK_REASON TEST_DATABASE_URL missing
+FAIL_CLOSED_GUARD NODE_ENV=test never falls back to DATABASE_URL (apps/api/src/config/testDatabaseGuard.ts)

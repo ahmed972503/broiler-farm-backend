@@ -1,0 +1,14 @@
+﻿ACTIVE_DATABASE {
+  "host": "aws-0-ap-southeast-2.pooler.supabase.com",
+  "port": "6543",
+  "database": "postgres",
+  "sslmode": "require",
+  "isSupabase": true,
+  "isNeon": false,
+  "isLocal": false
+}
+TEST_DATABASE NOT_CONFIGURED
+HAS_DEDICATED_TEST_DB false
+CLASSIFICATION PRODUCTION_LIKE
+PHASE4_WRITE_POLICY BLOCK_WRITES — mutating DB/API persistence tests BLOCKED
+MISSING_FOR_MUTATING_TESTS TEST_DATABASE_URL (or DATABASE_URL_TEST / PHASE4_TEST_DATABASE_URL); ALLOW_PHASE4_TEST_WRITES=1; PHASE4_CONFIRM_TEST_DB=1

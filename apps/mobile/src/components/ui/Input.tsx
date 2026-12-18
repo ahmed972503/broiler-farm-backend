@@ -20,7 +20,7 @@ export interface InputProps extends TextInputProps {
   helperText?: string;
 }
 
-export const Input: React.FC<InputProps> = ({
+export function Input({
   label,
   error,
   suffix,
@@ -29,8 +29,9 @@ export const Input: React.FC<InputProps> = ({
   helperText,
   onFocus,
   onBlur,
+  keyboardType,
   ...props
-}) => {
+}: InputProps) {
   const { colors, spacing, borderRadius, typography } = useTheme();
   const [isFocused, setIsFocused] = useState(false);
 
@@ -43,6 +44,15 @@ export const Input: React.FC<InputProps> = ({
     setIsFocused(false);
     onBlur?.(e);
   };
+
+  // Web: never use type=number (blocks sibling field clicks)
+  const isNumericPad =
+    keyboardType === "numeric" ||
+    keyboardType === "number-pad" ||
+    keyboardType === "decimal-pad" ||
+    keyboardType === "phone-pad";
+  const resolvedKeyboard =
+    Platform.OS === "web" && isNumericPad ? "default" : keyboardType;
 
   return (
     <View
@@ -72,8 +82,8 @@ export const Input: React.FC<InputProps> = ({
             borderColor: error
               ? colors.danger
               : isFocused
-              ? colors.primary
-              : colors.border,
+                ? colors.primary
+                : colors.border,
             borderRadius: borderRadius.md,
             paddingHorizontal: spacing.md,
           },
@@ -82,17 +92,18 @@ export const Input: React.FC<InputProps> = ({
             alignItems: "flex-start",
             paddingVertical: spacing.sm,
           },
-          Platform.OS === "web" &&
-            ({
-              transition: "border-color 0.15s ease, box-shadow 0.15s ease",
-              ...(isFocused
-                ? { boxShadow: `0 0 0 3px ${colors.primary}25` }
-                : {}),
-            } as any),
         ]}
       >
         <TextInput
           placeholderTextColor={colors.textMuted}
+          keyboardType={resolvedKeyboard}
+          {...(Platform.OS === "web" && isNumericPad
+            ? ({
+                inputMode:
+                  keyboardType === "phone-pad" ? "tel" : "decimal",
+                type: "text",
+              } as any)
+            : {})}
           style={[
             styles.input,
             {
@@ -107,10 +118,10 @@ export const Input: React.FC<InputProps> = ({
               ({
                 outlineStyle: "none",
                 outlineWidth: 0,
-                outlineColor: "transparent",
-                borderWidth: 0,
-                borderStyle: "none",
-                backgroundColor: "transparent",
+                // Keep input a normal inline control — do not stretch
+                flex: undefined,
+                width: "100%",
+                minHeight: 44,
               } as any),
             inputStyle,
           ]}
@@ -166,7 +177,7 @@ export const Input: React.FC<InputProps> = ({
       ) : null}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
@@ -178,7 +189,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1.5,
     borderStyle: "solid",
-    minHeight: 48, // Large easy touch target
+    minHeight: 48,
   },
   input: {
     flex: 1,

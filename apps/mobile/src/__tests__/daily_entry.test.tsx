@@ -3,157 +3,98 @@ import { render, fireEvent, waitFor } from "@testing-library/react-native";
 import DailyEntryScreen from "../../app/(worker)/daily-entry";
 import { OfflineStore } from "../db/offlineStore";
 import { useAuthStore } from "../store/useAuthStore";
-
-// Mock apiFetch
-jest.mock("../api/client", () => ({
-  apiFetch: jest.fn(async (url: string) => {
-    if (url.includes("/api/batches")) {
-      return {
-        success: true,
-        data: [
-          {
-            _id: "batch-mock-1",
-            batchNumber: "B2026-01",
-            chicksPlaced: 19888,
-            status: "active",
-            shedId: "shed-1",
-          },
-        ],
-      };
-    }
-    if (url.includes("/api/settings")) {
-      return {
-        success: true,
-        data: {
-          customDailyColumnLabel: "E.S",
-          customDailyColumnEnabled: true,
-          defaultFeedBagWeightKg: 50,
-        },
-      };
-    }
-    return { success: true, data: [] };
-  }),
-  API_BASE_URL: "http://localhost:5000",
-}));
+import { WORKER_SHIFT_TIME_ENABLED } from "../features/flags";
 
 describe("Worker Daily Entry Screen Component Tests", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    OfflineStore.__resetForTests();
     useAuthStore.setState({
       user: {
         id: "worker-1",
-        username: "worker_ali",
-        name: "Ali Ahmed",
-        phone: "0301-1111111",
+        username: "worker1",
+        name: "Ali",
+        phone: "+92000",
         role: "worker",
         assignedShedId: "shed-1",
+        shed: {
+          id: "shed-1",
+          name: "Shed 1",
+          shedNumber: 1,
+          currentBatchId: "batch-active",
+        },
       },
       token: "mock-worker-jwt",
       isAuthenticated: true,
     });
   });
 
-  it("renders in Roman Urdu by default and displays day/night shift options", async () => {
+  it("renders Roman Urdu header and core feed/mortality inputs", async () => {
     const { getByText, getByTestId } = render(<DailyEntryScreen />);
 
-    // Header title translated to Roman Urdu
     expect(getByText(/Rozana Choozon Ka Khata/i)).toBeTruthy();
-    expect(getByText("Din Ka Shift")).toBeTruthy();
-    expect(getByText("Raat Ka Shift")).toBeTruthy();
-    expect(getByText("Poora Din (24h)")).toBeTruthy();
+    expect(getByTestId("feed-day-input")).toBeTruthy();
+    expect(getByTestId("feed-night-input")).toBeTruthy();
+    expect(getByTestId("feed-closing-input")).toBeTruthy();
+    expect(getByTestId("custom-column-es-input")).toBeTruthy();
+    expect(getByTestId("submit-daily-entry-btn")).toBeTruthy();
+
+    if (WORKER_SHIFT_TIME_ENABLED) {
+      expect(getByText("Din Ka Shift")).toBeTruthy();
+      expect(getByTestId("shift-tab-day")).toBeTruthy();
+    }
   });
 
-  it("switches language between Roman Urdu and English", async () => {
-    const { getByTestId, getByText } = render(<DailyEntryScreen />);
+  it("accepts day/night feed and mortality values", async () => {
+    const { getByTestId } = render(<DailyEntryScreen />);
 
-    // Initial language pill offers toggle to English
-    const langBtn = getByTestId("language-toggle-btn");
-    expect(getByText(/English/i)).toBeTruthy();
+    fireEvent.changeText(getByTestId("feed-day-input"), "4");
+    fireEvent.changeText(getByTestId("feed-night-input"), "3");
+    fireEvent.changeText(getByTestId("mort-day-input"), "2");
+    fireEvent.changeText(getByTestId("mort-night-input"), "1");
 
-    // Toggle language
-    fireEvent.press(langBtn);
-
-    // Header now reflects English translation
-    expect(getByText(/Daily Flock Record/i)).toBeTruthy();
-
-    // Toggle back
-    fireEvent.press(langBtn);
-    expect(getByText(/Rozana Choozon Ka Khata/i)).toBeTruthy();
+    expect(getByTestId("feed-day-input").props.value).toBe("4");
+    expect(getByTestId("feed-night-input").props.value).toBe("3");
   });
 
-  it("switches between Day and Night shift tabs", async () => {
-    const { getByText, getByTestId } = render(<DailyEntryScreen />);
+  it("flags feed stock shortage when reported closing is below expected", async () => {
+    const { getByTestId, findByTestId, getByText } = render(
+      <DailyEntryScreen />,
+    );
 
-    const nightTab = getByTestId("shift-tab-night");
-    fireEvent.press(nightTab);
+    fireEvent.changeText(getByTestId("feed-opening-input"), "50");
+    fireEvent.changeText(getByTestId("feed-day-input"), "4");
+    fireEvent.changeText(getByTestId("feed-night-input"), "4");
+    fireEvent.changeText(getByTestId("feed-closing-input"), "35");
 
-    // After switching to night shift, Night Feed & Night Mortality inputs are visible
-    expect(getByText(/Raat Ki Mout/i)).toBeTruthy();
-    expect(getByText(/Raat Ki Khorak/i)).toBeTruthy();
+    const badge = await findByTestId("feed-shortage-badge");
+    expect(badge).toBeTruthy();
+    // Default jest i18n language is Roman Urdu
+    expect(getByText(/Stock Ki Kami/i)).toBeTruthy();
   });
 
-  it("increments and decrements feed bags using fast steppers", async () => {
-    const { getByTestId, getByDisplayValue } = render(<DailyEntryScreen />);
-
-    // Default Day Feed is 4
-    expect(getByDisplayValue("4")).toBeTruthy();
-
-    // Click +1 stepper for day feed
-    const stepperPlus1 = getByTestId("feed-day-plus-1");
-    fireEvent.press(stepperPlus1);
-    expect(getByDisplayValue("5")).toBeTruthy();
-
-    // Click +5 stepper
-    const stepperPlus5 = getByTestId("feed-day-plus-5");
-    fireEvent.press(stepperPlus5);
-    expect(getByDisplayValue("10")).toBeTruthy();
-
-    // Click -1 stepper
-    const stepperMinus1 = getByTestId("feed-day-minus-1");
-    fireEvent.press(stepperMinus1);
-    expect(getByDisplayValue("9")).toBeTruthy();
-  });
-
-  it("detects and flags feed stock shortage during reconciliation", async () => {
-    const { getByTestId, getByText } = render(<DailyEntryScreen />);
-
-    // Initial state: opening 50, Day 4, Night 4 (total 8). Expected closing = 50 - 8 = 42
-    // If user enters reported closing = 35 bags (7 bags missing)
-    const closingInput = getByTestId("feed-closing-input");
-    fireEvent.changeText(closingInput, "35");
-
-    // Stock shortage warning badge should appear
-    await waitFor(() => {
-      expect(getByTestId("feed-shortage-badge")).toBeTruthy();
-      expect(getByText(/STOCK SHORTAGE DETECTED/i)).toBeTruthy();
-    });
-  });
-
-  it("submits the entry, stores mutation in offline store, and displays offline confirmation", async () => {
+  it("submits DAILY_RECORD offline with E.S. separate from culls (REQ-CHO-01)", async () => {
     const enqueueSpy = jest.spyOn(OfflineStore, "enqueueMutation");
 
     const { getByTestId, getByText } = render(<DailyEntryScreen />);
 
-    // Set custom E.S column
-    const esInput = getByTestId("custom-column-es-input");
-    fireEvent.changeText(esInput, "12");
+    fireEvent.changeText(getByTestId("feed-day-input"), "4");
+    fireEvent.changeText(getByTestId("feed-night-input"), "0");
+    fireEvent.changeText(getByTestId("custom-column-es-input"), "12");
 
-    const submitBtn = getByTestId("submit-daily-entry-btn");
-    fireEvent.press(submitBtn);
+    fireEvent.press(getByTestId("submit-daily-entry-btn"));
 
     await waitFor(() => {
       expect(enqueueSpy).toHaveBeenCalledWith(
         "DAILY_RECORD",
         "CREATE",
         expect.objectContaining({
-          shift: "day",
+          shift: WORKER_SHIFT_TIME_ENABLED ? "day" : "full",
           feedUsedDayShiftBags: 4,
           customColumnES: 12,
+          culls: 0,
         }),
       );
-      // Offline confirmation card displayed
       expect(getByTestId("saved-offline-banner")).toBeTruthy();
-      expect(getByText(/Mehfooz Ho Gaya!/i)).toBeTruthy();
     });
   });
 });

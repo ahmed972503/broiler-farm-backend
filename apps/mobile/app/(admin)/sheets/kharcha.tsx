@@ -96,7 +96,7 @@ export default function BlankKharchaSheetScreen() {
     if (!batchId) {
       showToast({
         type: "error",
-        title: tx("Pehle flock select karo", "Select a flock first"),
+        title: tx("Select a flock first", "Pehle flock select karo"),
       });
       return;
     }
@@ -126,7 +126,7 @@ export default function BlankKharchaSheetScreen() {
         setAmount("");
         showToast({
           type: "success",
-          title: tx("Add ho gaya", "Added"),
+          title: tx("Added", "Add ho gaya"),
         });
         await load(batchId);
       } else {

@@ -8,6 +8,10 @@ import { DateSelector } from "./DateSelector";
 import { TimeRangeSelector } from "./TimeRangeSelector";
 import { sectionStyles as styles } from "./sectionStyles";
 import { FeedFormCardProps } from "./types";
+import {
+  WORKER_STOCK_INOUT_ENABLED,
+  WORKER_SHIFT_TIME_ENABLED,
+} from "../../../features/flags";
 
 export function FeedFormCard({
   showForm,
@@ -106,7 +110,8 @@ export function FeedFormCard({
             </View>
           </View>
 
-          {/* 2. Shift / Time Range */}
+          {/* 2. Shift / Time Range — COMMENTED OUT when WORKER_SHIFT_TIME_ENABLED=false */}
+          {WORKER_SHIFT_TIME_ENABLED ? (
           <TimeRangeSelector
             start24={timeStartISO}
             end24={timeEndISO}
@@ -114,6 +119,7 @@ export function FeedFormCard({
             end12={timeEnd12}
             onSelectTimes={onSelectTimes}
           />
+          ) : null}
 
           {/* 3. Opening Stock Bags */}
           <View style={[styles.formSectionHeader, { backgroundColor: mode === "dark" ? colors.surface : "#F1F5F9" }]}>
@@ -143,7 +149,8 @@ export function FeedFormCard({
             containerStyle={{ marginBottom: 12 }}
           />
 
-          {/* Feed In / Out Controls */}
+          {/* Feed In / Out Controls — COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false */}
+          {WORKER_STOCK_INOUT_ENABLED ? (
           <View style={{ marginBottom: 12 }}>
             <Text style={[styles.fieldLabelText, { color: colors.text }]}>{tx("FEED STOCK IN / OUT:", "FEED AAMAD YA RAWANAGI:")}</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
@@ -388,6 +395,7 @@ export function FeedFormCard({
               </View>
             )}
           </View>
+          ) : null}
 
           {/* Day and Night Feed Used */}
           <View style={[styles.formRow, { gap: 10, alignItems: "flex-end" }]}>
@@ -395,7 +403,9 @@ export function FeedFormCard({
               <FormField
                 label={tx("USED DAY FEED (BAGS)", "DIN KI FEED (BORIAN)")}
                 value={dayUsed}
-                onChangeText={onChangeDayUsed}
+                onChangeText={(t) =>
+                  onChangeDayUsed(t.replace(/[^0-9.]/g, "").replace(/^-/, ""))
+                }
                 placeholder="25"
                 keyboardType="numeric"
                 textColor="#2563EB"
@@ -406,7 +416,9 @@ export function FeedFormCard({
               <FormField
                 label={tx("USED NIGHT FEED (BAGS)", "RAAT KI FEED (BORIAN)")}
                 value={nightUsed}
-                onChangeText={onChangeNightUsed}
+                onChangeText={(t) =>
+                  onChangeNightUsed(t.replace(/[^0-9.]/g, "").replace(/^-/, ""))
+                }
                 placeholder="30"
                 keyboardType="numeric"
                 textColor="#2563EB"

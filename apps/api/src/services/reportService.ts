@@ -82,7 +82,7 @@ export class ReportService {
 
     return {
       batch: {
-        id: batch._id,
+        id: batch._id || batch.id,
         batchNumber: batch.batchNumber,
         shedName: (batch.shedId as any)?.name || "Shed",
         shedNumber: (batch.shedId as any)?.shedNumber || 1,
@@ -92,8 +92,15 @@ export class ReportService {
         supplier: batch.supplier,
         breed: batch.breed,
         chickRate: batch.chickRate,
+        initialCost:
+          Number(batch.initialCost) ||
+          roundTo(
+            Number(batch.chicksPlaced || 0) * Number(batch.chickRate || 0),
+            2,
+          ),
         status: batch.status,
         closedAt: batch.closedAt,
+        closeSummary: batch.closeSummary || null,
       },
       metrics: {
         birdsRemaining,
@@ -108,6 +115,12 @@ export class ReportService {
             ? roundTo(totalLiveWeightSoldKg / totalBirdsSold, 3)
             : 0,
         fcr,
+        chickCost:
+          Number(batch.initialCost) ||
+          roundTo(
+            Number(batch.chicksPlaced || 0) * Number(batch.chickRate || 0),
+            2,
+          ),
         totalBatchCost: roundTo(totalBatchCost, 2),
         costPerKg,
         totalSalesRevenue: roundTo(totalSalesRevenue, 2),
@@ -443,12 +456,12 @@ export class ReportService {
   }
 
   /**
-   * Exports Daily Register in the EXACT column order of the farm's paper register:
-   * Date, Day number, opening feed stock (bags), feed used DAY shift, feed used NIGHT shift,
-   * 24h feed total, cumulative feed, closing feed stock, opening birds, mortality DAY shift,
-   * mortality NIGHT shift, 24h mortality, cumulative mortality, closing birds, E.S, Feed In/Out remarks
+   * JSON Daily Register for admin Reports UI (paper-register column order).
    */
-  static async exportDailyRegisterCSV(batchId: string): Promise<string> {
+  static async getDailyRegisterReport(batchId: string) {
+    const batch = await Batch.findById(batchId).populate("shedId");
+    if (!batch) throw new Error("Batch not found");
+
     const dailyRecords = await DailyRecord.find({ batchId }).sort({
       date: 1,
       ageInDays: 1,
@@ -457,21 +470,71 @@ export class ReportService {
     const esLabel = settings?.customDailyColumn?.label || "E.S";
 
     const rows = dailyRecords.map((r) => ({
+      date: r.date,
+      dayNumber: r.ageInDays ?? r.dayNumber ?? 0,
+      openingFeedStockBags: r.openingFeedStockBags ?? 0,
+      feedUsedDayBags: r.feedUsedDayShiftBags ?? 0,
+      feedUsedNightBags: r.feedUsedNightShiftBags ?? 0,
+      totalFeed24hBags: r.feedUsed24hBags || r.feedUsedBags || 0,
+      cumulativeFeedBags: r.cumulativeFeedBags ?? 0,
+      closingFeedStockBags: r.closingFeedStockBags ?? 0,
+      openingBirds: r.openingBirds ?? 0,
+      mortalityDay: r.mortalityDayShift ?? 0,
+      mortalityNight: r.mortalityNightShift ?? 0,
+      totalMortality24h: r.mortality24h || r.mortalityCount || 0,
+      cumulativeMortality: r.cumulativeMortality ?? 0,
+      closingBirds: r.closingBirds ?? 0,
+      esColumnValue: r.customColumnES ?? null,
+      feedRemarks: r.feedRemarks || "",
+    }));
+
+    const chickCost =
+      Number(batch.initialCost) ||
+      roundTo(
+        Number(batch.chicksPlaced || 0) * Number(batch.chickRate || 0),
+        2,
+      );
+
+    return {
+      batchNumber: batch.batchNumber,
+      chicksPlaced: batch.chicksPlaced,
+      chickRate: batch.chickRate,
+      chickCost,
+      supplier: batch.supplier,
+      breed: batch.breed,
+      placementDate: batch.placementDate,
+      shedName: (batch.shedId as any)?.name || "Shed",
+      customDailyColumnLabel: esLabel,
+      rows,
+    };
+  }
+
+  /**
+   * Exports Daily Register in the EXACT column order of the farm's paper register:
+   * Date, Day number, opening feed stock (bags), feed used DAY shift, feed used NIGHT shift,
+   * 24h feed total, cumulative feed, closing feed stock, opening birds, mortality DAY shift,
+   * mortality NIGHT shift, 24h mortality, cumulative mortality, closing birds, E.S, Feed In/Out remarks
+   */
+  static async exportDailyRegisterCSV(batchId: string): Promise<string> {
+    const report = await this.getDailyRegisterReport(batchId);
+    const esLabel = report.customDailyColumnLabel || "E.S";
+
+    const rows = report.rows.map((r) => ({
       Date: r.date,
-      "Day number": r.ageInDays,
-      "Opening feed stock (bags)": r.openingFeedStockBags ?? 0,
-      "Feed used DAY shift": r.feedUsedDayShiftBags ?? 0,
-      "Feed used NIGHT shift": r.feedUsedNightShiftBags ?? 0,
-      "24h feed total": r.feedUsed24hBags || r.feedUsedBags || 0,
-      "Cumulative feed": r.cumulativeFeedBags ?? 0,
-      "Closing feed stock": r.closingFeedStockBags ?? 0,
-      "Opening birds": r.openingBirds ?? 0,
-      "Mortality DAY shift": r.mortalityDayShift ?? 0,
-      "Mortality NIGHT shift": r.mortalityNightShift ?? 0,
-      "24h mortality": r.mortality24h || r.mortalityCount || 0,
-      "Cumulative mortality": r.cumulativeMortality ?? 0,
-      "Closing birds": r.closingBirds ?? 0,
-      [esLabel]: r.customColumnES ?? "",
+      "Day number": r.dayNumber,
+      "Opening feed stock (bags)": r.openingFeedStockBags,
+      "Feed used DAY shift": r.feedUsedDayBags,
+      "Feed used NIGHT shift": r.feedUsedNightBags,
+      "24h feed total": r.totalFeed24hBags,
+      "Cumulative feed": r.cumulativeFeedBags,
+      "Closing feed stock": r.closingFeedStockBags,
+      "Opening birds": r.openingBirds,
+      "Mortality DAY shift": r.mortalityDay,
+      "Mortality NIGHT shift": r.mortalityNight,
+      "24h mortality": r.totalMortality24h,
+      "Cumulative mortality": r.cumulativeMortality,
+      "Closing birds": r.closingBirds,
+      [esLabel]: r.esColumnValue ?? "",
       "Feed In/Out remarks": r.feedRemarks || "",
     }));
 

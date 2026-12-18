@@ -68,6 +68,19 @@ export class VaccineController {
         return;
       }
 
+      // Workers may only complete tasks for their assigned shed (REQ-RBAC-01/03)
+      if (
+        req.user?.role === "worker" &&
+        req.user.assignedShedId &&
+        String(task.shedId) !== String(req.user.assignedShedId)
+      ) {
+        res.status(403).json({
+          success: false,
+          error: "Forbidden: You are only authorized to access your assigned shed",
+        });
+        return;
+      }
+
       task.status = "completed";
       task.completedAt =
         req.body.completedAt || new Date().toISOString().split("T")[0];

@@ -41,10 +41,11 @@ import {
   INITIAL_REGISTER_ROWS,
   INITIAL_FEED_LOG,
   INITIAL_CHOOZA_LOG,
-  INITIAL_DOCTORS,
-  INITIAL_MEDICAL_GUIDE,
   getTodayISO,
   calculateFlockDay,
+  nextFlockDay,
+  flockDayFromPlacement,
+  toDateKey,
   isoToFormattedDate,
   formattedDateToISO,
   time24To12,
@@ -93,10 +94,11 @@ export {
   INITIAL_REGISTER_ROWS,
   INITIAL_FEED_LOG,
   INITIAL_CHOOZA_LOG,
-  INITIAL_DOCTORS,
-  INITIAL_MEDICAL_GUIDE,
   getTodayISO,
   calculateFlockDay,
+  nextFlockDay,
+  flockDayFromPlacement,
+  toDateKey,
   isoToFormattedDate,
   formattedDateToISO,
   time24To12,
@@ -148,10 +150,15 @@ export default function UserDashboardScreen() {
   // 1. DATA STATE & SEED RECORDS
   // -------------------------------------------------------------------------
   // Default state: Shed 1 has active Cobb 500 flock. Other sheds (Shed 2) are empty by default unless records exist.
-  const [feedLog, setFeedLog] = useState<FeedEntry[]>(isShed1 ? INITIAL_FEED_LOG : []);
-  const [choozaLog, setChoozaLog] = useState<ChoozaEntry[]>(isShed1 ? INITIAL_CHOOZA_LOG : []);
-  const [doctorsList, setDoctorsList] = useState<DoctorContactItem[]>(INITIAL_DOCTORS);
-  const [medicalList, setMedicalList] = useState<MedicalGuideItem[]>(INITIAL_MEDICAL_GUIDE);
+  // Start empty — no notebook mock (356 bags / 19135 birds). Real data from saves + API.
+  const [feedLog, setFeedLog] = useState<FeedEntry[]>([]);
+  const [choozaLog, setChoozaLog] = useState<ChoozaEntry[]>([]);
+  const [doctorsList, setDoctorsList] = useState<DoctorContactItem[]>([]);
+  const [medicalList, setMedicalList] = useState<MedicalGuideItem[]>([]);
+  const [initialPlaced, setInitialPlaced] = useState(0);
+  const [flockBreed, setFlockBreed] = useState("Cobb 500");
+  const [placementDateISO, setPlacementDateISO] = useState<string | null>(null);
+  const [activeBatchId, setActiveBatchId] = useState("");
 
   const handleSelectActiveTab = (tab: "feed" | "chooza" | "doctor") => {
     setActiveTab(tab);
@@ -278,6 +285,10 @@ export default function UserDashboardScreen() {
     setChoozaDay,
     setFeedBrandsList,
     setActiveTab,
+    setInitialPlaced,
+    setFlockBreed,
+    setPlacementDateISO,
+    setActiveBatchId,
   });
   const {
     saveAndPersistFeedLog,
@@ -301,8 +312,8 @@ export default function UserDashboardScreen() {
   const [newMedSolution, setNewMedSolution] = useState("");
   const [newMedDosage, setNewMedDosage] = useState("");
   const [newMedCost, setNewMedCost] = useState("");
-  const [newMedDoctorName, setNewMedDoctorName] = useState("Dr. Ahsan");
-  const [newMedDoctorPhone, setNewMedDoctorPhone] = useState("0300-5551234");
+  const [newMedDoctorName, setNewMedDoctorName] = useState("");
+  const [newMedDoctorPhone, setNewMedDoctorPhone] = useState("");
 
   // -------------------------------------------------------------------------
   // HANDLERS (SAVE, DELETE, EDIT)
@@ -325,6 +336,7 @@ export default function UserDashboardScreen() {
     isShed1,
     currentShedName,
     assignedShedId,
+    activeBatchId,
     showAddDoctorModal,
     setShowAddDoctorModal,
     showAddMedicineModal,
@@ -517,7 +529,10 @@ export default function UserDashboardScreen() {
       totalChoozaMortDayAll,
       totalChoozaMortNightAll,
       totalChoozaMort24hAll,
-      currentLiveBirds
+      currentLiveBirds,
+      initialPlaced,
+      flockBreed,
+      currentShedName,
     );
 
     if (Platform.OS === "web") {
@@ -572,6 +587,64 @@ export default function UserDashboardScreen() {
       item.doctorName.toLowerCase().includes(searchDiseaseQuery.toLowerCase())
   );
 
+  // Full flock ledger: Day 1 → current flock day (not future seed days)
+  const currentFlockDay = placementDateISO
+    ? flockDayFromPlacement(getTodayISO(), placementDateISO)
+    : Math.max(
+        1,
+        ...feedLog.map((f) => Number(f.dayNumber) || 0),
+        ...choozaLog.map((c) => Number(c.dayNumber) || 0),
+      );
+  const todayKey = getTodayISO();
+  const feedLogFlockAsc = [...feedLog]
+    .filter((f) => {
+      const d = Number(f.dayNumber) || 0;
+      const dateOk = toDateKey(String(f.date || "")) <= todayKey;
+      const placeOk =
+        !placementDateISO ||
+        toDateKey(String(f.date || "")) >= placementDateISO;
+      return d >= 1 && d <= currentFlockDay && dateOk && placeOk;
+    })
+    .sort((a, b) => (Number(a.dayNumber) || 0) - (Number(b.dayNumber) || 0));
+  const choozaLogFlockAsc = [...choozaLog]
+    .filter((c) => {
+      const d = Number(c.dayNumber) || 0;
+      const dateOk = toDateKey(String(c.date || "")) <= todayKey;
+      const placeOk =
+        !placementDateISO ||
+        toDateKey(String(c.date || "")) >= placementDateISO;
+      // Never show another flock's birds (e.g. 8000 on a 5500 flock)
+      const birdsOk =
+        !initialPlaced ||
+        (Number(c.chicksPlaced) || 0) <= initialPlaced + 1;
+      return d >= 1 && d <= currentFlockDay && dateOk && placeOk && birdsOk;
+    })
+    .sort((a, b) => (Number(a.dayNumber) || 0) - (Number(b.dayNumber) || 0));
+
+  // ONE source for badge + STARTING LIVE BIRDS field
+  const syncedLiveBirds = (() => {
+    const fromLedger =
+      choozaLogFlockAsc.length > 0
+        ? Number(
+            choozaLogFlockAsc[choozaLogFlockAsc.length - 1]?.remainingBirds,
+          )
+        : NaN;
+    if (Number.isFinite(fromLedger) && fromLedger >= 0) return fromLedger;
+    const fromForm = parseInt(String(choozaStartingBirds || "0"), 10);
+    return Number.isFinite(fromForm) && fromForm >= 0 ? fromForm : 0;
+  })();
+
+  // Keep form field locked to the same number as the LIVE BIRDS badge
+  useEffect(() => {
+    if (syncedLiveBirds <= 0) return;
+    if (String(choozaStartingBirds) === `${syncedLiveBirds}`) return;
+    setChoozaStartingBirds(`${syncedLiveBirds}`);
+    AsyncStorage.setItem(
+      `@broiler_farm_live_birds_${assignedShedId}`,
+      `${syncedLiveBirds}`,
+    ).catch(() => {});
+  }, [syncedLiveBirds, assignedShedId]);
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -605,12 +678,27 @@ export default function UserDashboardScreen() {
       <TodayHeaderKpi
         isShed1={isShed1}
         currentShedName={currentShedName}
-        feedLog={feedLog}
-        choozaLog={choozaLog}
-        currentFeedStock={currentFeedStock}
-        currentLiveBirds={currentLiveBirds}
+        feedLog={feedLogFlockAsc}
+        choozaLog={choozaLogFlockAsc}
+        currentFeedStock={
+          feedLogFlockAsc.length > 0
+            ? Math.max(
+                0,
+                Number(feedLogFlockAsc[feedLogFlockAsc.length - 1]?.remainingBags) ||
+                  0,
+              )
+            : currentFeedStock
+        }
+        currentLiveBirds={syncedLiveBirds}
         doctorsList={doctorsList}
         onCallDoctor={handleCallDoctor}
+        flockBreed={flockBreed}
+        flockDay={
+          placementDateISO
+            ? flockDayFromPlacement(getTodayISO(), placementDateISO)
+            : choozaLog[0]?.dayNumber || feedLog[0]?.dayNumber
+        }
+        initialPlaced={initialPlaced}
       />
 
       {/* 2. THREE BUTTONS SECTION SWITCHER */}
@@ -633,7 +721,10 @@ export default function UserDashboardScreen() {
             onSelectDate={(iso, formatted) => {
               setFeedDateISO(iso);
               setFeedDate(formatted);
-              setFeedDay(calculateFlockDay(iso));
+              // Same day as header: prefer placement; else last entry gap
+              setFeedDay(
+                calculateFlockDay(iso, placementDateISO, feedLog[0] || null),
+              );
             }}
             day={feedDay}
             onChangeDay={setFeedDay}
@@ -671,13 +762,23 @@ export default function UserDashboardScreen() {
             onSaveCalculation={handleSaveFeedCalculation}
           />
 
-          {/* Feed Ledger Table */}
+          {/* Feed: flock Day 1 → upward (same daily records admin sees) */}
           <FeedTableCard
-            feedLog={feedLog}
-            totalDayAll={totalFeedDayAll}
-            totalNightAll={totalFeedNightAll}
-            total24hAll={totalFeed24hAll}
-            currentFeedStock={currentFeedStock}
+            feedLog={feedLogFlockAsc}
+            totalDayAll={feedLogFlockAsc.reduce((a, f) => a + (f.feedDay || 0), 0)}
+            totalNightAll={feedLogFlockAsc.reduce((a, f) => a + (f.feedNight || 0), 0)}
+            total24hAll={feedLogFlockAsc.reduce((a, f) => a + (f.usedBags || 0), 0)}
+            currentFeedStock={
+              feedLogFlockAsc.length > 0
+                ? Math.max(
+                    0,
+                    Number(
+                      feedLogFlockAsc[feedLogFlockAsc.length - 1]
+                        ?.remainingBags,
+                    ) || 0,
+                  )
+                : currentFeedStock
+            }
             onExportPDF={handleExportFeedPDF}
             onOpenEdit={handleOpenEditFeed}
             onDeleteRow={handleDeleteFeedRow}
@@ -699,7 +800,9 @@ export default function UserDashboardScreen() {
             onSelectDate={(iso, formatted) => {
               setChoozaDateISO(iso);
               setChoozaDate(formatted);
-              setChoozaDay(calculateFlockDay(iso));
+              setChoozaDay(
+                calculateFlockDay(iso, placementDateISO, choozaLog[0] || null),
+              );
             }}
             day={choozaDay}
             onChangeDay={setChoozaDay}
@@ -713,9 +816,9 @@ export default function UserDashboardScreen() {
               setChoozaTimeStart(s12);
               setChoozaTimeEnd(e12);
             }}
-            startingBirds={choozaStartingBirds}
+            startingBirds={`${syncedLiveBirds}`}
             onChangeStartingBirds={setChoozaStartingBirds}
-            lastSurvivingBirds={choozaLog[0]?.remainingBirds}
+            lastSurvivingBirds={syncedLiveBirds}
             es={choozaEs}
             onChangeEs={setChoozaEs}
             mortDay={choozaMortDay}
@@ -738,13 +841,14 @@ export default function UserDashboardScreen() {
             onSaveCalculation={handleSaveChoozaCalculation}
           />
 
-          {/* Chooza Table Toolbar & Scrollable Table */}
+          {/* Chooza: flock Day 1 → upward (same daily records admin sees) */}
           <ChoozaTableCard
-            choozaLog={choozaLog}
-            totalMortDayAll={totalChoozaMortDayAll}
-            totalMortNightAll={totalChoozaMortNightAll}
-            totalMort24hAll={totalChoozaMort24hAll}
-            currentLiveBirds={currentLiveBirds}
+            choozaLog={choozaLogFlockAsc}
+            totalMortDayAll={choozaLogFlockAsc.reduce((a, c) => a + (c.mortDay || 0), 0)}
+            totalMortNightAll={choozaLogFlockAsc.reduce((a, c) => a + (c.mortNight || 0), 0)}
+            totalMort24hAll={choozaLogFlockAsc.reduce((a, c) => a + (c.totalMort24h || 0), 0)}
+            currentLiveBirds={syncedLiveBirds}
+            initialPlaced={initialPlaced}
             onExportPDF={handleExportChoozaPDF}
             onOpenEdit={handleOpenEditChooza}
             onDeleteRow={handleDeleteChoozaRow}
@@ -858,7 +962,7 @@ export default function UserDashboardScreen() {
         onChangeDate={(iso, formatted) => {
           setEditFeedDateISO(iso);
           setEditFeedDate(formatted);
-          setEditFeedDay(calculateFlockDay(iso));
+          setEditFeedDay(calculateFlockDay(iso, placementDateISO, feedLog[0] || null));
         }}
         onChangeDay={setEditFeedDay}
         onChangeSfOpen={setEditFeedSfOpen}
@@ -894,7 +998,7 @@ export default function UserDashboardScreen() {
         onChangeDate={(iso, formatted) => {
           setEditChoozaDateISO(iso);
           setEditChoozaDate(formatted);
-          setEditChoozaDay(calculateFlockDay(iso));
+          setEditChoozaDay(calculateFlockDay(iso, placementDateISO, choozaLog[0] || null));
         }}
         onChangeDay={setEditChoozaDay}
         onChangePlaced={setEditChoozaPlaced}

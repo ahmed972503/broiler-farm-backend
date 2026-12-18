@@ -1,0 +1,5 @@
+﻿test_database_guard.test.ts + rbac_middleware.test.ts: 28 passed
+rbac.test.ts (mutating): FAIL-CLOSED — TEST_DATABASE_URL missing (expected; no production writes)
+shared: 74/74, branches 89.71%, exit 0
+mobile: 39/39, exit 0
+live RBAC (read-only): 200/403/403/200

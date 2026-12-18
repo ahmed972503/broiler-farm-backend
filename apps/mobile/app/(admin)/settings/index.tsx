@@ -15,10 +15,11 @@ export default function SettingsScreen() {
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const cached = getCachedApiData("/api/settings");
-  const [farmName, setFarmName] = useState(cached?.farmName || "Al-Barakah Broiler Farm");
-  const [ownerName, setOwnerName] = useState(cached?.ownerName || "Haji Muhammad Ahmed");
-  const [location, setLocation] = useState(cached?.location || "Okara, Punjab, Pakistan");
-  const [phone, setPhone] = useState(cached?.phone || "0300-1234567");
+  // Empty until API/settings hydrate — do not invent owner/phone identity
+  const [farmName, setFarmName] = useState(cached?.farmName || "");
+  const [ownerName, setOwnerName] = useState(cached?.ownerName || "");
+  const [location, setLocation] = useState(cached?.location || "");
+  const [phone, setPhone] = useState(cached?.phone || "");
   const [bagWeight, setBagWeight] = useState(cached?.defaultFeedBagWeightKg?.toString() || "50.0");
 
   // Paper Register & Architecture Customizations

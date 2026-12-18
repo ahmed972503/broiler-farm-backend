@@ -48,7 +48,8 @@ export const WORKER_ROZMARRA_PRESETS: WorkerExpensePreset[] = [
   {
     label: "Cleaning & Lime",
     labelUr: "Safai / Choona Spray",
-    category: "cleaning_disinfection",
+    // Must match EXPENSE_CATEGORIES / mongoose enum (no cleaning_disinfection)
+    category: "maintenance",
     defaultDesc: "Shed entrance lime & spray disinfectant",
     defaultDescUr: "Shed safai choona aur spray",
     icon: "sparkles-outline",
@@ -74,192 +75,7 @@ export const WORKER_ROZMARRA_PRESETS: WorkerExpensePreset[] = [
   },
 ];
 
-export const INITIAL_WORKER_EXPENSES = [
-  // November 2026
-  {
-    _id: "exp-w-1",
-    id: "exp-w-1",
-    category: "food_tea",
-    amount: 250,
-    description: "Sham ki chai farm labor ke liye",
-    paidTo: "Local Hotel",
-    paymentMethod: "cash",
-    date: "2026-11-23T17:00:00.000Z",
-    formattedDate: "23-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-2",
-    id: "exp-w-2",
-    category: "food_tea",
-    amount: 700,
-    description: "Dopahar ka khana aur daal roti",
-    paidTo: "Bismillah Hotel",
-    paymentMethod: "cash",
-    date: "2026-11-22T13:30:00.000Z",
-    formattedDate: "22-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-3",
-    id: "exp-w-3",
-    category: "fuel_generator",
-    amount: 2000,
-    description: "Load shedding generator ke liye 8L diesel",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-11-20T10:00:00.000Z",
-    formattedDate: "20-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-4",
-    id: "exp-w-4",
-    category: "cleaning_disinfection",
-    amount: 450,
-    description: "Shed gate par dalne ke liye 2 thailay choona",
-    paidTo: "Madina Store",
-    paymentMethod: "cash",
-    date: "2026-11-18T09:00:00.000Z",
-    formattedDate: "18-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-5",
-    id: "exp-w-5",
-    category: "maintenance",
-    amount: 1200,
-    description: "Shed wiring aur bulb replacement",
-    paidTo: "Electric Store",
-    paymentMethod: "cash",
-    date: "2026-11-12T14:00:00.000Z",
-    formattedDate: "12-Nov-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  // October 2026
-  {
-    _id: "exp-w-6",
-    id: "exp-w-6",
-    category: "fuel_generator",
-    amount: 5200,
-    description: "Diesel generator 20 Litres emergency backup",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-10-28T11:00:00.000Z",
-    formattedDate: "28-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-7",
-    id: "exp-w-7",
-    category: "food_tea",
-    amount: 400,
-    description: "Vaccination team ke liye chai aur biscuits",
-    paidTo: "Local Hotel",
-    paymentMethod: "cash",
-    date: "2026-10-20T16:00:00.000Z",
-    formattedDate: "20-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-8",
-    id: "exp-w-8",
-    category: "cleaning_disinfection",
-    amount: 1800,
-    description: "Disinfectant phenyl aur spray chemical",
-    paidTo: "Agri Chemicals",
-    paymentMethod: "cash",
-    date: "2026-10-14T09:30:00.000Z",
-    formattedDate: "14-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-9",
-    id: "exp-w-9",
-    category: "transport",
-    amount: 600,
-    description: "Market se emergency dawai lani thi (Rikshaw)",
-    paidTo: "Rikshaw Driver",
-    paymentMethod: "cash",
-    date: "2026-10-06T15:00:00.000Z",
-    formattedDate: "06-Oct-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  // September 2026
-  {
-    _id: "exp-w-10",
-    id: "exp-w-10",
-    category: "maintenance",
-    amount: 2500,
-    description: "Flock tayari: Pani motor aur feeder repair",
-    paidTo: "Rehman Mistri",
-    paymentMethod: "cash",
-    date: "2026-09-25T12:00:00.000Z",
-    formattedDate: "25-Sep-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-11",
-    id: "exp-w-11",
-    category: "fuel_generator",
-    amount: 4800,
-    description: "Generator service oil aur diesel 18L",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-09-18T10:00:00.000Z",
-    formattedDate: "18-Sep-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-12",
-    id: "exp-w-12",
-    category: "food_tea",
-    amount: 850,
-    description: "Safai labor dopahar khana",
-    paidTo: "Bismillah Hotel",
-    paymentMethod: "cash",
-    date: "2026-09-10T13:00:00.000Z",
-    formattedDate: "10-Sep-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  // August 2026
-  {
-    _id: "exp-w-13",
-    id: "exp-w-13",
-    category: "cleaning_disinfection",
-    amount: 900,
-    description: "Choona 4 thailay aur shed wash safai",
-    paidTo: "Madina Store",
-    paymentMethod: "cash",
-    date: "2026-08-28T09:00:00.000Z",
-    formattedDate: "28-Aug-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-14",
-    id: "exp-w-14",
-    category: "fuel_generator",
-    amount: 3900,
-    description: "Generator diesel 15 Litres",
-    paidTo: "PSO Pump",
-    paymentMethod: "cash",
-    date: "2026-08-20T11:00:00.000Z",
-    formattedDate: "20-Aug-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-  {
-    _id: "exp-w-15",
-    id: "exp-w-15",
-    category: "maintenance",
-    amount: 950,
-    description: "Curtain parday rassi aur killi marammat",
-    paidTo: "Hardware Store",
-    paymentMethod: "cash",
-    date: "2026-08-11T16:00:00.000Z",
-    formattedDate: "11-Aug-2026",
-    loggedBy: "Bashir Ahmed",
-  },
-];
+export const INITIAL_WORKER_EXPENSES: any[] = [];
 
 export interface UseExpenseStateProps {
   isShed1?: boolean;
@@ -274,7 +90,7 @@ export function useExpenseState({
 }: UseExpenseStateProps) {
   // Roz-Marra Expenses List
   // UI gated by ROZ_MARRA_LEDGER_ENABLED in apps/mobile/src/features/flags.ts
-  const [expensesList, setExpensesList] = useState<any[]>(isShed1 ? INITIAL_WORKER_EXPENSES : []);
+  const [expensesList, setExpensesList] = useState<any[]>([]);
   const [expLoading, setExpLoading] = useState<boolean>(false);
 
   // New Expense Modal / Form State
@@ -283,7 +99,13 @@ export function useExpenseState({
   const [expAmount, setExpAmount] = useState<string>("");
   const [expDesc, setExpDesc] = useState<string>("");
   const [expPaidTo, setExpPaidTo] = useState<string>("");
+  const [expBatchId, setExpBatchId] = useState<string>("");
+  const [expFlockLabel, setExpFlockLabel] = useState<string>("");
   const [expSubmitting, setExpSubmitting] = useState<boolean>(false);
+  const [selectedFlockFilter, setSelectedFlockFilter] = useState<string>("all");
+  const [expenseView, setExpenseView] = useState<"daily" | "flock" | "month">(
+    "daily",
+  );
 
   // Year / Month / Category Filter + Search Query.
   // `selectedExpMonth` is the month number ("01".."12") or "all"; the year is
@@ -296,9 +118,9 @@ export function useExpenseState({
   const [selectedExpMonth, setSelectedExpMonth] = useState<string>(
     initialYearMonth.slice(5, 7)
   );
-  const [quickFilter, setQuickFilter] = useState<"thisMonth" | "allTime" | "custom">(
-    "thisMonth"
-  );
+  const [quickFilter, setQuickFilter] = useState<
+    "today" | "thisMonth" | "allTime" | "custom"
+  >("today");
   const [selectedExpCategory, setSelectedExpCategory] = useState<string>("all");
   const [expSearchQuery, setExpSearchQuery] = useState<string>("");
 
@@ -357,16 +179,32 @@ export function useExpenseState({
     return Array.from(years).sort((a, b) => b.localeCompare(a));
   }, [rozMarraList, initialYearMonth]);
 
-  // Filtered List based on quick preset / year / month / category / search.
+  const todayISO = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  // Filtered List based on quick preset / year / month / flock / category / search.
   const filteredRozMarraList = useMemo(() => {
     return rozMarraList.filter((item) => {
       const key = expenseYearMonth(item);
+      const itemDay = String(item.date || "").slice(0, 10);
 
-      if (quickFilter === "thisMonth") {
+      if (quickFilter === "today") {
+        if (itemDay !== todayISO) return false;
+      } else if (quickFilter === "thisMonth") {
         if (key !== initialYearMonth) return false;
       } else if (quickFilter === "custom") {
         if (selectedExpYear !== "all" && (!key || key.slice(0, 4) !== selectedExpYear)) return false;
         if (selectedExpMonth !== "all" && (!key || key.slice(5, 7) !== selectedExpMonth)) return false;
+      }
+
+      if (selectedFlockFilter !== "all") {
+        const flockKey =
+          String(item.batchId || item.flockId || "") ||
+          (item.flockLabel ? `label:${item.flockLabel}` : "unassigned");
+        if (selectedFlockFilter === "unassigned") {
+          if (item.batchId || item.flockId) return false;
+        } else if (flockKey !== selectedFlockFilter) {
+          return false;
+        }
       }
 
       if (selectedExpCategory !== "all") {
@@ -378,16 +216,25 @@ export function useExpenseState({
         const desc = (item.description || "").toLowerCase();
         const paid = (item.paidTo || "").toLowerCase();
         const cat = (item.category || "").toLowerCase();
-        if (!desc.includes(q) && !paid.includes(q) && !cat.includes(q)) return false;
+        const flock = String(item.flockLabel || item.batchNumber || "").toLowerCase();
+        if (
+          !desc.includes(q) &&
+          !paid.includes(q) &&
+          !cat.includes(q) &&
+          !flock.includes(q)
+        )
+          return false;
       }
       return true;
     });
   }, [
     rozMarraList,
     quickFilter,
+    todayISO,
     initialYearMonth,
     selectedExpYear,
     selectedExpMonth,
+    selectedFlockFilter,
     selectedExpCategory,
     expSearchQuery,
   ]);
@@ -430,12 +277,14 @@ export function useExpenseState({
     setQuickFilter("custom");
   };
 
-  /** "This Month" / "All Time" quick presets. */
-  const applyExpenseQuickFilter = (mode: "thisMonth" | "allTime") => {
+  /** "Today" / "This Month" / "All Time" quick presets. */
+  const applyExpenseQuickFilter = (mode: "today" | "thisMonth" | "allTime") => {
     setQuickFilter(mode);
-    if (mode === "thisMonth") {
+    if (mode === "today" || mode === "thisMonth") {
       setSelectedExpYear(initialYearMonth.slice(0, 4));
       setSelectedExpMonth(initialYearMonth.slice(5, 7));
+      if (mode === "today") setExpenseView("daily");
+      if (mode === "thisMonth") setExpenseView("month");
     } else {
       setSelectedExpYear("all");
       setSelectedExpMonth("all");
@@ -499,13 +348,11 @@ export function useExpenseState({
     try {
       const storedExp = await AsyncStorage.getItem(STORAGE_KEY_OFFLINE_EXPENSES);
       const parsed = storedExp ? JSON.parse(storedExp) : null;
-      localList = Array.isArray(parsed)
-        ? parsed
-        : (isShed1 ? INITIAL_WORKER_EXPENSES : []);
+      localList = Array.isArray(parsed) ? parsed : [];
       setExpensesList(localList);
     } catch (e) {
       console.warn("Could not load offline expenses", e);
-      localList = isShed1 ? INITIAL_WORKER_EXPENSES : [];
+      localList = [];
       setExpensesList(localList);
     }
 
@@ -587,6 +434,10 @@ export function useExpenseState({
     setExpDesc,
     expPaidTo,
     setExpPaidTo,
+    expBatchId,
+    setExpBatchId,
+    expFlockLabel,
+    setExpFlockLabel,
     expSubmitting,
     setExpSubmitting,
 
@@ -599,6 +450,10 @@ export function useExpenseState({
     setQuickFilter,
     selectedExpCategory,
     setSelectedExpCategory,
+    selectedFlockFilter,
+    setSelectedFlockFilter,
+    expenseView,
+    setExpenseView,
     expSearchQuery,
     setExpSearchQuery,
     applyExpenseDateFilter,

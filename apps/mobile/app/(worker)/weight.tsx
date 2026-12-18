@@ -16,6 +16,15 @@ import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
 import { compareWithTargetWeight } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiFetch, API_BASE_URL } from "../../src/api/client";
+import { OfflineStore } from "../../src/db/offlineStore";
+import { useSyncStore } from "../../src/store/useSyncStore";
+import { resolveWorkerShed } from "../../src/utils/shedHelper";
+import {
+  flockDayFromPlacement,
+  getTodayISO,
+  isoToFormattedDate,
+} from "../../src/components/worker/today/helpers";
 
 export const STORAGE_KEY_MULTI_FLOCK_WEIGHTS = "@broiler_farm_multi_flock_weights_v2";
 
@@ -65,592 +74,131 @@ export interface FlockProfile {
   samples: WeightSampleItem[];
 }
 
-// ---------------------------------------------------------------------------
-// DEFAULT MULTI-YEAR FLOCK ARCHIVE (COBB 500, ROSS 308, HUBBARD OVER 2025-2026)
-// ---------------------------------------------------------------------------
-export const DEFAULT_FLOCKS_DATABASE: FlockProfile[] = [
-  {
-    id: "flock-14",
-    flockNumber: "Flock #14",
-    batchCode: "FLOCK-2026-14",
-    breed: "Cobb 500",
-    placementDate: "27-Oct-2026",
-    year: 2026,
-    status: "active",
-    chicksPlaced: 19888,
-    currentOrFinalBirds: 19135,
-    currentAgeDays: 28,
-    finalAvgWeightGrams: 1404,
-    overallFcr: "1.36",
-    weeklyData: [
-      {
-        weekTitle: "1st Week",
-        weekTitleUr: "Pehla Hafta",
-        day: 7,
-        totalChicks: 19888,
-        remainingChicks: 19744,
-        weeklyFeedBags: 63,
-        totalFeedBags: 63,
-        weeklyMort: 144,
-        totalMort: 144,
-        avgWeightGrams: 200,
-        totalWeightKg: 3948.8,
-        fcrFarmMethod: "62.67",
-        trueFcr: "0.80",
-      },
-      {
-        weekTitle: "2nd Week",
-        weekTitleUr: "Doosra Hafta",
-        day: 14,
-        totalChicks: 19888,
-        remainingChicks: 19666,
-        weeklyFeedBags: 147,
-        totalFeedBags: 210,
-        weeklyMort: 79,
-        totalMort: 223,
-        avgWeightGrams: 493,
-        totalWeightKg: 9695.3,
-        fcrFarmMethod: "46.16",
-        trueFcr: "1.08",
-      },
-      {
-        weekTitle: "3rd Week",
-        weekTitleUr: "Teesra Hafta",
-        day: 21,
-        totalChicks: 19888,
-        remainingChicks: 19582,
-        weeklyFeedBags: 226,
-        totalFeedBags: 436,
-        weeklyMort: 84,
-        totalMort: 307,
-        avgWeightGrams: 883,
-        totalWeightKg: 17290.9,
-        fcrFarmMethod: "39.65",
-        trueFcr: "1.26",
-      },
-      {
-        weekTitle: "4th Week",
-        weekTitleUr: "Chautha Hafta",
-        day: 28,
-        totalChicks: 19888,
-        remainingChicks: 19135,
-        weeklyFeedBags: 293,
-        totalFeedBags: 729,
-        weeklyMort: 447,
-        totalMort: 754,
-        avgWeightGrams: 1404,
-        totalWeightKg: 26865.5,
-        fcrFarmMethod: "36.85",
-        trueFcr: "1.36",
-      },
-      {
-        weekTitle: "5th Week (Projected)",
-        weekTitleUr: "Panchwan Hafta (Andaza)",
-        day: 35,
-        totalChicks: 19888,
-        remainingChicks: 18850,
-        weeklyFeedBags: 320,
-        totalFeedBags: 1049,
-        weeklyMort: 285,
-        totalMort: 1039,
-        avgWeightGrams: 2020,
-        totalWeightKg: 38077.0,
-        fcrFarmMethod: "34.40",
-        trueFcr: "1.48",
-      },
-      {
-        weekTitle: "6th Week (Harvest Target)",
-        weekTitleUr: "Chhata Hafta (Tayari Target)",
-        day: 42,
-        totalChicks: 19888,
-        remainingChicks: 18550,
-        weeklyFeedBags: 345,
-        totalFeedBags: 1394,
-        weeklyMort: 300,
-        totalMort: 1339,
-        avgWeightGrams: 2450,
-        totalWeightKg: 45447.5,
-        fcrFarmMethod: "28.10",
-        trueFcr: "1.65",
-      },
-    ],
-    samples: [
-      {
-        id: "s-14-1",
-        date: "03-Nov-2026",
-        ageInDays: 7,
-        sampleSize: 50,
-        avgWeightGrams: 200,
-        targetWeightGrams: 195,
-        deviationGrams: 5,
-        status: "above_target",
-        notes: "Good early brooding weight",
-      },
-      {
-        id: "s-14-2",
-        date: "10-Nov-2026",
-        ageInDays: 14,
-        sampleSize: 60,
-        avgWeightGrams: 493,
-        targetWeightGrams: 480,
-        deviationGrams: 13,
-        status: "above_target",
-        notes: "Vaccine day weigh-in",
-      },
-      {
-        id: "s-14-3",
-        date: "17-Nov-2026",
-        ageInDays: 21,
-        sampleSize: 60,
-        avgWeightGrams: 883,
-        targetWeightGrams: 870,
-        deviationGrams: 13,
-        status: "above_target",
-        notes: "Consistent uniform flock",
-      },
-      {
-        id: "s-14-4",
-        date: "24-Nov-2026",
-        ageInDays: 28,
-        sampleSize: 70,
-        avgWeightGrams: 1404,
-        targetWeightGrams: 1390,
-        deviationGrams: 14,
-        status: "above_target",
-        notes: "Strong weekly gain achieved",
-      },
-    ],
-  },
-  {
-    id: "flock-13",
-    flockNumber: "Flock #13",
-    batchCode: "FLOCK-2026-13",
-    breed: "Ross 308",
-    placementDate: "01-Sep-2026",
-    closeDate: "13-Oct-2026",
-    year: 2026,
-    status: "closed",
-    chicksPlaced: 20000,
-    currentOrFinalBirds: 18920,
-    currentAgeDays: 42,
-    finalAvgWeightGrams: 2420,
-    overallFcr: "1.58",
-    weeklyData: [
-      {
-        weekTitle: "1st Week",
-        weekTitleUr: "Pehla Hafta",
-        day: 7,
-        totalChicks: 20000,
-        remainingChicks: 19850,
-        weeklyFeedBags: 64,
-        totalFeedBags: 64,
-        weeklyMort: 150,
-        totalMort: 150,
-        avgWeightGrams: 198,
-        totalWeightKg: 3930.3,
-        fcrFarmMethod: "61.41",
-        trueFcr: "0.81",
-      },
-      {
-        weekTitle: "2nd Week",
-        weekTitleUr: "Doosra Hafta",
-        day: 14,
-        totalChicks: 20000,
-        remainingChicks: 19760,
-        weeklyFeedBags: 145,
-        totalFeedBags: 209,
-        weeklyMort: 90,
-        totalMort: 240,
-        avgWeightGrams: 485,
-        totalWeightKg: 9583.6,
-        fcrFarmMethod: "45.85",
-        trueFcr: "1.09",
-      },
-      {
-        weekTitle: "3rd Week",
-        weekTitleUr: "Teesra Hafta",
-        day: 21,
-        totalChicks: 20000,
-        remainingChicks: 19680,
-        weeklyFeedBags: 220,
-        totalFeedBags: 429,
-        weeklyMort: 80,
-        totalMort: 320,
-        avgWeightGrams: 875,
-        totalWeightKg: 17220.0,
-        fcrFarmMethod: "40.14",
-        trueFcr: "1.25",
-      },
-      {
-        weekTitle: "4th Week",
-        weekTitleUr: "Chautha Hafta",
-        day: 28,
-        totalChicks: 20000,
-        remainingChicks: 19350,
-        weeklyFeedBags: 290,
-        totalFeedBags: 719,
-        weeklyMort: 330,
-        totalMort: 650,
-        avgWeightGrams: 1390,
-        totalWeightKg: 26896.5,
-        fcrFarmMethod: "37.40",
-        trueFcr: "1.34",
-      },
-      {
-        weekTitle: "5th Week",
-        weekTitleUr: "Panchwan Hafta",
-        day: 35,
-        totalChicks: 20000,
-        remainingChicks: 19120,
-        weeklyFeedBags: 325,
-        totalFeedBags: 1044,
-        weeklyMort: 230,
-        totalMort: 880,
-        avgWeightGrams: 1980,
-        totalWeightKg: 37857.6,
-        fcrFarmMethod: "36.26",
-        trueFcr: "1.46",
-      },
-      {
-        weekTitle: "6th Week (Harvested)",
-        weekTitleUr: "Chhata Hafta (Tayar/Farokht)",
-        day: 42,
-        totalChicks: 20000,
-        remainingChicks: 18920,
-        weeklyFeedBags: 340,
-        totalFeedBags: 1384,
-        weeklyMort: 200,
-        totalMort: 1080,
-        avgWeightGrams: 2420,
-        totalWeightKg: 45786.4,
-        fcrFarmMethod: "33.08",
-        trueFcr: "1.58",
-      },
-    ],
-    samples: [
-      {
-        id: "s-13-1",
-        date: "08-Sep-2026",
-        ageInDays: 7,
-        sampleSize: 50,
-        avgWeightGrams: 198,
-        targetWeightGrams: 190,
-        deviationGrams: 8,
-        status: "above_target",
-        notes: "Good initial growth",
-      },
-      {
-        id: "s-13-2",
-        date: "13-Oct-2026",
-        ageInDays: 42,
-        sampleSize: 100,
-        avgWeightGrams: 2420,
-        targetWeightGrams: 2400,
-        deviationGrams: 20,
-        status: "above_target",
-        notes: "Final market lifting weight",
-      },
-    ],
-  },
-  {
-    id: "flock-12",
-    flockNumber: "Flock #12",
-    batchCode: "FLOCK-2026-12",
-    breed: "Cobb 500",
-    placementDate: "05-Jul-2026",
-    closeDate: "15-Aug-2026",
-    year: 2026,
-    status: "closed",
-    chicksPlaced: 19500,
-    currentOrFinalBirds: 18480,
-    currentAgeDays: 41,
-    finalAvgWeightGrams: 2380,
-    overallFcr: "1.62",
-    weeklyData: [
-      {
-        weekTitle: "1st Week",
-        weekTitleUr: "Pehla Hafta",
-        day: 7,
-        totalChicks: 19500,
-        remainingChicks: 19320,
-        weeklyFeedBags: 62,
-        totalFeedBags: 62,
-        weeklyMort: 180,
-        totalMort: 180,
-        avgWeightGrams: 195,
-        totalWeightKg: 3767.4,
-        fcrFarmMethod: "60.76",
-        trueFcr: "0.82",
-      },
-      {
-        weekTitle: "4th Week",
-        weekTitleUr: "Chautha Hafta",
-        day: 28,
-        totalChicks: 19500,
-        remainingChicks: 18890,
-        weeklyFeedBags: 288,
-        totalFeedBags: 708,
-        weeklyMort: 280,
-        totalMort: 610,
-        avgWeightGrams: 1380,
-        totalWeightKg: 26068.2,
-        fcrFarmMethod: "36.81",
-        trueFcr: "1.36",
-      },
-      {
-        weekTitle: "6th Week (Harvested)",
-        weekTitleUr: "Chhata Hafta (Tayar/Farokht)",
-        day: 41,
-        totalChicks: 19500,
-        remainingChicks: 18480,
-        weeklyFeedBags: 335,
-        totalFeedBags: 1360,
-        weeklyMort: 220,
-        totalMort: 1020,
-        avgWeightGrams: 2380,
-        totalWeightKg: 43982.4,
-        fcrFarmMethod: "32.34",
-        trueFcr: "1.62",
-      },
-    ],
-    samples: [
-      {
-        id: "s-12-1",
-        date: "15-Aug-2026",
-        ageInDays: 41,
-        sampleSize: 80,
-        avgWeightGrams: 2380,
-        targetWeightGrams: 2350,
-        deviationGrams: 30,
-        status: "above_target",
-        notes: "Summer flock final lifting",
-      },
-    ],
-  },
-  {
-    id: "flock-11",
-    flockNumber: "Flock #11",
-    batchCode: "FLOCK-2026-11",
-    breed: "Hubbard Classic",
-    placementDate: "10-May-2026",
-    closeDate: "21-Jun-2026",
-    year: 2026,
-    status: "closed",
-    chicksPlaced: 19000,
-    currentOrFinalBirds: 17950,
-    currentAgeDays: 42,
-    finalAvgWeightGrams: 2450,
-    overallFcr: "1.65",
-    weeklyData: [
-      {
-        weekTitle: "1st Week",
-        weekTitleUr: "Pehla Hafta",
-        day: 7,
-        totalChicks: 19000,
-        remainingChicks: 18840,
-        weeklyFeedBags: 60,
-        totalFeedBags: 60,
-        weeklyMort: 160,
-        totalMort: 160,
-        avgWeightGrams: 192,
-        totalWeightKg: 3617.2,
-        fcrFarmMethod: "60.28",
-        trueFcr: "0.83",
-      },
-      {
-        weekTitle: "6th Week (Harvested)",
-        weekTitleUr: "Chhata Hafta (Tayar/Farokht)",
-        day: 42,
-        totalChicks: 19000,
-        remainingChicks: 17950,
-        weeklyFeedBags: 340,
-        totalFeedBags: 1375,
-        weeklyMort: 250,
-        totalMort: 1050,
-        avgWeightGrams: 2450,
-        totalWeightKg: 43977.5,
-        fcrFarmMethod: "31.98",
-        trueFcr: "1.65",
-      },
-    ],
-    samples: [
-      {
-        id: "s-11-1",
-        date: "21-Jun-2026",
-        ageInDays: 42,
-        sampleSize: 75,
-        avgWeightGrams: 2450,
-        targetWeightGrams: 2420,
-        deviationGrams: 30,
-        status: "above_target",
-        notes: "Excellent market price harvest",
-      },
-    ],
-  },
-  {
-    id: "flock-9",
-    flockNumber: "Flock #9",
-    batchCode: "FLOCK-2025-09",
-    breed: "Cobb 500",
-    placementDate: "15-Dec-2025",
-    closeDate: "26-Jan-2026",
-    year: 2025,
-    status: "closed",
-    chicksPlaced: 19000,
-    currentOrFinalBirds: 18100,
-    currentAgeDays: 42,
-    finalAvgWeightGrams: 2410,
-    overallFcr: "1.59",
-    weeklyData: [
-      {
-        weekTitle: "1st Week",
-        weekTitleUr: "Pehla Hafta",
-        day: 7,
-        totalChicks: 19000,
-        remainingChicks: 18860,
-        weeklyFeedBags: 61,
-        totalFeedBags: 61,
-        weeklyMort: 140,
-        totalMort: 140,
-        avgWeightGrams: 201,
-        totalWeightKg: 3790.8,
-        fcrFarmMethod: "62.14",
-        trueFcr: "0.80",
-      },
-      {
-        weekTitle: "6th Week (Harvested)",
-        weekTitleUr: "Chhata Hafta (Tayar/Farokht)",
-        day: 42,
-        totalChicks: 19000,
-        remainingChicks: 18100,
-        weeklyFeedBags: 338,
-        totalFeedBags: 1352,
-        weeklyMort: 220,
-        totalMort: 900,
-        avgWeightGrams: 2410,
-        totalWeightKg: 43621.0,
-        fcrFarmMethod: "32.26",
-        trueFcr: "1.59",
-      },
-    ],
-    samples: [
-      {
-        id: "s-9-1",
-        date: "26-Jan-2026",
-        ageInDays: 42,
-        sampleSize: 85,
-        avgWeightGrams: 2410,
-        targetWeightGrams: 2400,
-        deviationGrams: 10,
-        status: "above_target",
-        notes: "Winter batch harvest",
-      },
-    ],
-  },
-  {
-    id: "flock-8",
-    flockNumber: "Flock #8",
-    batchCode: "FLOCK-2025-08",
-    breed: "Ross 308",
-    placementDate: "20-Oct-2025",
-    closeDate: "30-Nov-2025",
-    year: 2025,
-    status: "closed",
-    chicksPlaced: 19000,
-    currentOrFinalBirds: 18050,
-    currentAgeDays: 41,
-    finalAvgWeightGrams: 2390,
-    overallFcr: "1.61",
-    weeklyData: [
-      {
-        weekTitle: "1st Week",
-        weekTitleUr: "Pehla Hafta",
-        day: 7,
-        totalChicks: 19000,
-        remainingChicks: 18870,
-        weeklyFeedBags: 60,
-        totalFeedBags: 60,
-        weeklyMort: 130,
-        totalMort: 130,
-        avgWeightGrams: 196,
-        totalWeightKg: 3698.5,
-        fcrFarmMethod: "61.64",
-        trueFcr: "0.81",
-      },
-      {
-        weekTitle: "6th Week (Harvested)",
-        weekTitleUr: "Chhata Hafta (Tayar/Farokht)",
-        day: 41,
-        totalChicks: 19000,
-        remainingChicks: 18050,
-        weeklyFeedBags: 335,
-        totalFeedBags: 1350,
-        weeklyMort: 210,
-        totalMort: 950,
-        avgWeightGrams: 2390,
-        totalWeightKg: 43139.5,
-        fcrFarmMethod: "31.95",
-        trueFcr: "1.61",
-      },
-    ],
-    samples: [
-      {
-        id: "s-8-1",
-        date: "30-Nov-2025",
-        ageInDays: 41,
-        sampleSize: 80,
-        avgWeightGrams: 2390,
-        targetWeightGrams: 2370,
-        deviationGrams: 20,
-        status: "above_target",
-        notes: "Autumn batch final weigh-in",
-      },
-    ],
-  },
-];
 
 export default function WorkerWeightScreen() {
   const { colors, spacing, typography, borderRadius, mode } = useTheme();
-  const { user } = useAuthStore();
+  const { user, token } = useAuthStore();
+  const { syncWithServer } = useSyncStore();
   const { t, i18n } = useTranslation();
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   // Multi-Flock State
-  const [flocksList, setFlocksList] = useState<FlockProfile[]>(DEFAULT_FLOCKS_DATABASE);
-  const [selectedFlockId, setSelectedFlockId] = useState<string>("flock-14");
+  const [flocksList, setFlocksList] = useState<FlockProfile[]>([]);
+  const [selectedFlockId, setSelectedFlockId] = useState<string>("");
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [activeSubTab, setActiveSubTab] = useState<"weekly" | "samples">("weekly");
   const [refreshing, setRefreshing] = useState(false);
 
   // Form toggles & fields
   const [showSampleForm, setShowSampleForm] = useState(false);
-  const [ageInDays, setAgeInDays] = useState("28");
+  const [ageInDays, setAgeInDays] = useState("");
   const [sampleSize, setSampleSize] = useState("50");
-  const [avgWeightGrams, setAvgWeightGrams] = useState("1404");
+  const [avgWeightGrams, setAvgWeightGrams] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Load from AsyncStorage
+  // Load active shed flock from API first; archive mock only as history fallback
   const loadStoredFlocks = async () => {
+    const { shedId } = resolveWorkerShed(user);
+    let liveFlock: FlockProfile | null = null;
+    try {
+      if (shedId) {
+        const shedRes = await apiFetch(`/api/sheds/${shedId}`);
+        const batch =
+          shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+        if (batch?.chicksPlaced) {
+          const placeISO = String(batch.placementDate || "").slice(0, 10);
+          const age = placeISO
+            ? flockDayFromPlacement(getTodayISO(), placeISO)
+            : 1;
+          const placed = Number(batch.chicksPlaced) || 0;
+          let remaining = Number(batch.birdsRemaining) || placed;
+          try {
+            const sharedLive = await AsyncStorage.getItem(
+              `@broiler_farm_live_birds_${shedId}`,
+            );
+            if (
+              sharedLive &&
+              !isNaN(parseInt(sharedLive, 10)) &&
+              parseInt(sharedLive, 10) > 0 &&
+              sharedLive !== "19135"
+            ) {
+              remaining = parseInt(sharedLive, 10);
+            }
+          } catch {
+            // keep API remaining
+          }
+          liveFlock = {
+            id: String(batch.id || batch._id || `live-${shedId}`),
+            flockNumber: batch.batchNumber || "Active Flock",
+            batchCode: batch.batchNumber || "ACTIVE",
+            breed: batch.breed || "Cobb 500",
+            placementDate: placeISO
+              ? isoToFormattedDate(placeISO)
+              : "—",
+            year: placeISO
+              ? Number(placeISO.slice(0, 4)) || new Date().getFullYear()
+              : new Date().getFullYear(),
+            status: "active",
+            chicksPlaced: placed,
+            currentOrFinalBirds: remaining,
+            currentAgeDays: age,
+            finalAvgWeightGrams: 0,
+            overallFcr: "—",
+            weeklyData: [],
+            samples: [],
+          };
+        }
+      }
+    } catch (e) {
+      console.warn("Could not load live flock for weight", e);
+    }
+
     try {
       const raw = await AsyncStorage.getItem(STORAGE_KEY_MULTI_FLOCK_WEIGHTS);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setFlocksList(parsed);
+          // Drop old notebook mock flock #14 (19888) when live batch exists
+          const cleaned = parsed.filter(
+            (f: FlockProfile) =>
+              !(
+                liveFlock &&
+                (f.id === "flock-14" || Number(f.chicksPlaced) === 19888)
+              ),
+          );
+          const merged = liveFlock
+            ? [
+                liveFlock,
+                ...cleaned.filter((f: FlockProfile) => f.id !== liveFlock!.id),
+              ]
+            : cleaned;
+          setFlocksList(merged);
+          if (liveFlock) {
+            setSelectedFlockId(liveFlock.id);
+          } else if (merged.length > 0) {
+            setSelectedFlockId(merged[0].id);
+          }
           return;
         }
       }
     } catch (e) {
       console.warn("Error reading multi flock weights", e);
     }
-    setFlocksList(DEFAULT_FLOCKS_DATABASE);
+
+    if (liveFlock) {
+      setFlocksList([liveFlock]);
+      setSelectedFlockId(liveFlock.id);
+    } else {
+      setFlocksList([]);
+      setSelectedFlockId("");
+    }
   };
 
   useEffect(() => {
     loadStoredFlocks();
-  }, []);
+  }, [user?.assignedShedId, user?.id]);
 
   const persistFlocks = async (updated: FlockProfile[]) => {
     setFlocksList(updated);
@@ -663,7 +211,7 @@ export default function WorkerWeightScreen() {
 
   // Selected Flock Details
   const selectedFlock =
-    flocksList.find((f) => f.id === selectedFlockId) || flocksList[0] || DEFAULT_FLOCKS_DATABASE[0];
+    flocksList.find((f) => f.id === selectedFlockId) || flocksList[0] || null;
 
   // Filtered Flocks by Year
   const filteredFlocks = flocksList.filter((f) => {
@@ -672,12 +220,20 @@ export default function WorkerWeightScreen() {
   });
 
   // Target standard comparison for live sample form
-  const currentAge = parseInt(ageInDays, 10) || 28;
-  const currentWeight = parseInt(avgWeightGrams, 10) || 1404;
+  const currentAge = parseInt(ageInDays, 10) || 0;
+  const currentWeight = parseInt(avgWeightGrams, 10) || 0;
   const comparison = compareWithTargetWeight(currentAge, currentWeight);
 
   // Save new weight sample for the active flock
   const handleSaveWeight = async () => {
+    if (!selectedFlock) {
+      Alert.alert(
+        tx("No Flock", "Koi Flock Nahi"),
+        tx("No flock selected. Load an active batch first.", "Koi flock muntakhib nahi. Pehle active batch load karein."),
+      );
+      return;
+    }
+
     const age = parseInt(ageInDays, 10);
     const size = parseInt(sampleSize, 10);
     const weight = parseInt(avgWeightGrams, 10);
@@ -718,6 +274,37 @@ export default function WorkerWeightScreen() {
     });
 
     await persistFlocks(updated);
+
+    // Queue server sync (WEIGHT_RECORD) — local AsyncStorage remains archive
+    try {
+      const { shedId } = resolveWorkerShed(user);
+      const dateISO = getTodayISO();
+      await OfflineStore.enqueueMutation(
+        "WEIGHT_RECORD",
+        "CREATE",
+        {
+          batchId: selectedFlock.id,
+          shedId: shedId || user?.assignedShedId,
+          date: dateISO,
+          ageInDays: age,
+          sampleSize: size,
+          averageWeightGrams: weight,
+          targetWeightGrams: comparison.targetGrams,
+          deviationGrams: comparison.deviationGrams,
+          notes: notes.trim() || undefined,
+          id: newSample.id,
+        },
+        `weight_${selectedFlock.id}_${dateISO}_${age}_${weight}`,
+      );
+      if (token && user?.id) {
+        syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
+          console.warn("Weight sync background error", e),
+        );
+      }
+    } catch (e) {
+      console.warn("Weight offline enqueue failed", e);
+    }
+
     setSubmitting(false);
     setShowSampleForm(false);
     setNotes("");
@@ -827,7 +414,7 @@ export default function WorkerWeightScreen() {
         {/* Horizontal Flock Selection Carousel */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
           {filteredFlocks.map((flock) => {
-            const isSelected = flock.id === selectedFlock.id;
+            const isSelected = flock.id === (selectedFlock?.id ?? "");
             return (
               <TouchableOpacity
                 key={flock.id}
@@ -871,6 +458,37 @@ export default function WorkerWeightScreen() {
         </ScrollView>
       </View>
 
+      {!selectedFlock ? (
+        <Card
+          style={{
+            padding: 24,
+            alignItems: "center",
+            borderColor: colors.border,
+            marginBottom: 14,
+          }}
+        >
+          <MaterialCommunityIcons
+            name="bird"
+            size={32}
+            color={colors.textMuted}
+            style={{ marginBottom: 8 }}
+          />
+          <Text
+            style={{
+              fontSize: 14,
+              fontWeight: "700",
+              color: colors.textSecondary,
+              textAlign: "center",
+            }}
+          >
+            {tx(
+              "No flock records yet. Pull to refresh or record samples after batch placement.",
+              "Abhi koi flock record nahi. Refresh karein ya batch placement ke baad sample darj karein.",
+            )}
+          </Text>
+        </Card>
+      ) : (
+        <>
       {/* ========================================================================= */}
       {/* 3. SELECTED FLOCK PERFORMANCE KPI BANNER */}
       {/* ========================================================================= */}
@@ -966,7 +584,7 @@ export default function WorkerWeightScreen() {
             <View style={{ flex: 1 }}>
               <Input
                 label={tx("Age in Days", "Umar (Dino Mein)")}
-                placeholder="28"
+                placeholder="1"
                 value={ageInDays}
                 onChangeText={setAgeInDays}
                 keyboardType="numeric"
@@ -984,7 +602,7 @@ export default function WorkerWeightScreen() {
             <View style={{ flex: 1 }}>
               <Input
                 label={tx("Avg Weight (Grams)", "Ausat Wazan (Grams)")}
-                placeholder="1404"
+                placeholder=""
                 value={avgWeightGrams}
                 onChangeText={setAvgWeightGrams}
                 keyboardType="numeric"
@@ -1302,6 +920,8 @@ export default function WorkerWeightScreen() {
             </Card>
           )}
         </View>
+      )}
+        </>
       )}
     </ScrollView>
   );

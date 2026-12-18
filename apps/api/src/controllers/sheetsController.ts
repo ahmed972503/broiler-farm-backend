@@ -20,6 +20,7 @@ import {
   roundTo,
 } from "@broiler/shared";
 import { FeedController } from "./feedController";
+import { recalculateBuyerSaleBalances } from "./saleController";
 import { getPostgresPool } from "../config/postgres";
 import { ensureJsonbTable } from "../config/neonModel";
 
@@ -343,65 +344,81 @@ export class SheetsController {
   // ---- §1 Buyer Cash Khata (read-model; does not change sales screen) ----
   static async listBuyers(_req: AuthRequest, res: Response): Promise<void> {
     try {
-      const p = getPostgresPool();
-      if (!p) {
-        res.json({ success: true, data: [] });
-        return;
-      }
-
-      // Raw projection — avoid shipping full sale/payment JSON blobs over Neon
-      const [salesRes, payRes] = await Promise.all([
-        p
-          .query(
-            `SELECT data->>'buyerName' AS name,
-                    COALESCE((data->>'totalAmount')::float, 0) AS amt
-             FROM sales
-             WHERE COALESCE(data->>'buyerName', '') <> ''`,
-          )
-          .catch(() => ({ rows: [] as any[] })),
-        p
-          .query(
-            `SELECT data->>'buyerName' AS name,
-                    COALESCE((data->>'amount')::float, 0) AS amt
-             FROM buyer_payments
-             WHERE COALESCE(data->>'buyerName', '') <> ''`,
-          )
-          .catch(() => ({ rows: [] as any[] })),
-      ]);
-
       const map = new Map<
         string,
         { buyerName: string; totalBilled: number; totalPaid: number }
       >();
-      for (const s of salesRes.rows) {
-        const name = String(s.name || "").trim();
-        if (!name) continue;
+
+      const addBill = (nameRaw: string, amt: number) => {
+        const name = String(nameRaw || "").trim();
+        if (!name) return;
         const k = name.toLowerCase();
         const cur = map.get(k) || {
           buyerName: name,
           totalBilled: 0,
           totalPaid: 0,
         };
-        cur.totalBilled += Number(s.amt) || 0;
+        cur.totalBilled += Number(amt) || 0;
         map.set(k, cur);
-      }
-      for (const pay of payRes.rows) {
-        const name = String(pay.name || "").trim();
-        if (!name) continue;
+      };
+      const addPay = (nameRaw: string, amt: number) => {
+        const name = String(nameRaw || "").trim();
+        if (!name) return;
         const k = name.toLowerCase();
         const cur = map.get(k) || {
           buyerName: name,
           totalBilled: 0,
           totalPaid: 0,
         };
-        cur.totalPaid += Number(pay.amt) || 0;
+        cur.totalPaid += Number(amt) || 0;
         map.set(k, cur);
+      };
+
+      const p = getPostgresPool();
+      if (p) {
+        await Promise.all([
+          ensureJsonbTable("sales"),
+          ensureJsonbTable("buyer_payments"),
+        ]);
+        const [salesRes, payRes] = await Promise.all([
+          p
+            .query(
+              `SELECT data->>'buyerName' AS name,
+                      COALESCE((data->>'totalAmount')::float, 0) AS amt
+               FROM sales
+               WHERE COALESCE(data->>'buyerName', '') <> ''`,
+            )
+            .catch(() => ({ rows: [] as any[] })),
+          p
+            .query(
+              `SELECT data->>'buyerName' AS name,
+                      COALESCE((data->>'amount')::float, 0) AS amt
+               FROM buyer_payments
+               WHERE COALESCE(data->>'buyerName', '') <> ''`,
+            )
+            .catch(() => ({ rows: [] as any[] })),
+        ]);
+        for (const s of salesRes.rows) addBill(s.name, s.amt);
+        for (const pay of payRes.rows) addPay(pay.name, pay.amt);
       }
+
+      // Model fallback when pool missing or SQL returned nothing
+      if (map.size === 0) {
+        const [sales, payments] = await Promise.all([
+          Sale.find({}),
+          BuyerPayment.find({}),
+        ]);
+        for (const s of sales as any[]) addBill(s.buyerName, s.totalAmount);
+        for (const pay of payments as any[]) addPay(pay.buyerName, pay.amount);
+      }
+
+      // Excel/Khata sign: balance = paid - billed (negative / paren = buyer owes farm)
       const data = Array.from(map.values()).map((b) => ({
         ...b,
         totalBilled: roundTo(b.totalBilled, 2),
         totalPaid: roundTo(b.totalPaid, 2),
-        balance: roundTo(b.totalBilled - b.totalPaid, 2),
+        balance: roundTo(b.totalPaid - b.totalBilled, 2),
+        owedToFarm: roundTo(b.totalBilled - b.totalPaid, 2),
       }));
       res.json({ success: true, data });
     } catch (err: any) {
@@ -414,6 +431,10 @@ export class SheetsController {
       const buyerName = decodeURIComponent(req.params.buyerName || "");
       const openingBalance = Number(req.query.openingBalance) || 0;
       const escaped = buyerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      // Keep Sale balances aligned with Khata payments (Sales Receive ↔ Khata baqi)
+      await recalculateBuyerSaleBalances(buyerName);
+
       const sales = await Sale.find({
         buyerName: new RegExp(`^${escaped}$`, "i"),
       });
@@ -433,6 +454,14 @@ export class SheetsController {
           description: s.notes || "Lifting / Sale",
           weight: s.totalLiveWeightKg,
           rate: s.ratePerKg,
+          averageWeightKg: s.averageWeightKg,
+          birdsSold: s.birdsSold,
+          extraAmount: Number(s.extraAmount) || 0,
+          extraDescription: s.extraDescription || "",
+          liftingAmount: roundTo(
+            (Number(s.totalLiveWeightKg) || 0) * (Number(s.ratePerKg) || 0),
+            2,
+          ),
           credit: s.totalAmount,
           debit: 0,
         })),
@@ -591,8 +620,10 @@ export class SheetsController {
           (s: number, r: any) => s + (Number(r.out_bags) || 0),
           0,
         );
+        // Prefer warehouse issues; don't add daily "received" on top (same bags, double-count)
+        const inboundBags = issuedBags > 0 ? issuedBags : receivedOnShed;
         const estimatedRemainingBags = roundTo(
-          issuedBags + receivedOnShed - usedBags - transferredOut,
+          inboundBags - usedBags - transferredOut,
           1,
         );
 
@@ -835,12 +866,13 @@ export class SheetsController {
   static async getFlockPnL(_req: AuthRequest, res: Response): Promise<void> {
     try {
       const today = new Date().toISOString().slice(0, 10);
-      const [batches, kharchaAll, expensesAll, salesAll, sheds] =
+      const [batches, kharchaAll, expensesAll, salesAll, paymentsAll, sheds] =
         await Promise.all([
           Batch.find({}).sort({ placementDate: -1 }),
           DailyKharchaEntry.find({}),
           Expense.find({}),
           Sale.find({}),
+          BuyerPayment.find({}),
           Shed.find({}),
         ]);
 
@@ -872,13 +904,56 @@ export class SheetsController {
         string,
         { revenue: number; paid: number }
       >();
+      const saleIdToBatch = new Map<string, string>();
+      // buyer → batchId → revenue (for allocating Khata payments without saleId)
+      const buyerBatchRevenue = new Map<string, Map<string, number>>();
+
       for (const s of salesAll as any[]) {
         const bid = idOf(s.batchId);
+        const sid = idOf(s);
         if (!bid) continue;
+        if (sid) saleIdToBatch.set(sid, bid);
         const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0 };
-        cur.revenue += Number(s.totalAmount) || 0;
+        const amt = Number(s.totalAmount) || 0;
+        cur.revenue += amt;
         cur.paid += Number(s.amountPaid) || 0;
         salesByBatch.set(bid, cur);
+
+        const buyer = String(s.buyerName || "")
+          .trim()
+          .toLowerCase();
+        if (buyer && amt > 0) {
+          const bm = buyerBatchRevenue.get(buyer) || new Map<string, number>();
+          bm.set(bid, (bm.get(bid) || 0) + amt);
+          buyerBatchRevenue.set(buyer, bm);
+        }
+      }
+
+      // Include BuyerPayment rows (Khata بنام) — linked by saleId, else by buyer share
+      for (const pay of paymentsAll as any[]) {
+        const amount = Number(pay.amount) || 0;
+        if (amount <= 0) continue;
+        const linkedSaleId = idOf(pay.saleId);
+        if (linkedSaleId && saleIdToBatch.has(linkedSaleId)) {
+          const bid = saleIdToBatch.get(linkedSaleId)!;
+          const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0 };
+          cur.paid += amount;
+          salesByBatch.set(bid, cur);
+          continue;
+        }
+        const buyer = String(pay.buyerName || "")
+          .trim()
+          .toLowerCase();
+        const bm = buyer ? buyerBatchRevenue.get(buyer) : undefined;
+        if (!bm || bm.size === 0) continue;
+        const totalRev = Array.from(bm.values()).reduce((a, b) => a + b, 0);
+        if (totalRev <= 0) continue;
+        for (const [bid, rev] of bm.entries()) {
+          const share = (amount * rev) / totalRev;
+          const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0 };
+          cur.paid += share;
+          salesByBatch.set(bid, cur);
+        }
       }
 
       const data = (batches as any[]).map((b) => {
@@ -904,6 +979,7 @@ export class SheetsController {
         const netProfit = close
           ? Number(close.netProfit)
           : roundTo(revenue - totalCost, 2);
+        const salesPaid = roundTo(sales.paid, 2);
 
         return {
           batchId: bid,
@@ -922,7 +998,8 @@ export class SheetsController {
           chickCost: roundTo(chickCost, 2),
           totalCost: roundTo(totalCost, 2),
           salesRevenue: roundTo(revenue, 2),
-          salesPaid: roundTo(sales.paid, 2),
+          salesPaid,
+          salesOutstanding: roundTo(Math.max(0, revenue - salesPaid), 2),
           netProfit: roundTo(netProfit, 2),
           fcr: close?.fcr ?? null,
           closeSummary: close,

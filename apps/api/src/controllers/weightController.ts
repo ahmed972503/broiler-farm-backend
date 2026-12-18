@@ -30,6 +30,29 @@ export class WeightController {
         return;
       }
 
+      if (req.user?.role === "worker") {
+        const raw = req.user.assignedShedId as any;
+        const workerShed =
+          raw && typeof raw === "object" ? raw.id || raw._id : raw;
+        const batchShed =
+          batch.shedId && typeof (batch as any).shedId === "object"
+            ? (batch as any).shedId.id || (batch as any).shedId._id
+            : batch.shedId;
+        const bodyShed = req.body.shedId;
+        if (
+          !workerShed ||
+          String(batchShed) !== String(workerShed) ||
+          (bodyShed && String(bodyShed) !== String(workerShed))
+        ) {
+          res.status(403).json({
+            success: false,
+            error:
+              "Forbidden: You can only record weights for your assigned shed",
+          });
+          return;
+        }
+      }
+
       const comparison = compareWithTargetWeight(
         req.body.ageInDays,
         req.body.averageWeightGrams,
