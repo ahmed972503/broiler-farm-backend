@@ -28,7 +28,7 @@ import {
   DEFAULT_FEED_BRANDS,
   FeedBrandItem,
 } from "../../src/services/feedBrandService";
-import { styles } from "./styles/todayStyles";
+import { styles } from "../../src/components/worker/today/styles/todayStyles";
 
 import {
   DailyRegisterRow,

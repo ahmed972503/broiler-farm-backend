@@ -106,6 +106,10 @@ async function hydrateCacheFromStorage() {
 hydrateCacheFromStorage();
 
 const CLOUD_API_URL =
+  "https://broiler-farm-backend-3g4r-seven.vercel.app";
+
+// Older builds defaulted to this deployment; migrate saved values to the live one.
+const LEGACY_CLOUD_API_URL =
   "https://broiler-farm-backend-3g4r-aag-d348.vercel.app";
 
 function isLocalApiUrl(url: string): boolean {
@@ -139,6 +143,9 @@ export async function initApiBaseUrl(): Promise<string> {
       if (isLocalApiUrl(sanitized)) {
         await AsyncStorage.removeItem(STORAGE_KEY_API_URL);
         API_BASE_URL = getDefaultBaseUrl();
+      } else if (sanitized === LEGACY_CLOUD_API_URL) {
+        API_BASE_URL = CLOUD_API_URL;
+        await AsyncStorage.setItem(STORAGE_KEY_API_URL, CLOUD_API_URL);
       } else {
         API_BASE_URL = sanitized;
       }
