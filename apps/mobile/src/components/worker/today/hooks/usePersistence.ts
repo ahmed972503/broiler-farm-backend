@@ -71,6 +71,12 @@ export function usePersistence({
     try {
       await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify(updated));
       if (updated[0]?.remainingBags !== undefined) {
+        // Daily Entry reads the shed-scoped key; keep the legacy
+        // unscoped key too for the admin shed screen.
+        await AsyncStorage.setItem(
+          `@broiler_farm_daily_closing_stock_${assignedShedId}`,
+          `${updated[0].remainingBags}`
+        );
         await AsyncStorage.setItem(
           "@broiler_farm_daily_closing_stock",
           `${updated[0].remainingBags}`
@@ -506,9 +512,12 @@ export function usePersistence({
               feedDeduped.find((f) => toDateKey(f.date) === todayKey)?.sfOpen ??
               0;
             setFeedSfOpen(`${Math.max(0, Number(openBags) || 0)}`);
+            // Closing stock = latest entry's remaining bags (what the
+            // Today KPI shows), not today's opening bags. Writing
+            // openBags here made Daily Entry open with a stale value.
             await AsyncStorage.setItem(
               `@broiler_farm_daily_closing_stock_${assignedShedId}`,
-              `${Math.max(0, Number(openBags) || 0)}`,
+              `${Math.max(0, Number(feedDeduped[0]?.remainingBags) || 0)}`,
             );
             setFeedDay(
               placeISOHydrate

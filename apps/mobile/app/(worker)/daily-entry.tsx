@@ -246,19 +246,34 @@ export default function DailyEntryScreen() {
           }
         }
 
+        // Opening stock must match the Today page: the latest feed-log
+        // entry's remainingBags is the source of truth. The cached daily
+        // closing value can go stale (it was showing 606 while Today
+        // showed 396), so only use it when there is no feed log yet.
+        const storedFeed = await AsyncStorage.getItem(`@broiler_farm_feed_log_${shedId}`);
+        if (storedFeed) {
+          const parsed = JSON.parse(storedFeed);
+          const real = Array.isArray(parsed)
+            ? parsed.filter((r: any) => !String(r?.id || "").match(/^f-\d$/))
+            : [];
+          if (real.length > 0) {
+            const latest = [...real].sort((a: any, b: any) => {
+              const da = String(a?.date || "");
+              const db = String(b?.date || "");
+              if (da !== db) return db.localeCompare(da);
+              return (Number(b?.dayNumber) || 0) - (Number(a?.dayNumber) || 0);
+            })[0];
+            if (latest?.remainingBags !== undefined) {
+              setOpeningStockBags(`${latest.remainingBags}`);
+              return;
+            }
+          }
+        }
+
         const storedDailyClose = await AsyncStorage.getItem(`@broiler_farm_daily_closing_stock_${shedId}`);
         if (storedDailyClose && !isNaN(parseFloat(storedDailyClose))) {
           setOpeningStockBags(storedDailyClose);
           return;
-        }
-
-        const storedFeed = await AsyncStorage.getItem(`@broiler_farm_feed_log_${shedId}`);
-        if (storedFeed) {
-          const parsed = JSON.parse(storedFeed);
-          if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.remainingBags !== undefined) {
-            setOpeningStockBags(`${parsed[0].remainingBags}`);
-            return;
-          }
         }
       } catch (err) {
         console.warn("Error loading opening stock", err);
