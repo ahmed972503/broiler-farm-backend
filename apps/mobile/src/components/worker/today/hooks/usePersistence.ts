@@ -15,6 +15,7 @@ import {
   isoToFormattedDate,
   isStaleFeedCache,
   dedupeByDateKey,
+  latestFeedStockBags,
 } from "../helpers";
 import {
   getFeedBrands,
@@ -232,6 +233,22 @@ export function usePersistence({
             if (isStaleFeedCache(realNow, placeISO)) {
               setFeedLog([]);
               await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
+            } else {
+              // SF Open must equal the KPI stock (latest live-flock row),
+              // not the stale daily-closing cache (606 vs KPI 396) or a
+              // future seed row. Heal the shared cache too.
+              const latestStock = latestFeedStockBags(realNow, placeISO);
+              if (latestStock != null) {
+                setFeedSfOpen(`${latestStock}`);
+                await AsyncStorage.setItem(
+                  `@broiler_farm_daily_closing_stock_${assignedShedId}`,
+                  `${latestStock}`,
+                );
+                await AsyncStorage.setItem(
+                  "@broiler_farm_daily_closing_stock",
+                  `${latestStock}`,
+                );
+              }
             }
           } catch {
             // ignore
@@ -511,13 +528,24 @@ export function usePersistence({
               prevRow?.remainingBags ??
               feedDeduped.find((f) => toDateKey(f.date) === todayKey)?.sfOpen ??
               0;
-            setFeedSfOpen(`${Math.max(0, Number(openBags) || 0)}`);
-            // Closing stock = latest entry's remaining bags (what the
-            // Today KPI shows), not today's opening bags. Writing
-            // openBags here made Daily Entry open with a stale value.
+            // SF Open / closing cache = latest live-flock row's remaining
+            // bags (what the Today KPI shows). feedDeduped[0] is the newest
+            // calendar row, which can be a future seed day (Din 35 → 375),
+            // and prevRow can be a seed row past the current flock day
+            // (606) — both made Daily Entry open with a wrong stock.
+            const latestStock = latestFeedStockBags(
+              feedDeduped,
+              placeISOHydrate,
+              todayKey,
+            );
+            const stockBags = Math.max(
+              0,
+              Number(latestStock ?? openBags) || 0,
+            );
+            setFeedSfOpen(`${stockBags}`);
             await AsyncStorage.setItem(
               `@broiler_farm_daily_closing_stock_${assignedShedId}`,
-              `${Math.max(0, Number(feedDeduped[0]?.remainingBags) || 0)}`,
+              `${stockBags}`,
             );
             setFeedDay(
               placeISOHydrate

@@ -30,6 +30,7 @@ import {
 } from "../../src/features/flags";
 import {
   flockDayFromPlacement,
+  latestFeedStockBags,
   nextFlockDay,
 } from "../../src/components/worker/today/helpers";
 
@@ -192,6 +193,26 @@ export default function DailyEntryScreen() {
   useEffect(() => {
     const loadOpeningStock = async () => {
       try {
+        // Active batch (placement date scopes the feed log to the live
+        // flock; birdsRemaining is the opening-birds fallback below).
+        let activeBatch: any = null;
+        let placementISO: string | null = null;
+        if (shedId) {
+          try {
+            const shedRes = await apiFetch(`/api/sheds/${shedId}`);
+            activeBatch =
+              shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+            const place = String(
+              activeBatch?.placementDate || activeBatch?.startDate || "",
+            ).slice(0, 10);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(place)) {
+              placementISO = place;
+            }
+          } catch {
+            // offline — fall back to cached values below
+          }
+        }
+
         // Opening birds priority:
         // 1) shared live birds (from last daily/Today save) — skip mock 19135
         // 2) real chooza log (not c-1 mock ids)
@@ -221,20 +242,12 @@ export default function DailyEntryScreen() {
               resolved = `${real[0].remainingBirds}`;
             }
           }
-          if (!resolved && shedId) {
-            try {
-              const shedRes = await apiFetch(`/api/sheds/${shedId}`);
-              const batch =
-                shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
-              // COMMENTED OUT — shed capacity fallback (caused false Open Birds e.g. 5500)
-              // shedRes?.data?.capacity
-              const birds =
-                batch?.birdsRemaining ?? batch?.chicksPlaced ?? null;
-              if (birds != null && Number(birds) > 0) {
-                resolved = `${Number(birds)}`;
-              }
-            } catch {
-              // ignore
+          if (!resolved && activeBatch) {
+            // COMMENTED OUT — shed capacity fallback (caused false Open Birds e.g. 5500)
+            const birds =
+              activeBatch?.birdsRemaining ?? activeBatch?.chicksPlaced ?? null;
+            if (birds != null && Number(birds) > 0) {
+              resolved = `${Number(birds)}`;
             }
           }
           if (resolved) {
@@ -246,27 +259,28 @@ export default function DailyEntryScreen() {
           }
         }
 
-        // Opening stock must match the Today page: the latest feed-log
-        // entry's remainingBags is the source of truth. The cached daily
-        // closing value can go stale (it was showing 606 while Today
-        // showed 396), so only use it when there is no feed log yet.
+        // Opening stock must match the Today page KPI: latest remainingBags
+        // among live-flock feed rows only. Sorting the raw log by its
+        // formatted date string ("31-Dec-2026") picked a future seed row
+        // and showed 673 while Today showed 396; the cached daily closing
+        // value can likewise go stale (606), so it is only a fallback
+        // when the feed log has no live-flock row yet.
         const storedFeed = await AsyncStorage.getItem(`@broiler_farm_feed_log_${shedId}`);
         if (storedFeed) {
           const parsed = JSON.parse(storedFeed);
-          const real = Array.isArray(parsed)
-            ? parsed.filter((r: any) => !String(r?.id || "").match(/^f-\d$/))
-            : [];
-          if (real.length > 0) {
-            const latest = [...real].sort((a: any, b: any) => {
-              const da = String(a?.date || "");
-              const db = String(b?.date || "");
-              if (da !== db) return db.localeCompare(da);
-              return (Number(b?.dayNumber) || 0) - (Number(a?.dayNumber) || 0);
-            })[0];
-            if (latest?.remainingBags !== undefined) {
-              setOpeningStockBags(`${latest.remainingBags}`);
-              return;
-            }
+          const latestStock = latestFeedStockBags(
+            Array.isArray(parsed) ? parsed : [],
+            placementISO,
+          );
+          if (latestStock != null) {
+            setOpeningStockBags(`${latestStock}`);
+            // Heal the shared cache so Today/Daily stop reviving stale
+            // values (606/673) on the next load.
+            await AsyncStorage.setItem(
+              `@broiler_farm_daily_closing_stock_${shedId}`,
+              `${latestStock}`,
+            );
+            return;
           }
         }
 

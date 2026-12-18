@@ -740,7 +740,9 @@ export default function UserDashboardScreen() {
             }}
             sfOpen={feedSfOpen}
             onChangeSfOpen={setFeedSfOpen}
-            lastClosingStock={feedLog[0]?.remainingBags}
+            lastClosingStock={
+              feedLogFlockAsc[feedLogFlockAsc.length - 1]?.remainingBags
+            }
             inOutType={feedInOutType}
             onChangeInOutType={setFeedInOutType}
             inOutBags={feedInOutBags}
