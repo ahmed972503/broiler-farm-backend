@@ -166,6 +166,56 @@ export function dedupeByDateKey<T extends { date?: string }>(rows: T[]): T[] {
   return out;
 }
 
+/**
+ * Current feed stock (bags) from a feed log — the same value the Today
+ * KPI shows. Only rows belonging to the live flock count: dated on/after
+ * placement, not in the future, and no later than the current flock day.
+ * Seed/future rows (e.g. Din 31 dated 31-Dec) must never win just because
+ * their formatted date string sorts highest — that made Daily Entry open
+ * with 673 while Today showed 396.
+ */
+export function latestFeedStockBags(
+  rows:
+    | Array<{
+        id?: string;
+        date?: string;
+        dayNumber?: number;
+        remainingBags?: number;
+      }>
+    | null
+    | undefined,
+  placementISO?: string | null,
+  todayISO: string = getTodayISO(),
+): number | null {
+  if (!rows || rows.length === 0) return null;
+  const place = placementISO ? String(placementISO).slice(0, 10) : null;
+  const currentFlockDay = place
+    ? flockDayFromPlacement(todayISO, place)
+    : null;
+  const valid = rows
+    .filter((r) => {
+      if (!r || /^f-\d$/.test(String(r.id || ""))) return false;
+      const remaining = Number(r.remainingBags);
+      if (!Number.isFinite(remaining) || remaining < 0) return false;
+      const key = toDateKey(String(r.date || ""));
+      if (!key || key > todayISO) return false;
+      if (place && key < place) return false;
+      const day = Number(r.dayNumber) || 0;
+      if (currentFlockDay != null && (day < 1 || day > currentFlockDay)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const dayDiff = (Number(b.dayNumber) || 0) - (Number(a.dayNumber) || 0);
+      if (dayDiff !== 0) return dayDiff;
+      return toDateKey(String(b.date || "")).localeCompare(
+        toDateKey(String(a.date || "")),
+      );
+    });
+  return valid.length > 0 ? Number(valid[0].remainingBags) : null;
+}
+
 /** Normalize Today table dates ("23-Nov-2026") or ISO to YYYY-MM-DD. */
 export function toDateKey(raw: string): string {
   const s = String(raw || "").trim();
