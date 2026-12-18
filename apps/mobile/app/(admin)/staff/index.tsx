@@ -135,14 +135,19 @@ export default function StaffManagementScreen() {
   const [leaveDate, setLeaveDate] = useState(todayYmd());
   const [savingLeave, setSavingLeave] = useState(false);
 
-  const loadData = async () => {
+  // forceRefresh bypasses the 45s GET cache. Without it, loadData() after a
+  // save returned the cached (pre-save) wages and the table never updated
+  // until the cache expired and the page was reopened.
+  const loadData = async (forceRefresh = false) => {
     try {
       const [wageRes, staffRes] = await Promise.all([
-        apiFetch(`/api/staff/wages?month=${month}`),
-        apiFetch("/api/staff"),
+        apiFetch(`/api/staff/wages?month=${month}`, { forceRefresh }),
+        apiFetch("/api/staff", { forceRefresh }),
       ]);
-      const wages: any[] =
-        wageRes.success && Array.isArray(wageRes.data) ? wageRes.data : [];
+      // A failed background refresh must not wipe the rows already on
+      // screen (including an optimistic leave/advance update).
+      if (!wageRes.success || !Array.isArray(wageRes.data)) return;
+      const wages: any[] = wageRes.data;
       const staffList: any[] =
         staffRes.success && Array.isArray(staffRes.data) ? staffRes.data : [];
       // Old cloud /wages omits joiningDate + monthlySalary — merge from /staff
@@ -214,7 +219,8 @@ export default function StaffManagementScreen() {
   };
 
   useEffect(() => {
-    loadData();
+    // Cached rows render instantly; fresh data replaces them in background.
+    loadData(true);
   }, [month]);
 
   const handleAddLabour = async () => {
@@ -285,8 +291,46 @@ export default function StaffManagementScreen() {
             : tx("Saved", "Save ho gaya"),
           message: name.trim(),
         });
+        // Update the table from the saved values right away; the fresh
+        // server list reconciles in the background instead of blocking Save.
+        setWageSummaries((rows) => {
+          const patch = {
+            staffName: payload.name,
+            phone: payload.phone,
+            joiningDate: payload.joiningDate,
+            leavingDate: payload.leavingDate,
+            status: payload.status,
+            monthlySalary: salary,
+            dailyWage,
+          };
+          if (isEdit) {
+            return rows.map((r) =>
+              String(r.staffId) === String(editingStaffId)
+                ? { ...r, ...patch }
+                : r,
+            );
+          }
+          if (id && rows.some((r) => String(r.staffId) === id)) return rows;
+          return [
+            ...rows,
+            {
+              staffId: id || `temp-${Date.now()}`,
+              ...patch,
+              role: "worker",
+              presentDays: 0,
+              halfDays: 0,
+              absentDays: 0,
+              leaveDays: 0,
+              leaveDeduction: 0,
+              grossWage: salary,
+              advancesDeducted: 0,
+              netPayable: salary,
+              advances: [],
+            },
+          ];
+        });
         resetLabourForm();
-        await loadData();
+        loadData(true);
       } else {
         const detail = Array.isArray((res as any).details)
           ? (res as any).details
@@ -318,15 +362,35 @@ export default function StaffManagementScreen() {
       );
       return;
     }
+    if (savingAdvance) return;
+    const staffId = String(advanceFor.staffId);
+    const date = advanceDate;
+    const reason = advanceReason.trim() || tx("Advance", "Peshgi");
     setSavingAdvance(true);
+    // Optimistic (same as leave): advance + net payable update instantly.
+    setWageSummaries((rows) =>
+      rows.map((r) =>
+        String(r.staffId) === staffId
+          ? {
+              ...r,
+              advancesDeducted:
+                (Number(r.advancesDeducted) || 0) + Math.round(amount),
+            }
+          : r,
+      ),
+    );
+    setAdvanceFor(null);
+    setAdvanceAmount("");
+    setAdvanceReason("");
+    setAdvanceDate(todayYmd());
     try {
       const res = await apiFetch("/api/staff/advances", {
         method: "POST",
         body: JSON.stringify({
-          staffId: advanceFor.staffId,
-          date: advanceDate,
+          staffId,
+          date,
           amount,
-          reason: advanceReason.trim() || tx("Advance", "Peshgi"),
+          reason,
         }),
       });
       if (res.success) {
@@ -335,15 +399,24 @@ export default function StaffManagementScreen() {
           title: tx("Advance saved", "Peshgi save"),
           message: `Rs ${amount.toLocaleString()}`,
         });
-        setAdvanceFor(null);
-        setAdvanceAmount("");
-        setAdvanceReason("");
-        setAdvanceDate(todayYmd());
-        loadData();
+        loadData(true);
       } else {
-        Alert.alert("Error", res.error || "Failed");
+        throw new Error(res.error || "Failed");
       }
     } catch (e: any) {
+      setWageSummaries((rows) =>
+        rows.map((r) =>
+          String(r.staffId) === staffId
+            ? {
+                ...r,
+                advancesDeducted: Math.max(
+                  0,
+                  (Number(r.advancesDeducted) || 0) - Math.round(amount),
+                ),
+              }
+            : r,
+        ),
+      );
       Alert.alert("Error", e.message);
     } finally {
       setSavingAdvance(false);
@@ -351,14 +424,29 @@ export default function StaffManagementScreen() {
   };
 
   const handleLeave = async () => {
-    if (!leaveFor || !leaveDate) return;
+    if (!leaveFor || !leaveDate || savingLeave) return;
+    const staffId = String(leaveFor.staffId);
+    const date = leaveDate;
     setSavingLeave(true);
+    // Optimistic: table updates the moment Save is tapped, instead of
+    // waiting for the POST plus a full wages reload. Rolled back on failure;
+    // the background force-refresh below reconciles the exact server count
+    // (e.g. if this date was already marked leave).
+    setWageSummaries((rows) =>
+      rows.map((r) =>
+        String(r.staffId) === staffId
+          ? { ...r, leaveDays: (Number(r.leaveDays) || 0) + 1 }
+          : r,
+      ),
+    );
+    setLeaveFor(null);
+    setLeaveDate(todayYmd());
     try {
       const res = await apiFetch("/api/staff/attendance", {
         method: "POST",
         body: JSON.stringify({
-          staffId: leaveFor.staffId,
-          date: leaveDate,
+          staffId,
+          date,
           status: "leave",
           notes: tx("Leave", "Chutti"),
         }),
@@ -367,15 +455,20 @@ export default function StaffManagementScreen() {
         showToast({
           type: "success",
           title: tx("Leave saved", "Chutti save"),
-          message: leaveDate,
+          message: date,
         });
-        setLeaveFor(null);
-        setLeaveDate(todayYmd());
-        loadData();
+        loadData(true);
       } else {
-        Alert.alert("Error", res.error || "Failed");
+        throw new Error(res.error || "Failed");
       }
     } catch (e: any) {
+      setWageSummaries((rows) =>
+        rows.map((r) =>
+          String(r.staffId) === staffId
+            ? { ...r, leaveDays: Math.max(0, (Number(r.leaveDays) || 0) - 1) }
+            : r,
+        ),
+      );
       Alert.alert("Error", e.message);
     } finally {
       setSavingLeave(false);
@@ -414,7 +507,7 @@ export default function StaffManagementScreen() {
                 refreshing={refreshing}
                 onRefresh={() => {
                   setRefreshing(true);
-                  loadData();
+                  loadData(true);
                 }}
                 colors={[colors.primary]}
               />
