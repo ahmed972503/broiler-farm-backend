@@ -397,6 +397,14 @@ export async function apiFetch<T = any>(
         } else if (normPath.includes("/vaccinations")) {
           invalidateApiCache("/api/vaccinations");
           invalidateApiCache("/api/dashboard");
+        } else if (normPath.includes("/staff")) {
+          // Leave/advance saves POST to /api/staff/attendance|advances.
+          // Without this, only that exact path was invalidated and the
+          // cached /api/staff/wages list kept showing pre-save values.
+          invalidateApiCache("/api/staff");
+          invalidateApiCache("/api/expenses");
+          invalidateApiCache("/api/dashboard");
+          invalidateApiCache("/api/reports");
         } else if (normPath.includes("/auth") || normPath.includes("/users")) {
           invalidateApiCache("/api/auth/users");
           invalidateApiCache("/api/sheds");
