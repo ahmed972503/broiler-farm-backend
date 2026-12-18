@@ -158,7 +158,7 @@ export function useFeedTransactionState({
               ...shedIssues.map((issue: any) => ({
                 id: issue._id || issue.id,
                 date: formatShortFeedDate(issue.date),
-                millParty: `Admin Issue (${issue.feedType || "grower"})`,
+                millParty: `Admin Issue (feed)`,
                 bags: Number(issue.bags) || 0,
                 vehicleNo: issue.notes || "Main Godown",
                 receivedBy: "Admin",

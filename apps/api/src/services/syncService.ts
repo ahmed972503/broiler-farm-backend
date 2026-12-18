@@ -207,7 +207,7 @@ export class SyncService {
       record = await DailyRecord.create({
         ...payload,
         ageInDays,
-        feedType: payload.feedType || "grower",
+        feedType: "feed",
         culls: payload.culls || 0,
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
@@ -438,6 +438,7 @@ export class SyncService {
 
     const issue = await FeedIssue.create({
       ...payload,
+      feedType: "feed",
       bagWeightKg,
       totalKg,
       issuedBy: userId,
@@ -446,7 +447,7 @@ export class SyncService {
 
     // Deduct from FeedStock
     await FeedStock.findOneAndUpdate(
-      { feedType: payload.feedType },
+      { feedType: "feed" },
       {
         $inc: { currentBags: -payload.bags, currentKg: -totalKg },
         $set: { lastUpdated: new Date() },
@@ -468,7 +469,7 @@ export class SyncService {
           ? "transfer_out"
           : payload.type || "transfer_out";
     const partyName = (payload.partyName || payload.party || "Local Transfer").trim();
-    const feedType = payload.feedType || "grower";
+    const feedType = "feed";
     const brand = payload.brand || payload.feedBrand || "Star Feed";
     const bagWeightKg = payload.bagWeightKg || 50;
     const bags = Number(payload.bags) || 0;

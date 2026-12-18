@@ -178,7 +178,20 @@ export class DashboardController {
         .sort({ dueDate: 1 });
 
       // 4. Feed Stock Status
-      const feedStocks = await FeedStock.find().sort({ feedType: 1 });
+      const rawFeedStocks = await FeedStock.find();
+      const feedStocks = [
+        {
+          feedType: "feed",
+          currentBags: rawFeedStocks.reduce(
+            (sum, st) => sum + (Number(st.currentBags) || 0),
+            0,
+          ),
+          currentKg: rawFeedStocks.reduce(
+            (sum, st) => sum + (Number(st.currentKg) || 0),
+            0,
+          ),
+        },
+      ];
 
       // 5. Financial Quick Summary
       const allExpenses = await Expense.find();

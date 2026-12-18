@@ -146,7 +146,11 @@ export const DEFAULT_FARM_SETTINGS: FarmSettings = {
   alertThresholds: DEFAULT_ALERT_THRESHOLDS,
 };
 
-export const FEED_TYPES = ["starter", "grower", "finisher"] as const;
+// Feed is managed as a single stock (owner decision 2026-12-18):
+// no starter/grower/finisher split. Legacy values are accepted by
+// schemas and normalized to "feed".
+export const FEED_TYPES = ["feed"] as const;
+export const LEGACY_FEED_TYPES = ["starter", "grower", "finisher"] as const;
 export const SHED_STATUSES = ["empty", "active", "cleaning"] as const;
 export const BATCH_STATUSES = ["active", "closed"] as const;
 export const LITTER_CONDITIONS = ["dry", "normal", "wet"] as const;

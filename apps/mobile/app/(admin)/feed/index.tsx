@@ -50,9 +50,7 @@ export default function FeedManagementScreen() {
   // Purchase modal/form
   const [showPurchaseForm, setShowPurchaseForm] = useState(false);
   const [supplier, setSupplier] = useState("National Feeds Ltd");
-  const [purchaseFeedType, setPurchaseFeedType] = useState<
-    "starter" | "grower" | "finisher"
-  >("grower");
+  const purchaseFeedType = "feed";
   const [purchaseBags, setPurchaseBags] = useState("100");
   const [ratePerBag, setRatePerBag] = useState("4200");
   const [amountPaid, setAmountPaid] = useState("420000");
@@ -61,9 +59,7 @@ export default function FeedManagementScreen() {
   // Issue modal/form
   const [showIssueForm, setShowIssueForm] = useState(false);
   const [issueShedId, setIssueShedId] = useState("");
-  const [issueFeedType, setIssueFeedType] = useState<
-    "starter" | "grower" | "finisher"
-  >("grower");
+  const issueFeedType = "feed";
   const [issueBags, setIssueBags] = useState("10");
   const [submittingIssue, setSubmittingIssue] = useState(false);
 
@@ -216,7 +212,7 @@ export default function FeedManagementScreen() {
       return;
     }
 
-    const currentTypeStock = stocks.find((s) => s.feedType === issueFeedType);
+    const currentTypeStock = ({ currentBags: stocks.reduce((sum, s) => sum + (Number(s.currentBags) || 0), 0) });
     const availableBags = currentTypeStock?.currentBags || 0;
     const requestedBags = parseFloat(issueBags) || 0;
 
@@ -304,7 +300,7 @@ export default function FeedManagementScreen() {
   };
 
   const currentAvailableForIssue =
-    stocks.find((s) => s.feedType === issueFeedType)?.currentBags || 0;
+    ({ currentBags: stocks.reduce((sum, s) => sum + (Number(s.currentBags) || 0), 0) })?.currentBags || 0;
 
   if (loading && stocks.length === 0) {
     return (
@@ -411,45 +407,6 @@ export default function FeedManagementScreen() {
             placeholder="e.g. National Feeds Ltd"
           />
 
-          {/* Feed Type Selector */}
-          <Text
-            style={{
-              color: colors.text,
-              fontSize: 13,
-              fontWeight: "600",
-              marginBottom: 6,
-            }}
-          >
-            {tx("Feed Type:", "Khorak Ki Qisam:")}
-          </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {(["starter", "grower", "finisher"] as const).map((type) => (
-              <TouchableOpacity
-                key={type}
-                onPress={() => setPurchaseFeedType(type)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor:
-                      purchaseFeedType === type ? colors.primary : colors.surface,
-                    borderColor:
-                      purchaseFeedType === type ? colors.primary : colors.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: purchaseFeedType === type ? colors.white : colors.text,
-                    fontSize: 12,
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {type}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
 
           <View style={{ flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1 }}>
@@ -575,48 +532,6 @@ export default function FeedManagementScreen() {
             })}
           </View>
 
-          {/* Feed Type Selector */}
-          <Text
-            style={{
-              color: colors.text,
-              fontSize: 13,
-              fontWeight: "600",
-              marginBottom: 6,
-            }}
-          >
-            {tx("Feed Type to Dispatch:", "Bheji Janay Wali Feed:")}
-          </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {(["starter", "grower", "finisher"] as const).map((type) => {
-              const typeStock = stocks.find((st) => st.feedType === type)?.currentBags || 0;
-              return (
-                <TouchableOpacity
-                  key={type}
-                  onPress={() => setIssueFeedType(type)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor:
-                        issueFeedType === type ? colors.secondary : colors.surface,
-                      borderColor:
-                        issueFeedType === type ? colors.secondary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: issueFeedType === type ? colors.white : colors.text,
-                      fontSize: 12,
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                    }}
-                  >
-                    {type} ({typeStock} bags)
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
 
           {/* LIVE STOCK BADGE / WARNING BANNER */}
           <View
@@ -728,7 +643,7 @@ export default function FeedManagementScreen() {
                 }}
               >
                 <StatCard
-                  title={String(s.feedType || "FEED").toUpperCase()}
+                  title="FEED"
                   value={`${bags} ${tx("bags", "borian")}`}
                   subtitle={`= ${(Number(s.currentKg) || bags * 50).toLocaleString()} kg live stock`}
                   badgeLabel={
@@ -820,7 +735,7 @@ export default function FeedManagementScreen() {
                     <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                       <Badge
                         size="sm"
-                        label={(p.feedType || "grower").toUpperCase()}
+                        label="FEED"
                         variant="neutral"
                         style={{ alignSelf: "center" }}
                       />
@@ -937,7 +852,7 @@ export default function FeedManagementScreen() {
                       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                         <Badge
                           size="sm"
-                          label={(i.feedType || "grower").toUpperCase()}
+                          label="FEED"
                           variant="neutral"
                           style={{ alignSelf: "center" }}
                         />

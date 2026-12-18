@@ -265,9 +265,9 @@ const DailyRecordSchema = new Schema<IDailyRecord>(
     customColumnES: { type: Number, default: null },
     feedType: {
       type: String,
-      enum: ["starter", "grower", "finisher"],
+      enum: ["feed", "starter", "grower", "finisher"],
       required: true,
-      default: "grower",
+      default: "feed",
     },
     waterLiters: { type: Number, required: true, min: 0, default: 0 },
     minTemp: { type: Number, required: true, default: 24 },
@@ -550,7 +550,7 @@ const FeedPurchaseSchema = new Schema<IFeedPurchase>(
     invoiceNo: { type: String, default: "" },
     feedType: {
       type: String,
-      enum: ["starter", "grower", "finisher"],
+      enum: ["feed", "starter", "grower", "finisher"],
       required: true,
     },
     bags: { type: Number, required: true, min: 1 },
@@ -603,7 +603,7 @@ const FeedIssueSchema = new Schema<IFeedIssue>(
     },
     feedType: {
       type: String,
-      enum: ["starter", "grower", "finisher"],
+      enum: ["feed", "starter", "grower", "finisher"],
       required: true,
     },
     bags: { type: Number, required: true, min: 0.1 },
@@ -630,7 +630,7 @@ const FeedStockSchema = new Schema<IFeedStock>(
   {
     feedType: {
       type: String,
-      enum: ["starter", "grower", "finisher"],
+      enum: ["feed", "starter", "grower", "finisher"],
       required: true,
       unique: true,
     },
@@ -671,7 +671,7 @@ const FeedTransferSchema = new Schema<IFeedTransfer>(
     brand: { type: String, required: true },
     feedType: {
       type: String,
-      enum: ["starter", "grower", "finisher"],
+      enum: ["feed", "starter", "grower", "finisher"],
       required: true,
     },
     bags: { type: Number, required: true, min: 0.1 },

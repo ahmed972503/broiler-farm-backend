@@ -141,7 +141,10 @@ export const CreateDailyRecordSchema = z.object({
   liftedBirds: z.number().int().min(0).default(0),
   // Unconfirmed paper column "E.S"
   customColumnES: z.number().optional().nullable(),
-  feedType: z.enum(FEED_TYPES).default("grower"),
+  feedType: z
+    .enum(["feed", "starter", "grower", "finisher"])
+    .default("feed")
+    .transform(() => "feed" as const),
   waterLiters: z
     .number()
     .min(0, "Water consumed cannot be negative")
@@ -263,7 +266,10 @@ export const CreateFeedTransferSchema = z.object({
   brand: z
     .string()
     .min(2, "Feed brand is required (e.g. Star Feed, Chenab Feed)"),
-  feedType: z.enum(FEED_TYPES),
+  feedType: z
+    .enum(["feed", "starter", "grower", "finisher"])
+    .default("feed")
+    .transform(() => "feed" as const),
   bags: z.number().positive("Bags count must be positive"),
   bagWeightKg: z.number().positive().default(50.0),
   notes: z.string().optional(),
@@ -276,7 +282,10 @@ export const CreateFeedPurchaseSchema = z.object({
   supplier: z.string().min(2, "Supplier name is required"),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
   invoiceNo: z.string().optional(),
-  feedType: z.enum(FEED_TYPES),
+  feedType: z
+    .enum(["feed", "starter", "grower", "finisher"])
+    .default("feed")
+    .transform(() => "feed" as const),
   bags: z.number().int().positive("Bags count must be positive"),
   bagWeightKg: z.number().positive().default(50.0),
   ratePerBag: z.number().positive("Rate per bag in PKR must be positive"),
@@ -290,7 +299,10 @@ export const CreateFeedIssueSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
   shedId: z.string().min(1, "Shed ID is required"),
   batchId: z.string().min(1, "Batch ID is required"),
-  feedType: z.enum(FEED_TYPES),
+  feedType: z
+    .enum(["feed", "starter", "grower", "finisher"])
+    .default("feed")
+    .transform(() => "feed" as const),
   bags: z.number().min(0.5, "Minimum 0.5 bag"),
   bagWeightKg: z.number().positive().default(50.0),
   issuedTo: z.string().optional(),

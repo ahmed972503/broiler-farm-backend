@@ -306,9 +306,7 @@ export default function DailyEntryScreen() {
   const [registerRows, setRegisterRows] = useState<any[]>([]);
 
   // starter/grower/finisher UI disabled via WORKER_FEED_TYPE_SELECTOR_ENABLED
-  const [feedType, setFeedType] = useState<"starter" | "grower" | "finisher">(
-    "grower",
-  );
+  const feedType = "feed";
   const [waterLiters, setWaterLiters] = useState("600");
   const [minTemp, setMinTemp] = useState("24.0");
   const [maxTemp, setMaxTemp] = useState("30.5");
@@ -925,10 +923,10 @@ export default function DailyEntryScreen() {
               {/* Feed Type Selector (starter/grower/finisher) — COMMENTED OUT when WORKER_FEED_TYPE_SELECTOR_ENABLED=false */}
               {WORKER_FEED_TYPE_SELECTOR_ENABLED ? (
               <View style={styles.selectorRow}>
-                {(["starter", "grower", "finisher"] as const).map((type) => (
+                {(["feed"] as const).map((type) => (
                   <TouchableOpacity
                     key={type}
-                    onPress={() => setFeedType(type)}
+                    onPress={() => {}}
                     style={[
                       styles.typeChip,
                       {

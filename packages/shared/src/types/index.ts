@@ -81,7 +81,7 @@ export interface Batch {
 }
 
 export type LitterCondition = "dry" | "normal" | "wet";
-export type FeedType = "starter" | "grower" | "finisher";
+export type FeedType = "feed";
 
 export interface DailyRecord {
   id: string;

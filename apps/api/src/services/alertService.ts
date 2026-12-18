@@ -234,8 +234,8 @@ export class AlertService {
       await this.raiseAlert({
         type: "low_feed_stock",
         severity: feed.currentBags <= 5 ? "critical" : "warning",
-        title: `Low Feed Stock: ${feed.feedType.toUpperCase()}`,
-        message: `${feed.feedType.toUpperCase()} feed stock is down to ${feed.currentBags} bags (Reorder threshold: ${feed.reorderThresholdBags} bags). Order fresh shipment.`,
+        title: `Low Feed Stock`,
+        message: `Feed stock is down to ${feed.currentBags} bags (Reorder threshold: ${feed.reorderThresholdBags} bags). Order fresh shipment.`,
       });
     }
 

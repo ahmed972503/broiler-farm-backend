@@ -43,7 +43,7 @@ export default function FeedBagsSheetsScreen() {
 
   const [date, setDate] = useState(getTodayISO());
   const [supplier, setSupplier] = useState("");
-  const [feedType, setFeedType] = useState<string>(FEED_TYPES[0] || "starter");
+  const [feedType, setFeedType] = useState<string>(FEED_TYPES[0] || "feed");
   const [bags, setBags] = useState("");
   const [rate, setRate] = useState("");
   const [notes, setNotes] = useState("");

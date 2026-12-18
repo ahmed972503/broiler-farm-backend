@@ -17,7 +17,21 @@ export class FeedController {
   static async getStock(_req: AuthRequest, res: Response): Promise<void> {
     try {
       const stocks = await FeedStock.find();
-      res.json({ success: true, data: stocks });
+      // Single feed stock: aggregate any legacy starter/grower/finisher rows.
+      const totalBags = stocks.reduce((sum, st) => sum + (Number(st.currentBags) || 0), 0);
+      const totalKg = stocks.reduce((sum, st) => sum + (Number(st.currentKg) || 0), 0);
+      res.json({
+        success: true,
+        data: [
+          {
+            feedType: "feed",
+            currentBags: totalBags,
+            currentKg: totalKg,
+            reorderThresholdBags: stocks[0]?.reorderThresholdBags ?? 20,
+            bagWeightKg: stocks[0]?.bagWeightKg ?? 50,
+          },
+        ],
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -29,7 +43,6 @@ export class FeedController {
         supplier,
         date,
         invoiceNo,
-        feedType,
         bags,
         bagWeightKg = 50,
         ratePerBag,
@@ -37,6 +50,7 @@ export class FeedController {
         amountPaid = 0,
         notes,
       } = req.body;
+      const feedType = "feed";
       const totalKg = bagsToKg(bags, bagWeightKg);
       const totalAmount = roundTo(bags * ratePerBag, 2);
       const balanceAmount = roundTo(Math.max(0, totalAmount - amountPaid), 2);
@@ -45,7 +59,6 @@ export class FeedController {
         supplier,
         date,
         invoiceNo,
-        feedType,
         bags,
         bagWeightKg,
         totalKg,
@@ -72,7 +85,7 @@ export class FeedController {
         category: "feed",
         amount: totalAmount,
         date,
-        description: `Feed purchase: ${bags} bags (${feedType}) from ${supplier}`,
+        description: `Feed purchase: ${bags} bags from ${supplier}`,
         paymentMethod: paymentStatus === "paid" ? "cash" : "bank_transfer",
         paidTo: supplier,
         receiptNo: invoiceNo,
@@ -103,7 +116,6 @@ export class FeedController {
         date,
         shedId,
         batchId,
-        feedType,
         bags,
         bagWeightKg = 50,
         issuedTo,
@@ -119,13 +131,17 @@ export class FeedController {
         return;
       }
 
-      // Stock check: Cannot issue more bags than available in warehouse stock
-      const currentStock = await FeedStock.findOne({ feedType });
-      const availableBags = currentStock?.currentBags || 0;
+      const feedType = "feed";
+      // Stock check against total feed (legacy type rows included)
+      const allStocks = await FeedStock.find();
+      const availableBags = allStocks.reduce(
+        (sum, st) => sum + (Number(st.currentBags) || 0),
+        0,
+      );
       if (availableBags < bags) {
         res.status(400).json({
           success: false,
-          error: `Warehouse mein ${feedType} feed ke sirf ${availableBags} bags mojood hain! Aap ${bags} bags transfer kar rahe hain. Pehle feed purchase delivery darj karein phir shed ko transfer hogi.`,
+          error: `Warehouse mein feed ke sirf ${availableBags} bags mojood hain! Aap ${bags} bags transfer kar rahe hain. Pehle feed purchase delivery darj karein phir shed ko transfer hogi.`,
         });
         return;
       }
@@ -136,7 +152,6 @@ export class FeedController {
         date,
         shedId,
         batchId,
-        feedType,
         bags,
         bagWeightKg,
         totalKg,
@@ -226,19 +241,22 @@ export class FeedController {
         partyName,
         type,
         brand,
-        feedType,
         bags,
         bagWeightKg = 50,
         notes,
       } = req.body;
 
+      const feedType = "feed";
       if (type === "transfer_out") {
-        const currentStock = await FeedStock.findOne({ feedType });
-        const availableBags = currentStock?.currentBags || 0;
+        const allStocks = await FeedStock.find();
+        const availableBags = allStocks.reduce(
+          (sum, st) => sum + (Number(st.currentBags) || 0),
+          0,
+        );
         if (availableBags < bags) {
           res.status(400).json({
             success: false,
-            error: `Warehouse mein ${feedType} feed ke sirf ${availableBags} bags mojood hain! Transfer out ke liye stock na-kafi hai. Pehle feed purchase karein.`,
+            error: `Warehouse mein feed ke sirf ${availableBags} bags mojood hain! Transfer out ke liye stock na-kafi hai. Pehle feed purchase karein.`,
           });
           return;
         }
@@ -249,7 +267,6 @@ export class FeedController {
         partyName: partyName.trim(),
         type,
         brand,
-        feedType,
         bags,
         bagWeightKg,
         notes,

@@ -84,7 +84,7 @@ export function useSaveHandlers({
       await OfflineStore.enqueueMutation("FEED_TRANSFER", "CREATE", {
         type: feedState.transType === "in" ? "transfer_in" : "transfer_out",
         partyName: feedState.partyName.trim(),
-        feedType: "grower",
+        feedType: "feed",
         brand: "Star Feed",
         bags: numBags,
         bagWeightKg: 50,
