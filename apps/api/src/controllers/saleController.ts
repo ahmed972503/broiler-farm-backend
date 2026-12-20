@@ -108,28 +108,10 @@ export class SaleController {
       if (req.query.shedId) query.shedId = req.query.shedId;
       if (req.query.buyerName) query.buyerName = req.query.buyerName;
 
-      let sales = await Sale.find(query)
-        .populate("batchId", "batchNumber")
-        .populate("shedId", "name shedNumber")
-        .populate("createdBy", "name username")
-        .sort({ date: -1 });
-
-      // Sync sale balances with Buyer Khata payments before returning
-      const buyerNames = Array.from(
-        new Set(
-          (sales as any[])
-            .map((s) => String(s.buyerName || "").trim())
-            .filter(Boolean),
-        ),
-      );
-      if (buyerNames.length) {
-        await Promise.all(buyerNames.map((n) => recalculateBuyerSaleBalances(n)));
-      }
-
-      // Fix duplicate Lot #1 left by older Khata/Sales creates
-      await ensureUniqueLotNumbers(sales as any[]);
-
-      sales = await Sale.find(query)
+      // Read-only: balances/lot numbers are maintained on sale
+      // create/payment/delete. Recalculating + saving on every GET
+      // made this endpoint take seconds.
+      const sales = await Sale.find(query)
         .populate("batchId", "batchNumber")
         .populate("shedId", "name shedNumber")
         .populate("createdBy", "name username")
@@ -301,7 +283,10 @@ export class SaleController {
         return;
       }
 
-      const dailyRecords = await DailyRecord.find({ batchId });
+      const [dailyRecords, sales] = await Promise.all([
+        DailyRecord.find({ batchId }),
+        Sale.find({ batchId }),
+      ]);
       const totalMortality = dailyRecords.reduce(
         (sum, r) => sum + (r.mortality24h || r.mortalityCount || 0),
         0,
@@ -311,20 +296,15 @@ export class SaleController {
         0,
       );
 
-      const sales = await Sale.find({ batchId });
       const totalLifted = sales.reduce((sum, s) => sum + (s.birdsSold || 0), 0);
       const totalWeightSoldKg = roundTo(
         sales.reduce((sum, s) => sum + s.totalLiveWeightKg, 0),
         2,
       );
 
-      const latestRecord = await DailyRecord.findOne({ batchId }).sort({
-        date: -1,
-      });
       // Same formula everywhere: placed - mortality - lifted,
       // culls not deducted. Stored closingBirds may predate the rule.
       void totalCulls;
-      void latestRecord;
       const reportedRemaining = Math.max(
         0,
         batch.chicksPlaced - totalMortality - totalLifted,

@@ -21,7 +21,7 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, subscribeToApiCache } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 
 function fmt(n: number) {
@@ -84,10 +84,7 @@ export default function BuyerKhataSheetScreen() {
 
   const loadBuyers = async () => {
     try {
-      const res = await apiFetch("/api/sheets/buyers", {
-        forceRefresh: true,
-        skipCache: true,
-      });
+      const res = await apiFetch("/api/sheets/buyers");
       if (res.success) setBuyers(res.data || []);
     } catch (e) {
       console.warn(e);
@@ -99,7 +96,7 @@ export default function BuyerKhataSheetScreen() {
 
   const loadFlocks = async () => {
     try {
-      const res = await apiFetch("/api/sheets/flocks", { forceRefresh: true });
+      const res = await apiFetch("/api/sheets/flocks");
       if (res.success) {
         const list = (res.data || []).map((f: any) => ({
           ...f,
@@ -146,6 +143,11 @@ export default function BuyerKhataSheetScreen() {
   useEffect(() => {
     loadBuyers();
     loadFlocks();
+    // Cache-first load: background refresh updates the list when it lands
+    const unsubBuyers = subscribeToApiCache("/api/sheets/buyers", (data) => {
+      if (data) setBuyers(data || []);
+    });
+    return unsubBuyers;
   }, []);
 
   const openBuyer = async (name: string) => {

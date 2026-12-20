@@ -82,10 +82,11 @@ export default function SalesScreen() {
 
   const loadData = async () => {
     try {
-      const salesRes = await apiFetch("/api/sales");
+      const [salesRes, shedRes] = await Promise.all([
+        apiFetch("/api/sales"),
+        apiFetch("/api/sheds"),
+      ]);
       if (salesRes.success && salesRes.data) setSales(salesRes.data);
-
-      const shedRes = await apiFetch("/api/sheds");
       if (shedRes.success && shedRes.data) {
         setSheds(shedRes.data);
         const activeShed = shedRes.data[0];
