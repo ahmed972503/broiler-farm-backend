@@ -159,9 +159,6 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
         culls: 0,
         feedUsedBags: 6,
         feedType: "starter",
-        waterLiters: 400,
-        minTemp: 24,
-        maxTemp: 30,
         litterCondition: "normal",
       });
 
@@ -182,9 +179,6 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
         culls: 1,
         feedUsedBags: 7,
         feedType: "starter",
-        waterLiters: 450,
-        minTemp: 23.5,
-        maxTemp: 29.5,
         litterCondition: "normal",
       });
 
@@ -204,9 +198,6 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
       feedUsedBags: 5,
       feedUsedKg: 250,
       feedType: "starter",
-      waterLiters: 300,
-      minTemp: 24,
-      maxTemp: 31,
       litterCondition: "normal",
       isLocked: true,
       createdBy: workerUserId as any,
@@ -282,9 +273,6 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
       feedUsedBags: 4,
       feedUsedKg: 200,
       feedType: "starter",
-      waterLiters: 300,
-      minTemp: 24,
-      maxTemp: 31,
       litterCondition: "normal",
       isLocked: false,
       createdBy: adminUserId as any,

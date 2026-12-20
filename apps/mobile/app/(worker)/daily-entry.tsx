@@ -308,9 +308,6 @@ export default function DailyEntryScreen() {
 
   // starter/grower/finisher UI disabled via WORKER_FEED_TYPE_SELECTOR_ENABLED
   const feedType = "feed";
-  const [waterLiters, setWaterLiters] = useState("600");
-  const [minTemp, setMinTemp] = useState("24.0");
-  const [maxTemp, setMaxTemp] = useState("30.5");
   const [litter, setLitter] = useState<"dry" | "normal" | "wet">("normal");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
@@ -622,9 +619,6 @@ export default function DailyEntryScreen() {
       closingBirds: numClosingBirds,
       customColumnES: numEsCol > 0 ? numEsCol : null,
       feedType,
-      waterLiters: parseFloat(waterLiters) || 0,
-      minTemp: parseFloat(minTemp) || 24,
-      maxTemp: parseFloat(maxTemp) || 30,
       litterCondition: litter,
       notes: notes.trim(),
       clientUpdatedAt: new Date().toISOString(),
@@ -1304,45 +1298,7 @@ export default function DailyEntryScreen() {
                   keyboardType="numeric"
                 />
               </View>
-              {/* COMMENTED OUT when WORKER_DAILY_EXTRA_FIELDS_ENABLED=false — Water Consumed */}
-              {WORKER_DAILY_EXTRA_FIELDS_ENABLED ? (
-              <View style={{ flex: 1 }}>
-                <Input
-                  testID="water-liters-input"
-                  label={tx("Water Consumed", "Paani Ki Miqdaar")}
-                  placeholder="600"
-                  value={waterLiters}
-                  onChangeText={setWaterLiters}
-                  keyboardType="numeric"
-                  suffix={tx("L", "Litre")}
-                />
-              </View>
-              ) : null}
             </View>
-
-            {/* COMMENTED OUT when WORKER_DAILY_EXTRA_FIELDS_ENABLED=false — Min/Max Temp */}
-            {WORKER_DAILY_EXTRA_FIELDS_ENABLED ? (
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  testID="min-temp-input"
-                  label={tx("Min Temp (°C)", "Kam Tareen Temp (°C)")}
-                  value={minTemp}
-                  onChangeText={setMinTemp}
-                  keyboardType="numeric"
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Input
-                  testID="max-temp-input"
-                  label={tx("Max Temp (°C)", "Ziada Tareen Temp (°C)")}
-                  value={maxTemp}
-                  onChangeText={setMaxTemp}
-                  keyboardType="numeric"
-                />
-              </View>
-            </View>
-            ) : null}
 
             <Input
               testID="daily-notes-input"

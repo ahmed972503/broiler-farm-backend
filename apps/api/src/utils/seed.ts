@@ -525,9 +525,6 @@ export async function seedDatabase() {
       const dailyMortality = Math.floor(Math.random() * 4) + 1;
       const dailyCulls = age % 5 === 0 ? 1 : 0;
 
-      const minTemp = roundTo(23 + Math.random() * 2, 1);
-      const maxTemp = roundTo(29 + Math.random() * 3, 1);
-
       await DailyRecord.create({
         batchId: batch._id,
         shedId: cfg.shed._id,
@@ -538,9 +535,6 @@ export async function seedDatabase() {
         feedUsedBags: feedBags,
         feedUsedKg: dailyFeedKg,
         feedType,
-        waterLiters: roundTo(dailyFeedKg * 2.2, 0),
-        minTemp,
-        maxTemp,
         litterCondition: "normal",
         isLocked: recordDateStr < today.toISOString().split("T")[0],
         createdBy: cfg.worker._id,

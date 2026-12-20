@@ -24,7 +24,7 @@ export const WORKER_STOCK_INOUT_ENABLED = true;
 export const WORKER_FEED_TYPE_SELECTOR_ENABLED = false;
 
 /**
- * Worker Daily Entry → Water Consumed, Min/Max Temp, Catching & Sales Calculation.
+ * Worker Daily Entry → Catching & Sales Calculation.
  * Set true to restore. Code kept; see docs/WORKER_COMMENTED_FEATURES.md
  */
 export const WORKER_DAILY_EXTRA_FIELDS_ENABLED = false;

@@ -145,20 +145,6 @@ export const CreateDailyRecordSchema = z.object({
     .enum(["feed", "starter", "grower", "finisher"])
     .default("feed")
     .transform(() => "feed" as const),
-  waterLiters: z
-    .number()
-    .min(0, "Water consumed cannot be negative")
-    .default(0),
-  minTemp: z
-    .number()
-    .min(0)
-    .max(60, "Temperature realistic range 0-60 C")
-    .default(24),
-  maxTemp: z
-    .number()
-    .min(0)
-    .max(60, "Temperature realistic range 0-60 C")
-    .default(30),
   litterCondition: z.enum(LITTER_CONDITIONS).default("normal"),
   notes: z.string().optional(),
   photoUrl: z.string().optional(),
@@ -514,8 +500,6 @@ export const UpdateFarmSettingsSchema = z.object({
       stockShortageAlert: z.boolean().optional(),
       missedShiftEntryAlert: z.boolean().optional(),
       lowFeedStockBags: z.number().int().positive().optional(),
-      tempMinCelsius: z.number().optional(),
-      tempMaxCelsius: z.number().optional(),
       medicineExpiryWarningDays: z.number().int().positive().optional(),
       paymentOverdueDays: z.number().int().positive().optional(),
     })

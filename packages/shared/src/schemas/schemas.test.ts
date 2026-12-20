@@ -108,25 +108,19 @@ describe("Zod Schemas Validation Tests", () => {
       culls: 1,
       feedUsedBags: 8.5,
       feedType: "grower",
-      waterLiters: 650,
-      minTemp: 24.5,
-      maxTemp: 31.0,
       litterCondition: "normal",
     });
     expect(valid.success).toBe(true);
 
-    const invalidTemp = CreateDailyRecordSchema.safeParse({
+    const invalidRecord = CreateDailyRecordSchema.safeParse({
       batchId: "batch-1",
       shedId: "shed-1",
       date: "2026-03-15",
-      mortalityCount: -1,
+      mortalityCount: -1, // Mortality cannot be negative
       feedUsedBags: 5,
       feedType: "grower",
-      waterLiters: 500,
-      minTemp: 90, // Out of realistic broiler range
-      maxTemp: 100,
     });
-    expect(invalidTemp.success).toBe(false);
+    expect(invalidRecord.success).toBe(false);
   });
 
   it("validates CreateWeightRecordSchema correctly", () => {
@@ -326,9 +320,6 @@ describe("Zod Schemas Validation Tests", () => {
       liftedBirds: 0,
       customColumnES: 12.5,
       feedType: "starter",
-      waterLiters: 1800,
-      minTemp: 22,
-      maxTemp: 31,
       litterCondition: "normal",
       shift: "full",
     });

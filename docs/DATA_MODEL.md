@@ -88,9 +88,6 @@ erDiagram
 - **Paper Register Custom Column**:
   - `customColumnES`: `Number | null` (Admin-configurable column, excluded from automated formulas until assigned)
 - **Environment**:
-  - `waterLiters`: `Number`
-  - `minTemp`: `Number` (°C)
-  - `maxTemp`: `Number` (°C)
   - `litterCondition`: `'dry' | 'normal' | 'wet'`
   - `notes`: `String`
 - `isLocked`: `Boolean` (Locked after shift/day, editable via admin unlock)
@@ -156,5 +153,3 @@ erDiagram
   - `mortalitySpikePercentDaily`: `Number` (default: 1.0%)
   - `mortalityWeeklyPercent`: `Number` (default: 3.5%)
   - `lowFeedStockBags`: `Number` (default: 20)
-  - `tempMinCelsius`: `Number`
-  - `tempMaxCelsius`: `Number`

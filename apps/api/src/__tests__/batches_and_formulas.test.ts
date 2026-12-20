@@ -124,9 +124,6 @@ describe("Batch Lifecycle & Pure Business Formulas Integration Tests", () => {
         culls: 2,
         feedUsedBags: 6,
         feedType: "starter",
-        waterLiters: 250,
-        minTemp: 28,
-        maxTemp: 33,
         litterCondition: "normal",
       });
 
@@ -141,9 +138,6 @@ describe("Batch Lifecycle & Pure Business Formulas Integration Tests", () => {
         culls: 1,
         feedUsedBags: 8,
         feedType: "starter",
-        waterLiters: 300,
-        minTemp: 27,
-        maxTemp: 32,
         litterCondition: "normal",
       });
 
@@ -158,9 +152,6 @@ describe("Batch Lifecycle & Pure Business Formulas Integration Tests", () => {
         culls: 2,
         feedUsedBags: 10,
         feedType: "starter",
-        waterLiters: 350,
-        minTemp: 27,
-        maxTemp: 32,
         litterCondition: "normal",
       });
 

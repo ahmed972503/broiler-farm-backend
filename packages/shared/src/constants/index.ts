@@ -121,8 +121,6 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
   stockShortageAlert: true, // Flag when closing stock != expected stock
   missedShiftEntryAlert: true, // Flag missing DAY or NIGHT shift records
   lowFeedStockBags: 20, // Warning if feed stock drops below 20 bags
-  tempMinCelsius: 20.0, // Broiler comfort range lower limit
-  tempMaxCelsius: 34.0, // Broiler heat stress risk upper limit
   medicineExpiryWarningDays: 30, // 30 days before medicine expiration
   paymentOverdueDays: 14, // Pending balance overdue warning
 };

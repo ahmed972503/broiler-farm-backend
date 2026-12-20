@@ -99,7 +99,7 @@ export default function AlertsCenterScreen() {
     return (
       <LoadingScreen
         message={tx("Loading Farm Alerts...", "Farm Alerts Load Ho Rahay Hain...")}
-        subMessage={tx("Checking mortality spikes, feed shortages and temperature anomalies", "Amwaat, khorak aur darja-e-hararat ki checking...")}
+        subMessage={tx("Checking mortality spikes and feed shortages", "Amwaat aur khorak ki checking...")}
       />
     );
   }

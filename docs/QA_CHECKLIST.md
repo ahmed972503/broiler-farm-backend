@@ -31,7 +31,7 @@ This quality assurance document covers comprehensive test scenarios across all 1
 ## 3. Worker Daily Record & Offline Sync Flow (Module 4)
 
 - [x] **TC-WRK-01**: Worker Today screen displays current shed name, flock age, and big "Add Daily Entry" button.
-- [x] **TC-WRK-02**: Worker submits daily entry (Mortality, Feed Bags, Feed Type, Temp, Litter) in <60 seconds.
+- [x] **TC-WRK-02**: Worker submits daily entry (Mortality, Feed Bags, Feed Type, Litter) in <60 seconds.
 - [x] **TC-WRK-03**: Completed entry displays green checkmark badge on Today screen.
 - [x] **TC-WRK-04**: **Offline Simulation**: Turn off Wi-Fi/Data -> submit entry -> entry saves locally -> banner shows `Offline Mode - 1 Pending Write`.
 - [x] **TC-WRK-05**: **Reconnection**: Turn on internet -> tap "Tap to Sync" -> mutation syncs to server -> banner turns green `All changes synced`.

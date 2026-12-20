@@ -13,8 +13,6 @@ This document records domain decisions, architectural choices, and operational a
     - _Mortality_: Murda Choozay / Mout (separate Day and Night shift counts)
     - _Cull_: Kamzor Choozay / Zaya
     - _Feed_: Daana / Khorak (bags in Day and Night shifts)
-    - _Water_: Paani (Liters)
-    - _Temperature_: Darja Hararat (Min / Max Celsius)
     - _Litter_: Bichauna (Dry / Khushk, Normal, Wet / Geela)
     - _Vaccine_: Teeka / Vaccine
     - _Weight_: Wazan (Sampled in Grams)

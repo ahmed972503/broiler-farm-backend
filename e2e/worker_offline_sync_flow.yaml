@@ -39,16 +39,8 @@ appId: com.broilerfarm.app
 - inputText: "8"
 
 - tapOn:
-    id: "input-min-temp"
-- inputText: "24.5"
-
-- tapOn:
-    id: "input-max-temp"
-- inputText: "31.0"
-
-- tapOn:
     id: "input-notes"
-- inputText: "Chicks active, good water intake"
+- inputText: "Chicks active"
 
 - tapOn: "Save Daily Entry"
 

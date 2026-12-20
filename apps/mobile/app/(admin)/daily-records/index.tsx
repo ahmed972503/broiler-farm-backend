@@ -87,13 +87,12 @@ export default function AdminDailyRecordsScreen() {
   // Calculations for summary stats
   const totalMortality = records.reduce((sum, r) => sum + (r.mortalityCount || 0), 0);
   const totalFeedBags = records.reduce((sum, r) => sum + (r.feedUsedBags || 0), 0);
-  const totalWater = records.reduce((sum, r) => sum + (r.waterLiters || 0), 0);
 
   if (loading && records.length === 0) {
     return (
       <LoadingScreen
         message={tx("Loading Daily Flock Register...", "Rozana Flock Khata Register Load Ho Raha Hai...")}
-        subMessage={tx("Fetching daily feed, mortality and environment logs", "Rozana feed, amwaat aur maholiyat ka record...")}
+        subMessage={tx("Fetching daily feed and mortality logs", "Rozana feed aur amwaat ka record...")}
       />
     );
   }
@@ -163,13 +162,6 @@ export default function AdminDailyRecordsScreen() {
             {totalFeedBags.toLocaleString()} {tx("Bags", "Borian")}
           </Text>
         </View>
-
-        <View style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: "600" }}>{tx("TOTAL WATER USED", "KUL PAANI")}</Text>
-          <Text style={{ fontSize: 20, fontWeight: "800", color: colors.primary, marginTop: 2 }}>
-            {totalWater.toLocaleString()} L
-          </Text>
-        </View>
       </View>
 
       {/* ========================================================================= */}
@@ -183,8 +175,6 @@ export default function AdminDailyRecordsScreen() {
               <Text style={[styles.headerCol, { width: 140, color: colors.textSecondary }]}>{tx("DATE & DAY", "TAREEKH AUR DIN")}</Text>
               <Text style={[styles.headerCol, { width: 110, textAlign: "center", color: colors.textSecondary }]}>{tx("MORTALITY", "MORTALITY")}</Text>
               <Text style={[styles.headerCol, { width: 130, textAlign: "center", color: colors.textSecondary }]}>{tx("FEED USED", "KHORAK")}</Text>
-              <Text style={[styles.headerCol, { width: 100, textAlign: "center", color: colors.textSecondary }]}>{tx("WATER", "PAANI")}</Text>
-              <Text style={[styles.headerCol, { width: 110, textAlign: "center", color: colors.textSecondary }]}>{tx("TEMP", "TEMPERATURE")}</Text>
               <Text style={[styles.headerCol, { flex: 1, minWidth: 180, color: colors.textSecondary }]}>{tx("DIAGNOSIS / NOTES", "TAFSEELAT / NOTES")}</Text>
               <Text style={[styles.headerCol, { width: 100, textAlign: "center", color: colors.textSecondary }]}>{tx("STATUS", "HALAT")}</Text>
             </View>
@@ -250,28 +240,14 @@ export default function AdminDailyRecordsScreen() {
                         </Text>
                       </View>
 
-                      {/* 4. Water */}
-                      <View style={{ width: 100, alignItems: "center", justifyContent: "center" }}>
-                        <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>
-                          {record.waterLiters ? `${record.waterLiters} L` : "-"}
-                        </Text>
-                      </View>
-
-                      {/* 5. Temp */}
-                      <View style={{ width: 110, alignItems: "center", justifyContent: "center" }}>
-                        <Text style={{ fontSize: 13, fontWeight: "600", color: colors.text }}>
-                          {record.minTemp ? `${record.minTemp}°-${record.maxTemp}°C` : "24°-30°C"}
-                        </Text>
-                      </View>
-
-                      {/* 6. Notes / Diagnosis */}
+                      {/* 4. Notes / Diagnosis */}
                       <View style={{ flex: 1, minWidth: 180, justifyContent: "center", paddingRight: 8 }}>
                         <Text style={{ fontSize: 12, color: colors.text, fontWeight: "500" }} numberOfLines={2}>
                           {record.notes || "Normal"}
                         </Text>
                       </View>
 
-                      {/* 7. Status & Unlock Action */}
+                      {/* 5. Status & Unlock Action */}
                       <View style={{ width: 100, alignItems: "center", justifyContent: "center" }}>
                         {record.isLocked ? (
                           <TouchableOpacity

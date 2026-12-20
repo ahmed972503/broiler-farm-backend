@@ -175,9 +175,6 @@ export class DashboardController {
             cumulativeMortality,
             mortalityPercent,
             feedConsumedTodayKg: todayRecord ? todayRecord.feedUsedKg : 0,
-            waterConsumedTodayLiters: todayRecord
-              ? todayRecord.waterLiters
-              : 0,
             latestAvgWeightGrams: latestWeightGrams,
             fcrEstimate,
             lastEntryTime: todayRecord

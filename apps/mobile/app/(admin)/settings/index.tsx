@@ -36,12 +36,6 @@ export default function SettingsScreen() {
   const [lowFeedBags, setLowFeedBags] = useState(
     cached?.alertThresholds?.lowFeedStockBags?.toString() || "20"
   );
-  const [minTemp, setMinTemp] = useState(
-    cached?.alertThresholds?.tempMinCelsius?.toString() || "20.0"
-  );
-  const [maxTemp, setMaxTemp] = useState(
-    cached?.alertThresholds?.tempMaxCelsius?.toString() || "34.0"
-  );
   const [medExpiryDays, setMedExpiryDays] = useState(
     cached?.alertThresholds?.medicineExpiryWarningDays?.toString() || "30"
   );
@@ -74,8 +68,6 @@ export default function SettingsScreen() {
           if (t.mortalitySpikePercentDaily)
             setMortalitySpike(t.mortalitySpikePercentDaily.toString());
           if (t.lowFeedStockBags) setLowFeedBags(t.lowFeedStockBags.toString());
-          if (t.tempMinCelsius) setMinTemp(t.tempMinCelsius.toString());
-          if (t.tempMaxCelsius) setMaxTemp(t.tempMaxCelsius.toString());
           if (t.medicineExpiryWarningDays)
             setMedExpiryDays(t.medicineExpiryWarningDays.toString());
           if (t.paymentOverdueDays)
@@ -103,8 +95,6 @@ export default function SettingsScreen() {
           alertThresholds: {
             mortalitySpikePercentDaily: parseFloat(mortalitySpike) || 0.8,
             lowFeedStockBags: parseInt(lowFeedBags, 10) || 20,
-            tempMinCelsius: parseFloat(minTemp) || 20,
-            tempMaxCelsius: parseFloat(maxTemp) || 34,
             medicineExpiryWarningDays: parseInt(medExpiryDays, 10) || 30,
             paymentOverdueDays: parseInt(paymentOverdueDays, 10) || 14,
           },
@@ -294,14 +284,6 @@ export default function SettingsScreen() {
             `${lowFeedBags} bags`,
           ],
           [
-            tx("Min Temp Alarm (°C)", "Kam Tareen Temp Alarm (°C)"),
-            `${minTemp} °C`,
-          ],
-          [
-            tx("Max Temp Alarm (°C)", "Ziada Tareen Temp Alarm (°C)"),
-            `${maxTemp} °C`,
-          ],
-          [
             tx("Medicine Expiry Warning Window", "Dawai Khatam Honay Ka Alert Window"),
             `${medExpiryDays} days`,
           ],
@@ -475,27 +457,6 @@ export default function SettingsScreen() {
           keyboardType="numeric"
           suffix="bags"
         />
-
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <View style={{ flex: 0.48 }}>
-            <Input
-              label={tx("Min Temp Alarm (°C)", "Kam Tareen Temp Alarm (°C)")}
-              value={minTemp}
-              onChangeText={setMinTemp}
-              keyboardType="decimal-pad"
-              suffix="°C"
-            />
-          </View>
-          <View style={{ flex: 0.48 }}>
-            <Input
-              label={tx("Max Temp Alarm (°C)", "Ziada Tareen Temp Alarm (°C)")}
-              value={maxTemp}
-              onChangeText={setMaxTemp}
-              keyboardType="decimal-pad"
-              suffix="°C"
-            />
-          </View>
-        </View>
 
         <Input
           label={tx("Medicine Expiry Warning Window", "Dawai Khatam Honay Ka Alert Window")}

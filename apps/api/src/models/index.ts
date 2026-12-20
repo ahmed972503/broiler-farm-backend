@@ -205,9 +205,6 @@ export interface IDailyRecord extends Document {
   liftedBirds?: number;
   customColumnES?: number | null;
   feedType: FeedType;
-  waterLiters: number;
-  minTemp: number;
-  maxTemp: number;
   litterCondition: LitterCondition;
   notes?: string;
   photoUrl?: string;
@@ -269,9 +266,6 @@ const DailyRecordSchema = new Schema<IDailyRecord>(
       required: true,
       default: "feed",
     },
-    waterLiters: { type: Number, required: true, min: 0, default: 0 },
-    minTemp: { type: Number, required: true, default: 24 },
-    maxTemp: { type: Number, required: true, default: 30 },
     litterCondition: {
       type: String,
       enum: ["dry", "normal", "wet"],
@@ -1001,7 +995,6 @@ const AlertSchema = new Schema<IAlert>({
       "vaccine_overdue",
       "low_feed_stock",
       "medicine_near_expiry",
-      "abnormal_temp",
       "pending_payment",
     ],
     required: true,
@@ -1070,8 +1063,6 @@ export interface IFarmSettings extends Document {
     stockShortageAlert: boolean;
     missedShiftEntryAlert: boolean;
     lowFeedStockBags: number;
-    tempMinCelsius: number;
-    tempMaxCelsius: number;
     medicineExpiryWarningDays: number;
     paymentOverdueDays: number;
   };
@@ -1103,8 +1094,6 @@ const FarmSettingsSchema = new Schema<IFarmSettings>(
       stockShortageAlert: { type: Boolean, default: true },
       missedShiftEntryAlert: { type: Boolean, default: true },
       lowFeedStockBags: { type: Number, default: 20 },
-      tempMinCelsius: { type: Number, default: 20.0 },
-      tempMaxCelsius: { type: Number, default: 34.0 },
       medicineExpiryWarningDays: { type: Number, default: 30 },
       paymentOverdueDays: { type: Number, default: 14 },
     },

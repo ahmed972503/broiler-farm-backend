@@ -78,9 +78,6 @@ Protected routes require the `Authorization: Bearer <accessToken>` header.
     "mortalityNightCause": "",
     "culls": 0,
     "customColumnES": 12,
-    "waterLiters": 600,
-    "minTemp": 24.5,
-    "maxTemp": 31.0,
     "litterCondition": "dry"
   }
   ```

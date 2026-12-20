@@ -56,8 +56,6 @@ export class AlertService {
         stockShortageAlert: true,
         missedShiftEntryAlert: true,
         lowFeedStockBags: 20,
-        tempMinCelsius: 20.0,
-        tempMaxCelsius: 34.0,
         medicineExpiryWarningDays: 30,
         paymentOverdueDays: 14,
       },
@@ -68,8 +66,6 @@ export class AlertService {
       stockShortageAlert: true,
       missedShiftEntryAlert: true,
       lowFeedStockBags: 20,
-      tempMinCelsius: 20.0,
-      tempMaxCelsius: 34.0,
       medicineExpiryWarningDays: 30,
       paymentOverdueDays: 14,
     };
@@ -200,21 +196,6 @@ export class AlertService {
           );
         }
 
-        // E. Check Abnormal Temperature
-        if (
-          todayRecord.minTemp < thresholds.tempMinCelsius ||
-          todayRecord.maxTemp > thresholds.tempMaxCelsius
-        ) {
-          await this.raiseAlert({
-            type: "abnormal_temp",
-            severity: "warning",
-            title: `Abnormal Temperature: Shed ${shed?.shedNumber || ""}`,
-            message: `Shed ${shed?.shedNumber} temperature recorded Min ${todayRecord.minTemp}°C / Max ${todayRecord.maxTemp}°C outside optimal range (${thresholds.tempMinCelsius}°C - ${thresholds.tempMaxCelsius}°C).`,
-            shedId: currentShedId,
-            shedNumber: shed?.shedNumber,
-            batchId: batch._id as any,
-          });
-        }
       }
     }
 

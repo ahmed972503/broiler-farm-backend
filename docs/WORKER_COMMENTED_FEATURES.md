@@ -55,17 +55,14 @@ Admin feed type (warehouse starter/grower/finisher stock) was **not** removed.
 
 ---
 
-## 3. Water / Temp / Catching calculator (`WORKER_DAILY_EXTRA_FIELDS_ENABLED = false`)
+## 3. Catching calculator (`WORKER_DAILY_EXTRA_FIELDS_ENABLED = false`)
 
 Disabled 2026-12-15 on worker Daily Entry form:
 
-- **Water Consumed**
-- **Min Temp (°C)** / **Max Temp (°C)**
 - Entire **Catching & Sales Calculation** block (Total Weight, Average Weight, Birds Sold formula)
 
 Flag: `WORKER_DAILY_EXTRA_FIELDS_ENABLED` in `apps/mobile/src/features/flags.ts`  
-File: `apps/mobile/app/(worker)/daily-entry.tsx`  
-Payload may still send default water/temp values for API compatibility; UI is hidden.
+File: `apps/mobile/app/(worker)/daily-entry.tsx`
 
 ---
 

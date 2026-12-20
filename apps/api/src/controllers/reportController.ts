@@ -127,9 +127,6 @@ export class ReportController {
         FeedBags: r.feedUsedBags,
         FeedKg: r.feedUsedKg,
         FeedType: r.feedType,
-        WaterLiters: r.waterLiters,
-        MinTemp: r.minTemp,
-        MaxTemp: r.maxTemp,
         Litter: r.litterCondition,
       }));
 

@@ -119,11 +119,8 @@ export interface DailyRecord {
   liftedBirds?: number; // Birds lifted today (if partial catching)
   // Custom Daily Column ("E.S" unconfirmed paper column)
   customColumnES?: number;
-  // Environment & Feed specs
+  // Feed specs
   feedType: FeedType;
-  waterLiters: number;
-  minTemp: number; // Celsius
-  maxTemp: number; // Celsius
   litterCondition: LitterCondition;
   notes?: string;
   photoUrl?: string;
@@ -525,7 +522,6 @@ export type AlertType =
   | "vaccine_overdue"
   | "low_feed_stock"
   | "medicine_near_expiry"
-  | "abnormal_temp"
   | "pending_payment";
 
 export type AlertSeverity = "info" | "warning" | "critical";
@@ -552,8 +548,6 @@ export interface AlertThresholds {
   stockShortageAlert: boolean;
   missedShiftEntryAlert: boolean;
   lowFeedStockBags: number;
-  tempMinCelsius: number;
-  tempMaxCelsius: number;
   medicineExpiryWarningDays: number;
   paymentOverdueDays: number;
 }
@@ -646,7 +640,6 @@ export interface ShedDashboardCard {
     cumulativeMortality: number;
     mortalityPercent: number;
     feedConsumedTodayKg: number;
-    waterConsumedTodayLiters: number;
     latestAvgWeightGrams?: number;
     fcrEstimate?: number;
     lastEntryTime?: string;

@@ -234,7 +234,7 @@ async function writeWorkerDoc() {
           h3("Constraints"),
           bullet("UI date picker nahi — aaj ki entry."),
           bullet("Active batch + assigned shed required."),
-          bullet("Extra fields (water/temp/catching calculator) feature-flag off hain."),
+          bullet("Extra fields (catching calculator) feature-flag off hain."),
           h3("Cannot"),
           bullet("Locked past records edit."),
           bullet("Closed batch pe save."),

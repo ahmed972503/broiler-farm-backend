@@ -234,8 +234,16 @@ export class SyncService {
               ) + 1,
             );
 
+      // Water/temperature tracking was removed entirely; strip those
+      // legacy keys so old app versions cannot re-write them into JSONB.
+      const {
+        waterLiters: _legacyWaterLiters,
+        minTemp: _legacyMinTemp,
+        maxTemp: _legacyMaxTemp,
+        ...dailyPayload
+      } = payload;
       record = await DailyRecord.create({
-        ...payload,
+        ...dailyPayload,
         ageInDays,
         feedType: "feed",
         culls: payload.culls || 0,
@@ -357,10 +365,6 @@ export class SyncService {
       if (payload.feedRemarks) record.feedRemarks = payload.feedRemarks;
       if (payload.customColumnES !== undefined)
         record.customColumnES = payload.customColumnES;
-      if (payload.waterLiters !== undefined)
-        record.waterLiters = payload.waterLiters;
-      if (payload.minTemp !== undefined) record.minTemp = payload.minTemp;
-      if (payload.maxTemp !== undefined) record.maxTemp = payload.maxTemp;
       if (payload.litterCondition)
         record.litterCondition = payload.litterCondition;
       if (payload.notes) record.notes = payload.notes;

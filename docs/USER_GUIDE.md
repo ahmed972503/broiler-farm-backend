@@ -55,9 +55,9 @@ Paper register ke 16 columns ko mobile screen par aasan aur tez tareeqay se desi
 
 - Agar farm munshi register mein "E.S" column likhta hai, to yahan number darj karein. Yeh number kisi formula ko kharab nahi karega.
 
-#### Step 6: Mahol (Paani, Temp, Bichauna)
+#### Step 6: Mahol (Bichauna)
 
-- Paani (Litre), Kam se kam aur Ziada se ziada temperature (°C), aur bichauna (Khushk, Mamool, Geela).
+- Bichauna (Khushk, Mamool, Geela).
 
 #### Step 7: Mehfooz Karein (Save Daily Entry)
 

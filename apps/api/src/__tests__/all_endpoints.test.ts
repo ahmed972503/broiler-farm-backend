@@ -39,8 +39,6 @@ describe("Comprehensive End-to-End API Integration & RBAC Tests", () => {
       alertThresholds: {
         mortalitySpikePercentDaily: 0.8,
         lowFeedStockBags: 20,
-        tempMinCelsius: 20.0,
-        tempMaxCelsius: 34.0,
         medicineExpiryWarningDays: 30,
         paymentOverdueDays: 14,
       },
@@ -174,9 +172,6 @@ describe("Comprehensive End-to-End API Integration & RBAC Tests", () => {
           culls: 1,
           feedUsedBags: 8,
           feedType: "starter",
-          waterLiters: 450,
-          minTemp: 24.0,
-          maxTemp: 31.0,
           litterCondition: "normal",
         });
       expect(res.status).toBe(201);
@@ -196,9 +191,6 @@ describe("Comprehensive End-to-End API Integration & RBAC Tests", () => {
           culls: 0,
           feedUsedBags: 5,
           feedType: "starter",
-          waterLiters: 400,
-          minTemp: 24.0,
-          maxTemp: 30.0,
           litterCondition: "normal",
         });
       expect(res.status).toBe(403);
@@ -556,9 +548,6 @@ describe("Comprehensive End-to-End API Integration & RBAC Tests", () => {
               feedUsedBags: 6,
               feedUsedKg: 300,
               feedType: "starter",
-              waterLiters: 400,
-              minTemp: 24.0,
-              maxTemp: 31.0,
               litterCondition: "normal",
             },
             clientTimestamp: new Date().toISOString(),
