@@ -1101,10 +1101,10 @@ export default function ReportsScreen() {
             </View>
             <View style={styles.cell}>
               <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 16 }}>
-                {reportData.metrics.mortalityRate}%
+                {(reportData.metrics.totalMortality ?? 0).toLocaleString()}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
-                Mortality Rate
+                Mortality (Birds)
               </Text>
             </View>
             <View style={styles.cell}>
@@ -1191,8 +1191,8 @@ export default function ReportsScreen() {
               <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
                 Placed: {Number(s.chicksPlaced || 0).toLocaleString()} · Live:{" "}
                 {Number(s.birdsRemaining || 0).toLocaleString()} · Mort:{" "}
-                {Number(s.cumulativeMortality || s.totalMortality || 0)} (
-                {Number(s.mortalityPercent || 0)}%) · Feed:{" "}
+                {Number(s.cumulativeMortality || s.totalMortality || 0)} ·
+                Feed:{" "}
                 {Number(s.feedConsumedKg || 0).toLocaleString()} kg · Age Day{" "}
                 {s.ageInDays || "—"}
               </Text>

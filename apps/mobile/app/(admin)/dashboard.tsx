@@ -568,7 +568,7 @@ export default function AdminDashboardScreen() {
                             fontSize: 15,
                           }}
                         >
-                          {batch.mortalityPercent}%
+                          {(batch.cumulativeMortality ?? 0).toLocaleString()}
                         </Text>
                         <Text style={{ color: colors.textMuted, fontSize: 10 }}>
                           Mortality

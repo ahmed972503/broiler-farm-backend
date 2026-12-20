@@ -166,15 +166,19 @@ export class AlertService {
         }
 
         // D. Check Day or Night Entry Missing Alert
+        // 0 bags in one shift is valid (e.g. Day 1 chicks eat very little),
+        // so only alert when no feed was logged for the whole day.
+        const totalShiftFeedBags =
+          (Number(todayRecord.feedUsedDayShiftBags) || 0) +
+          (Number(todayRecord.feedUsedNightShiftBags) || 0) +
+          (Number(todayRecord.feedUsedBags) || 0);
         if (
           thresholds.missedShiftEntryAlert &&
           todayRecord.shift !== "full" &&
-          (!todayRecord.feedUsedDayShiftBags ||
-            !todayRecord.feedUsedNightShiftBags)
+          totalShiftFeedBags <= 0
         ) {
-          const missingShift = !todayRecord.feedUsedDayShiftBags
-            ? "Day"
-            : "Night";
+          const missingShift =
+            todayRecord.shift === "night" ? "Day" : "Night";
           await this.raiseAlert({
             type: "missed_shift_entry",
             severity: "warning",
@@ -184,6 +188,16 @@ export class AlertService {
             shedNumber: shed?.shedNumber,
             batchId: batch._id as any,
           });
+        } else {
+          // Entry exists for today: clear any stale missed-shift alert
+          await Alert.updateMany(
+            {
+              type: "missed_shift_entry",
+              batchId: batch._id,
+              isResolved: false,
+            },
+            { isResolved: true, resolvedAt: new Date() },
+          );
         }
 
         // E. Check Abnormal Temperature
