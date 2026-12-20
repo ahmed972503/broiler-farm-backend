@@ -16,7 +16,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../../../theme";
-import { Card, Badge } from "../../../ui";
+import { Card, Badge, FormModal } from "../../../ui";
 import { getWorkerCategoryDetails } from "../helpers";
 import { NewExpenseFormCard } from "../forms";
 import EditExpenseModal from "../modals/EditExpenseModal";
@@ -523,7 +523,12 @@ export default function ExpenseSection({
         </View>
       </View>
 
-      {/* Quick Expense Logging Form */}
+      {/* Quick Expense Logging Form (POP-UP) */}
+      <FormModal
+        visible={showExpenseModal}
+        title={tx("Add Daily Expense", "Rozana Kharcha Darj Karein")}
+        onClose={() => setShowExpenseModal(false)}
+      >
       <NewExpenseFormCard
         visible={showExpenseModal}
         expCategory={expCategory}
@@ -544,6 +549,7 @@ export default function ExpenseSection({
         typography={typography}
         mode={mode}
       />
+      </FormModal>
 
       {/* Flock-wise summary chips */}
       {expenseView === "flock" ? (

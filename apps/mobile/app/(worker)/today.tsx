@@ -29,6 +29,7 @@ import {
   FeedBrandItem,
 } from "../../src/services/feedBrandService";
 import { styles } from "../../src/components/worker/today/styles/todayStyles";
+import { FormModal } from "../../src/components/ui";
 
 import {
   DailyRegisterRow,
@@ -145,6 +146,10 @@ export default function UserDashboardScreen() {
   // 3 Distinct Section Tabs: Feed, Chooza, Doctor
   const [activeTab, setActiveTab] = useState<"feed" | "chooza" | "doctor">("feed");
   const [refreshing, setRefreshing] = useState(false);
+  // Feed / Chooza calculation forms open as pop-ups (FormModal) from buttons
+  // on their sections; the tables stay on screen.
+  const [showFeedFormModal, setShowFeedFormModal] = useState(false);
+  const [showChoozaFormModal, setShowChoozaFormModal] = useState(false);
 
   // -------------------------------------------------------------------------
   // 1. DATA STATE & SEED RECORDS
@@ -489,6 +494,37 @@ export default function UserDashboardScreen() {
   } = editHandlers;
 
   // -------------------------------------------------------------------------
+  // POP-UP FORM SAVE WRAPPERS (close pop-up only on successful save)
+  // -------------------------------------------------------------------------
+  const handleSaveFeedCalculationFromModal = async () => {
+    // Mirror the save handler's validation (useSaveHandlers) so the pop-up
+    // only closes when the entry actually saves; on a validation error the
+    // handler shows its Alert and the form stays open with values intact.
+    const dayUsed = Math.max(0, numFeedDayUsed);
+    const nightUsed = Math.max(0, numFeedNightUsed);
+    const sfOpen = Math.max(0, numFeedSfOpen);
+    const inOutBags = Math.max(0, numFeedInOutBags);
+    const inDelta =
+      feedInOutType === "IN"
+        ? inOutBags
+        : feedInOutType === "OUT"
+          ? -inOutBags
+          : 0;
+    const willSave =
+      !(feedInOutType === "OUT" && inOutBags > sfOpen) &&
+      dayUsed + nightUsed <= sfOpen + inDelta;
+    await handleSaveFeedCalculation();
+    if (willSave) setShowFeedFormModal(false);
+  };
+
+  const handleSaveChoozaCalculationFromModal = async () => {
+    // Chooza handler has no validation early-return; if persisting throws,
+    // the close below is not reached and the pop-up stays open.
+    await handleSaveChoozaCalculation();
+    setShowChoozaFormModal(false);
+  };
+
+  // -------------------------------------------------------------------------
   // PRINTABLE PROFESSIONAL PDF GENERATORS
   // -------------------------------------------------------------------------
   const handleExportFeedPDF = () => {
@@ -712,57 +748,25 @@ export default function UserDashboardScreen() {
       {/* ========================================================================= */}
       {activeTab === "feed" && (
         <View style={styles.portionWrapper}>
-          {/* Feed Form Card */}
-          <FeedFormCard
-            showForm={showFeedForm}
-            onToggleForm={() => setShowFeedForm(!showFeedForm)}
-            dateISO={feedDateISO}
-            dateFormatted={feedDate}
-            onSelectDate={(iso, formatted) => {
-              setFeedDateISO(iso);
-              setFeedDate(formatted);
-              // Same day as header: prefer placement; else last entry gap
-              setFeedDay(
-                calculateFlockDay(iso, placementDateISO, feedLog[0] || null),
-              );
+          {/* Feed form opens as a pop-up; table below stays on screen */}
+          <TouchableOpacity
+            onPress={() => {
+              setShowFeedForm(true);
+              setShowFeedFormModal(true);
             }}
-            day={feedDay}
-            onChangeDay={setFeedDay}
-            timeStartISO={feedTimeStartISO}
-            timeEndISO={feedTimeEndISO}
-            timeStart12={feedTimeStart}
-            timeEnd12={feedTimeEnd}
-            onSelectTimes={(s24, e24, s12, e12) => {
-              setFeedTimeStartISO(s24);
-              setFeedTimeEndISO(e24);
-              setFeedTimeStart(s12);
-              setFeedTimeEnd(e12);
+            style={{
+              backgroundColor: colors.primary,
+              borderRadius: 10,
+              paddingVertical: 14,
+              paddingHorizontal: 16,
+              alignItems: "center",
+              marginBottom: 12,
             }}
-            sfOpen={feedSfOpen}
-            onChangeSfOpen={setFeedSfOpen}
-            lastClosingStock={
-              feedLogFlockAsc[feedLogFlockAsc.length - 1]?.remainingBags
-            }
-            inOutType={feedInOutType}
-            onChangeInOutType={setFeedInOutType}
-            inOutBags={feedInOutBags}
-            onChangeInOutBags={setFeedInOutBags}
-            inOutBrand={feedInOutBrand}
-            onChangeInOutBrand={setFeedInOutBrand}
-            brandsList={feedBrandsList}
-            showBrandDropdown={showFeedBrandDropdown}
-            onToggleBrandDropdown={setShowFeedBrandDropdown}
-            isCustomBrandInput={isCustomBrandInput}
-            onSetCustomBrandInput={setIsCustomBrandInput}
-            dayUsed={feedDayUsed}
-            onChangeDayUsed={setFeedDayUsed}
-            nightUsed={feedNightUsed}
-            onChangeNightUsed={setFeedNightUsed}
-            num24hUsed={numFeed24hUsed}
-            numTotalCumulative={numTotalFeedCumulative}
-            numSfClose={numFeedSfClose}
-            onSaveCalculation={handleSaveFeedCalculation}
-          />
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 14 }}>
+              {tx("+ Open Feed Form", "+ Naya Feed Form Kholein")}
+            </Text>
+          </TouchableOpacity>
 
           {/* Feed: flock Day 1 → upward (same daily records admin sees) */}
           <FeedTableCard
@@ -793,55 +797,27 @@ export default function UserDashboardScreen() {
       {/* ========================================================================= */}
       {activeTab === "chooza" && (
         <View style={styles.portionWrapper}>
-          {/* Chooza Form Card */}
-          <ChoozaFormCard
-            showForm={showChoozaForm}
-            onToggleForm={() => setShowChoozaForm(!showChoozaForm)}
-            dateISO={choozaDateISO}
-            dateFormatted={choozaDate}
-            onSelectDate={(iso, formatted) => {
-              setChoozaDateISO(iso);
-              setChoozaDate(formatted);
-              setChoozaDay(
-                calculateFlockDay(iso, placementDateISO, choozaLog[0] || null),
-              );
+          {/* Chooza form opens as a pop-up; table below stays on screen.
+              MortalityReasonModal stays a sibling Modal at screen level
+              (not nested inside this FormModal) so it can present over it. */}
+          <TouchableOpacity
+            onPress={() => {
+              setShowChoozaForm(true);
+              setShowChoozaFormModal(true);
             }}
-            day={choozaDay}
-            onChangeDay={setChoozaDay}
-            timeStartISO={choozaTimeStartISO}
-            timeEndISO={choozaTimeEndISO}
-            timeStart12={choozaTimeStart}
-            timeEnd12={choozaTimeEnd}
-            onSelectTimes={(s24, e24, s12, e12) => {
-              setChoozaTimeStartISO(s24);
-              setChoozaTimeEndISO(e24);
-              setChoozaTimeStart(s12);
-              setChoozaTimeEnd(e12);
+            style={{
+              backgroundColor: colors.primary,
+              borderRadius: 10,
+              paddingVertical: 14,
+              paddingHorizontal: 16,
+              alignItems: "center",
+              marginBottom: 12,
             }}
-            startingBirds={`${syncedLiveBirds}`}
-            onChangeStartingBirds={setChoozaStartingBirds}
-            lastSurvivingBirds={syncedLiveBirds}
-            es={choozaEs}
-            onChangeEs={setChoozaEs}
-            mortDay={choozaMortDay}
-            onChangeMortDay={setChoozaMortDay}
-            mortNight={choozaMortNight}
-            onChangeMortNight={setChoozaMortNight}
-            deathReason={choozaDeathReason}
-            onOpenReasonModal={() => setShowReasonDropdown(true)}
-            isCustomReason={isCustomReason}
-            customReasonNote={customReasonNote}
-            onChangeCustomReasonNote={(txt) => {
-              setCustomReasonNote(txt);
-              setChoozaDeathReason(txt);
-            }}
-            numMort24h={numChoozaMort24h}
-            numMortDay={numChoozaMortDay}
-            numMortNight={numChoozaMortNight}
-            numTotalMortCumulative={numTotalMortCumulative}
-            numSurviving={numChoozaSurviving}
-            onSaveCalculation={handleSaveChoozaCalculation}
-          />
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 14 }}>
+              {tx("+ Open Chooza Form", "+ Naya Chooza Form Kholein")}
+            </Text>
+          </TouchableOpacity>
 
           {/* Chooza: flock Day 1 → upward (same daily records admin sees) */}
           <ChoozaTableCard
@@ -878,6 +854,126 @@ export default function UserDashboardScreen() {
           onDeleteMedicine={handleDeleteDoctorRow}
         />
       )}
+
+      {/* ========================================================================= */}
+      {/* POP-UP: FEED CALCULATION FORM */}
+      {/* ========================================================================= */}
+      <FormModal
+        visible={showFeedFormModal}
+        title={tx("Feed Calculation Form", "Feed Hisab Form")}
+        onClose={() => setShowFeedFormModal(false)}
+      >
+        {/* Feed Form Card */}
+        <FeedFormCard
+          showForm={showFeedForm}
+          onToggleForm={() => setShowFeedFormModal(false)}
+          dateISO={feedDateISO}
+          dateFormatted={feedDate}
+          onSelectDate={(iso, formatted) => {
+            setFeedDateISO(iso);
+            setFeedDate(formatted);
+            // Same day as header: prefer placement; else last entry gap
+            setFeedDay(
+              calculateFlockDay(iso, placementDateISO, feedLog[0] || null),
+            );
+          }}
+          day={feedDay}
+          onChangeDay={setFeedDay}
+          timeStartISO={feedTimeStartISO}
+          timeEndISO={feedTimeEndISO}
+          timeStart12={feedTimeStart}
+          timeEnd12={feedTimeEnd}
+          onSelectTimes={(s24, e24, s12, e12) => {
+            setFeedTimeStartISO(s24);
+            setFeedTimeEndISO(e24);
+            setFeedTimeStart(s12);
+            setFeedTimeEnd(e12);
+          }}
+          sfOpen={feedSfOpen}
+          onChangeSfOpen={setFeedSfOpen}
+          lastClosingStock={
+            feedLogFlockAsc[feedLogFlockAsc.length - 1]?.remainingBags
+          }
+          inOutType={feedInOutType}
+          onChangeInOutType={setFeedInOutType}
+          inOutBags={feedInOutBags}
+          onChangeInOutBags={setFeedInOutBags}
+          inOutBrand={feedInOutBrand}
+          onChangeInOutBrand={setFeedInOutBrand}
+          brandsList={feedBrandsList}
+          showBrandDropdown={showFeedBrandDropdown}
+          onToggleBrandDropdown={setShowFeedBrandDropdown}
+          isCustomBrandInput={isCustomBrandInput}
+          onSetCustomBrandInput={setIsCustomBrandInput}
+          dayUsed={feedDayUsed}
+          onChangeDayUsed={setFeedDayUsed}
+          nightUsed={feedNightUsed}
+          onChangeNightUsed={setFeedNightUsed}
+          num24hUsed={numFeed24hUsed}
+          numTotalCumulative={numTotalFeedCumulative}
+          numSfClose={numFeedSfClose}
+          onSaveCalculation={handleSaveFeedCalculationFromModal}
+        />
+      </FormModal>
+
+      {/* ========================================================================= */}
+      {/* POP-UP: CHOOZA CALCULATION FORM */}
+      {/* ========================================================================= */}
+      <FormModal
+        visible={showChoozaFormModal}
+        title={tx("Chooza & Mortality Calculation Form", "Chooza Aur Amwaat Ka Form")}
+        onClose={() => setShowChoozaFormModal(false)}
+      >
+        {/* Chooza Form Card */}
+        <ChoozaFormCard
+          showForm={showChoozaForm}
+          onToggleForm={() => setShowChoozaFormModal(false)}
+          dateISO={choozaDateISO}
+          dateFormatted={choozaDate}
+          onSelectDate={(iso, formatted) => {
+            setChoozaDateISO(iso);
+            setChoozaDate(formatted);
+            setChoozaDay(
+              calculateFlockDay(iso, placementDateISO, choozaLog[0] || null),
+            );
+          }}
+          day={choozaDay}
+          onChangeDay={setChoozaDay}
+          timeStartISO={choozaTimeStartISO}
+          timeEndISO={choozaTimeEndISO}
+          timeStart12={choozaTimeStart}
+          timeEnd12={choozaTimeEnd}
+          onSelectTimes={(s24, e24, s12, e12) => {
+            setChoozaTimeStartISO(s24);
+            setChoozaTimeEndISO(e24);
+            setChoozaTimeStart(s12);
+            setChoozaTimeEnd(e12);
+          }}
+          startingBirds={`${syncedLiveBirds}`}
+          onChangeStartingBirds={setChoozaStartingBirds}
+          lastSurvivingBirds={syncedLiveBirds}
+          es={choozaEs}
+          onChangeEs={setChoozaEs}
+          mortDay={choozaMortDay}
+          onChangeMortDay={setChoozaMortDay}
+          mortNight={choozaMortNight}
+          onChangeMortNight={setChoozaMortNight}
+          deathReason={choozaDeathReason}
+          onOpenReasonModal={() => setShowReasonDropdown(true)}
+          isCustomReason={isCustomReason}
+          customReasonNote={customReasonNote}
+          onChangeCustomReasonNote={(txt) => {
+            setCustomReasonNote(txt);
+            setChoozaDeathReason(txt);
+          }}
+          numMort24h={numChoozaMort24h}
+          numMortDay={numChoozaMortDay}
+          numMortNight={numChoozaMortNight}
+          numTotalMortCumulative={numTotalMortCumulative}
+          numSurviving={numChoozaSurviving}
+          onSaveCalculation={handleSaveChoozaCalculationFromModal}
+        />
+      </FormModal>
 
       {/* ========================================================================= */}
       {/* MODAL 1: ADD DOCTOR INFORMATION */}

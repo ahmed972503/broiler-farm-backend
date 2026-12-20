@@ -15,6 +15,7 @@ import {
   showToast,
   LoadingScreen,
   DatePickerField,
+  FormModal,
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
@@ -43,6 +44,7 @@ export default function BlankKharchaSheetScreen() {
   const [amount, setAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showFlockPicker, setShowFlockPicker] = useState(false);
+  const [showKharchaForm, setShowKharchaForm] = useState(false);
 
   const selectedFlock = flocks.find((f) => f.batchId === batchId);
 
@@ -128,6 +130,7 @@ export default function BlankKharchaSheetScreen() {
           type: "success",
           title: tx("Added", "Add ho gaya"),
         });
+        setShowKharchaForm(false);
         await load(batchId);
       } else {
         showToast({ type: "error", title: res.error || "Failed" });
@@ -261,6 +264,17 @@ export default function BlankKharchaSheetScreen() {
           </View>
         ) : null}
 
+        <Button
+          title={tx("Add to this flock", "Is flock pe add")}
+          onPress={() => setShowKharchaForm(true)}
+        />
+      </Card>
+
+      <FormModal
+        visible={showKharchaForm}
+        title={tx("Add to this flock", "Is flock pe add")}
+        onClose={() => setShowKharchaForm(false)}
+      >
         <DatePickerField
           label={tx("Date", "Tareekh")}
           value={date}
@@ -294,7 +308,7 @@ export default function BlankKharchaSheetScreen() {
           onPress={addRow}
           loading={submitting}
         />
-      </Card>
+      </FormModal>
 
       <View
         style={{

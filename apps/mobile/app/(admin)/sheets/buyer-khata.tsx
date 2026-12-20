@@ -17,6 +17,7 @@ import {
   showToast,
   LoadingScreen,
   DatePickerField,
+  FormModal,
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
@@ -162,7 +163,9 @@ export default function BuyerKhataSheetScreen() {
     setSelected(null);
     setKhata(null);
     setEditingRow(null);
-    setShowEntryForm(true);
+    // Entry form is a pop-up now: let the buyer name be typed on screen
+    // first, then opened with the "+ Open entry form" button.
+    setShowEntryForm(false);
     setEntryMode("sale");
   };
 
@@ -378,6 +381,8 @@ export default function BuyerKhataSheetScreen() {
         setSelected(name);
         setShowNewBuyer(false);
         setNewBuyerName("");
+        setShowEntryForm(false);
+        setShowFlockPicker(false);
         await loadKhata(name);
         await loadBuyers();
       } else {
@@ -432,6 +437,7 @@ export default function BuyerKhataSheetScreen() {
         setSelected(name);
         setShowNewBuyer(false);
         setNewBuyerName("");
+        setShowEntryForm(false);
         await loadKhata(name);
         await loadBuyers();
       } else showToast({ type: "error", title: res.error || "Failed" });
@@ -573,28 +579,26 @@ export default function BuyerKhataSheetScreen() {
 
   if (loading) return <LoadingScreen />;
 
+  // Credit (sale) / Debit (payment) entry form — pop-up; the mode
+  // toggle inside switches between the two row types as before.
   const renderEntryForm = () => (
-    <Card style={{ marginTop: spacing.base, padding: spacing.base }}>
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 10,
-        }}
-      >
-        <Text
+    <FormModal
+      visible={showEntryForm}
+      title={
+        editingRow
+          ? tx("Edit row", "Row Edit Karein")
+          : tx("Add new row (Excel-style)", "Excel jaisi nayi row")
+      }
+      onClose={closeEntryForm}
+    >
+      {editingRow ? (
+        <View
           style={{
-            color: colors.text,
-            fontWeight: "800",
-            fontSize: 15,
+            flexDirection: "row",
+            justifyContent: "flex-end",
+            marginBottom: 10,
           }}
         >
-          {editingRow
-            ? tx("Edit row", "Row Edit Karein")
-            : tx("Add new row (Excel-style)", "Excel jaisi nayi row")}
-        </Text>
-        {editingRow ? (
           <TouchableOpacity onPress={cancelEdit}>
             <Text
               style={{ color: colors.danger, fontWeight: "700", fontSize: 13 }}
@@ -602,8 +606,8 @@ export default function BuyerKhataSheetScreen() {
               {tx("Cancel", "Cancel")}
             </Text>
           </TouchableOpacity>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
 
       <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
         <TouchableOpacity
@@ -812,7 +816,7 @@ export default function BuyerKhataSheetScreen() {
           />
         </>
       )}
-    </Card>
+    </FormModal>
   );
 
   return (
@@ -940,16 +944,8 @@ export default function BuyerKhataSheetScreen() {
           />
           <View style={{ marginTop: 10, gap: 10 }}>
             <Button
-              title={
-                showEntryForm
-                  ? tx("Close form", "Form band karo")
-                  : tx("+ Open entry form", "+ Entry form kholo")
-              }
-              variant={showEntryForm ? "outline" : "primary"}
-              onPress={() => {
-                if (showEntryForm) closeEntryForm();
-                else setShowEntryForm(true);
-              }}
+              title={tx("+ Open entry form", "+ Entry form kholo")}
+              onPress={() => setShowEntryForm(true)}
             />
             {showEntryForm ? renderEntryForm() : null}
           </View>
@@ -1031,16 +1027,8 @@ export default function BuyerKhataSheetScreen() {
 
               <View style={{ marginBottom: spacing.base, gap: 10 }}>
                 <Button
-                  title={
-                    showEntryForm
-                      ? tx("Close form", "Form band karo")
-                      : tx("+ Add / edit row", "+ Row add / edit")
-                  }
-                  variant={showEntryForm ? "outline" : "primary"}
-                  onPress={() => {
-                    if (showEntryForm) closeEntryForm();
-                    else setShowEntryForm(true);
-                  }}
+                  title={tx("+ Add / edit row", "+ Row add / edit")}
+                  onPress={() => setShowEntryForm(true)}
                 />
                 {showEntryForm ? renderEntryForm() : null}
               </View>

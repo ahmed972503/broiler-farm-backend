@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { useTranslation } from "react-i18next";
@@ -452,29 +452,19 @@ export default function UsersManagementScreen() {
         </View>
 
         <Button
-          title={showCreateForm ? tx("Cancel", "Mansookh") : tx("Add User", "Naya User")}
-          icon={<Ionicons name={showCreateForm ? "close-outline" : "person-add-outline"} size={16} color={colors.white} />}
+          title={tx("Add User", "Naya User")}
+          icon={<Ionicons name="person-add-outline" size={16} color={colors.white} />}
           size="sm"
-          onPress={() => setShowCreateForm(!showCreateForm)}
+          onPress={() => setShowCreateForm(true)}
         />
       </View>
 
       {/* Create User Form */}
-      {showCreateForm ? (
-        <Card
-          elevated
-          style={{ borderColor: colors.primary, marginVertical: 10 }}
-        >
-          <Text
-            style={{
-              color: colors.primary,
-              fontSize: 16,
-              fontWeight: "700",
-              marginBottom: 8,
-            }}
-          >
-            Create Farm User Account
-          </Text>
+      <FormModal
+        visible={showCreateForm}
+        title="Create Farm User Account"
+        onClose={() => setShowCreateForm(false)}
+      >
           <Input
             label="Username"
             placeholder="e.g. worker5"
@@ -592,8 +582,7 @@ export default function UsersManagementScreen() {
             onPress={handleCreateUser}
             loading={submittingUser}
           />
-        </Card>
-      ) : null}
+      </FormModal>
 
       {/* Users List */}
       {users.map((u, idx) => (

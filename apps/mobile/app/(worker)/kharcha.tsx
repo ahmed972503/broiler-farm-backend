@@ -15,6 +15,7 @@ import {
   showToast,
   LoadingScreen,
   DatePickerField,
+  FormModal,
   getTodayISO,
   addDaysToISO,
 } from "../../src/components/ui";
@@ -70,6 +71,8 @@ export default function WorkerKharchaScreen() {
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Kharcha entry form opens as a pop-up (FormModal); totals/table stay on screen.
+  const [showKharchaForm, setShowKharchaForm] = useState(false);
   // COMMENTED OUT — flock picker UI (expense always uses active flock)
   // const [showFlockPicker, setShowFlockPicker] = useState(false);
 
@@ -180,6 +183,7 @@ export default function WorkerKharchaScreen() {
         setAmount("");
         setBatchId(activeId);
         showToast({ type: "success", title: tx("Save ho gaya", "Saved") });
+        setShowKharchaForm(false);
         await loadKharcha(activeId);
       } else {
         showToast({ type: "error", title: res.error || "Failed" });
@@ -273,6 +277,18 @@ export default function WorkerKharchaScreen() {
         {showFlockPicker ? ( ... flock list ... ) : null}
             ============================================================ */}
 
+        <Button
+          title={tx("Save Kharcha", "Kharcha Save")}
+          onPress={() => setShowKharchaForm(true)}
+        />
+      </Card>
+
+      {/* Kharcha entry form pop-up */}
+      <FormModal
+        visible={showKharchaForm}
+        title={tx("Save Kharcha", "Kharcha Save")}
+        onClose={() => setShowKharchaForm(false)}
+      >
         <DatePickerField
           label={tx("Date", "Tareekh")}
           value={date}
@@ -306,7 +322,7 @@ export default function WorkerKharchaScreen() {
           onPress={addRow}
           loading={submitting}
         />
-      </Card>
+      </FormModal>
 
       <View
         style={{

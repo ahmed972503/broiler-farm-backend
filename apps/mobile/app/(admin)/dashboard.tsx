@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useTheme } from "../../src/theme";
-import { Card, Badge, StatCard, Button, Input, LoadingScreen } from "../../src/components/ui";
+import { Card, Badge, StatCard, Button, Input, LoadingScreen, FormModal } from "../../src/components/ui";
 import {
   apiFetch,
   getCachedApiData,
@@ -733,18 +733,18 @@ export default function AdminDashboardScreen() {
 
           </View>
           <Button
-            title={showAddBrand ? "Cancel" : "+ Add Feed Brand"}
-            variant={showAddBrand ? "ghost" : "primary"}
+            title="+ Add Feed Brand"
+            variant="primary"
             size="sm"
-            onPress={() => setShowAddBrand(!showAddBrand)}
+            onPress={() => setShowAddBrand(true)}
           />
         </View>
 
-        {showAddBrand && (
-          <Card style={{ marginBottom: 14, backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1, padding: 16 }}>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 14 }}>
-              {tx("Add New Feed Brand", "Naya Feed Brand Shamil Karein")}
-            </Text>
+        <FormModal
+          visible={showAddBrand}
+          title={tx("Add New Feed Brand", "Naya Feed Brand Shamil Karein")}
+          onClose={() => setShowAddBrand(false)}
+        >
             <View style={{ flexDirection: isMobile ? "column" : "row", gap: 16, alignItems: isMobile ? "stretch" : "flex-start" }}>
               <View style={{ flex: 1.6 }}>
                 <Input
@@ -791,8 +791,7 @@ export default function AdminDashboardScreen() {
                 style={{ minWidth: 200 }}
               />
             </View>
-          </Card>
-        )}
+        </FormModal>
 
         <View style={styles.gridRow}>
           {feedBrands.map((b) => (
@@ -908,18 +907,18 @@ export default function AdminDashboardScreen() {
           <View>
             <View style={{ flexDirection: "row", justifyContent: "flex-end", marginBottom: 10 }}>
               <Button
-                title={showAddSupplier ? "Cancel" : "+ Add Hatchery / Supplier"}
-                variant={showAddSupplier ? "ghost" : "primary"}
+                title="+ Add Hatchery / Supplier"
+                variant="primary"
                 size="sm"
-                onPress={() => setShowAddSupplier(!showAddSupplier)}
+                onPress={() => setShowAddSupplier(true)}
               />
             </View>
 
-            {showAddSupplier && (
-              <Card style={{ marginBottom: 14, backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1, padding: 16 }}>
-                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 14 }}>
-                  {tx("Add Hatchery or Supplier", "Hatchery Ya Supplier Shamil Karein")}
-                </Text>
+            <FormModal
+              visible={showAddSupplier}
+              title={tx("Add Hatchery or Supplier", "Hatchery Ya Supplier Shamil Karein")}
+              onClose={() => setShowAddSupplier(false)}
+            >
                 <View style={{ flexDirection: isMobile ? "column" : "row", gap: 14, alignItems: isMobile ? "stretch" : "flex-start" }}>
                   <View style={{ flex: 1.3 }}>
                     <Input
@@ -975,8 +974,7 @@ export default function AdminDashboardScreen() {
                     style={{ minWidth: 200 }}
                   />
                 </View>
-              </Card>
-            )}
+            </FormModal>
 
             <View style={styles.gridRow}>
               {suppliers.map((sup) => (
@@ -1021,18 +1019,18 @@ export default function AdminDashboardScreen() {
           <View>
             <View style={{ flexDirection: "row", justifyContent: "flex-end", marginBottom: 10 }}>
               <Button
-                title={showAddBreed ? "Cancel" : "+ Add Broiler Breed"}
-                variant={showAddBreed ? "ghost" : "primary"}
+                title="+ Add Broiler Breed"
+                variant="primary"
                 size="sm"
-                onPress={() => setShowAddBreed(!showAddBreed)}
+                onPress={() => setShowAddBreed(true)}
               />
             </View>
 
-            {showAddBreed && (
-              <Card style={{ marginBottom: 14, backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1, padding: 16 }}>
-                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 14 }}>
-                  {tx("Add Broiler Breed", "Broiler Breed Shamil Karein")}
-                </Text>
+            <FormModal
+              visible={showAddBreed}
+              title={tx("Add Broiler Breed", "Broiler Breed Shamil Karein")}
+              onClose={() => setShowAddBreed(false)}
+            >
                 <View style={{ flexDirection: isMobile ? "column" : "row", gap: 14, alignItems: isMobile ? "stretch" : "flex-start" }}>
                   <View style={{ flex: 1.5 }}>
                     <Input
@@ -1072,8 +1070,7 @@ export default function AdminDashboardScreen() {
                     style={{ minWidth: 200 }}
                   />
                 </View>
-              </Card>
-            )}
+            </FormModal>
 
             <View style={styles.gridRow}>
               {breeds.map((br) => (

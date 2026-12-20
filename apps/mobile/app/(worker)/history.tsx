@@ -13,7 +13,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Card, Badge, Button, Input, showToast } from "../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, FormModal } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL, invalidateApiCache } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
@@ -436,57 +436,57 @@ export default function WorkerHistoryScreen() {
 
         {activeTab === "expenses" ? (
           <TouchableOpacity
-            onPress={() => setShowExpenseModal(!showExpenseModal)}
+            onPress={() => setShowExpenseModal(true)}
             style={[
               styles.addBtn,
               {
-                backgroundColor: showExpenseModal ? colors.surface : "#D97706",
+                backgroundColor: "#D97706",
                 borderColor: "#D97706",
               },
             ]}
           >
             <Ionicons
-              name={showExpenseModal ? "close" : "add-circle-outline"}
+              name="add-circle-outline"
               size={16}
-              color={showExpenseModal ? "#D97706" : "#FFFFFF"}
+              color="#FFFFFF"
               style={{ marginRight: 4 }}
             />
             <Text
               style={{
-                color: showExpenseModal ? "#D97706" : "#FFFFFF",
+                color: "#FFFFFF",
                 fontWeight: "700",
                 fontSize: 12,
               }}
             >
-              {showExpenseModal ? tx("Close", "Band Karein") : tx("Add Expense", "Kharcha Darj")}
+              {tx("Add Expense", "Kharcha Darj")}
             </Text>
           </TouchableOpacity>
         ) : WORKER_STOCK_INOUT_ENABLED ? (
           /* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Feed Entry (Stock IN/OUT) button */
           <TouchableOpacity
-            onPress={() => setShowAddModal(!showAddModal)}
+            onPress={() => setShowAddModal(true)}
             style={[
               styles.addBtn,
               {
-                backgroundColor: showAddModal ? colors.surface : colors.primary,
+                backgroundColor: colors.primary,
                 borderColor: colors.primary,
               },
             ]}
           >
             <Ionicons
-              name={showAddModal ? "close" : "add-circle-outline"}
+              name="add-circle-outline"
               size={16}
-              color={showAddModal ? colors.primary : "#FFFFFF"}
+              color="#FFFFFF"
               style={{ marginRight: 4 }}
             />
             <Text
               style={{
-                color: showAddModal ? colors.primary : "#FFFFFF",
+                color: "#FFFFFF",
                 fontWeight: "700",
                 fontSize: 12,
               }}
             >
-              {showAddModal ? tx("Close", "Band Karein") : tx("Feed Entry", "Feed Entry")}
+              {tx("Feed Entry", "Feed Entry")}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -551,8 +551,13 @@ export default function WorkerHistoryScreen() {
       </View>
       ) : null}
 
-      {/* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Add Feed Transaction Modal/Card */}
+      {/* COMMENTED OUT when WORKER_STOCK_INOUT_ENABLED=false — Add Feed Transaction Pop-Up */}
       {WORKER_STOCK_INOUT_ENABLED ? (
+      <FormModal
+        visible={showAddModal}
+        title={tx("Record New Feed Entry", "Nayi Feed Entry Darj Karein")}
+        onClose={() => setShowAddModal(false)}
+      >
       <FeedTransactionFormCard
         visible={showAddModal}
         transType={transType}
@@ -571,6 +576,7 @@ export default function WorkerHistoryScreen() {
         typography={typography}
         mode={mode}
       />
+      </FormModal>
       ) : null}
 
       {/* Tabs Switcher: Feed In | Feed Out | Roz-Marra | Daily Records */}

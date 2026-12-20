@@ -22,6 +22,7 @@ import {
   addDaysToISO,
   getTodayISO,
   LoadingScreen,
+  FormModal,
 } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
@@ -567,31 +568,18 @@ export default function BatchDetailScreen() {
             Harvest flock, compute final FCR, cost per kg, and net profit.
           </Text>
 
-          {!showCloseModal ? (
-            <Button
-              title={tx("Harvest & Close Flock", "Flock Harvest Aur Mukammal Karein")}
-              variant="danger"
-              size="lg"
-              onPress={() => setShowCloseModal(true)}
-            />
-          ) : (
-            <View
-              style={{
-                borderTopWidth: 1,
-                borderTopColor: colors.border,
-                paddingTop: 14,
-              }}
-            >
-              <Text
-                style={{
-                  color: colors.danger,
-                  fontWeight: "700",
-                  fontSize: 14,
-                  marginBottom: 8,
-                }}
-              >
-                Confirm Batch Closure & Harvest
-              </Text>
+          <Button
+            title={tx("Harvest & Close Flock", "Flock Harvest Aur Mukammal Karein")}
+            variant="danger"
+            size="lg"
+            onPress={() => setShowCloseModal(true)}
+          />
+
+          <FormModal
+            visible={showCloseModal}
+            title="Confirm Batch Closure & Harvest"
+            onClose={() => setShowCloseModal(false)}
+          >
               <DatePickerField
                 label={tx("Harvest / Close Date", "Flock Harvest / Khatam Tareekh")}
                 value={closeDate}
@@ -636,8 +624,7 @@ export default function BatchDetailScreen() {
                   style={{ flex: 0.48 }}
                 />
               </View>
-            </View>
-          )}
+          </FormModal>
         </Card>
       ) : null}
 

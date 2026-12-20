@@ -11,7 +11,7 @@ import {
   TextInput,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
 import { EXPENSE_CATEGORIES } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
@@ -427,31 +427,18 @@ export default function ExpensesScreen() {
         </View>
 
         <Button
-          title={showForm ? tx("Cancel", "Band Karein") : tx("+ Add Expense", "+ Naya Kharcha")}
+          title={tx("+ Add Expense", "+ Naya Kharcha")}
           size="sm"
-          onPress={() => setShowForm(!showForm)}
+          onPress={() => setShowForm(true)}
         />
       </View>
 
-      {/* Add Expense Form */}
-      {showForm && (
-        <Card
-          elevated
-          style={{ borderColor: colors.primary, borderWidth: 1.5, marginVertical: 10 }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-            <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-            <Text
-              style={{
-                color: colors.primary,
-                fontSize: 16,
-                fontWeight: "700",
-              }}
-            >
-              {tx("Record Farm Expense", "Naya Farm Kharcha Darj Karein")}
-            </Text>
-          </View>
-
+      {/* Add Expense Form (pop-up) */}
+      <FormModal
+        visible={showForm}
+        title={tx("Record Farm Expense", "Naya Farm Kharcha Darj Karein")}
+        onClose={() => setShowForm(false)}
+      >
           <Text
             style={{
               color: colors.textSecondary,
@@ -568,8 +555,7 @@ export default function ExpensesScreen() {
               loading={submitting}
             />
           </View>
-        </Card>
-      )}
+      </FormModal>
 
       {/* Flock / Shed filter — admin must see shed-linked expenses */}
       <View style={{ marginBottom: 10, marginTop: 4 }}>

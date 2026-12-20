@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTheme } from "../../../src/theme";
-import { Button, Input, Card, showToast, DatePickerField, addDaysToISO, getTodayISO } from "../../../src/components/ui";
+import { Button, Input, Card, showToast, DatePickerField, addDaysToISO, getTodayISO, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
@@ -55,6 +55,7 @@ export default function CreateBatchScreen() {
   const [breed, setBreed] = useState("Cobb 500");
   const [chickRate, setChickRate] = useState("115");
   const [submitting, setSubmitting] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   const handlePlacementDateChange = (newDate: string) => {
     setPlacementDate(newDate);
@@ -166,6 +167,7 @@ export default function CreateBatchScreen() {
           "Success",
           "New flock successfully placed! Vaccination schedule automatically seeded.",
         );
+        setShowCreateForm(false);
         router.replace("/(admin)/batches");
       } else {
         showToast({
@@ -211,7 +213,38 @@ export default function CreateBatchScreen() {
         {tx("Setup new broiler flock batch and auto-seed vaccination schedule", "Naye broiler flock ka indraj aur auto vaccine schedule")}
       </Text>
 
-      <Card elevated>
+      <Card elevated style={{ marginBottom: spacing.md }}>
+        <Text
+          style={{
+            color: colors.text,
+            fontSize: typography.sizes.md,
+            fontWeight: typography.weights.bold,
+            marginBottom: 4,
+          }}
+        >
+          {batchNumber}
+        </Text>
+        <Text
+          style={{
+            color: colors.textSecondary,
+            fontSize: typography.sizes.sm,
+            marginBottom: spacing.md,
+          }}
+        >
+          {supplier} • {breed} • {chicksPlaced} {tx("chicks", "choozay")}
+        </Text>
+        <Button
+          title={tx("Place New Flock", "Naya Flock Shamil Karein")}
+          size="lg"
+          onPress={() => setShowCreateForm(true)}
+        />
+      </Card>
+
+      <FormModal
+        visible={showCreateForm}
+        title={tx("Place New Flock", "Naya Flock Shamil Karein")}
+        onClose={() => setShowCreateForm(false)}
+      >
         {/* Shed Selector */}
         <Text
           style={{
@@ -620,7 +653,7 @@ export default function CreateBatchScreen() {
           size="lg"
           style={{ marginTop: spacing.md }}
         />
-      </Card>
+      </FormModal>
     </ScrollView>
   );
 }

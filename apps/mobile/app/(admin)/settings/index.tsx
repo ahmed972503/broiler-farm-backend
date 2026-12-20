@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, ScrollView, StyleSheet, Alert } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Button, Input, showToast } from "../../../src/components/ui";
+import { Card, Button, Input, showToast, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useNotifications } from "../../../src/hooks/useNotifications";
@@ -50,6 +50,7 @@ export default function SettingsScreen() {
   );
 
   const [saving, setSaving] = useState(false);
+  const [showSettingsForm, setShowSettingsForm] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -111,6 +112,7 @@ export default function SettingsScreen() {
       });
 
       if (res.success) {
+        setShowSettingsForm(false);
         showToast({
           type: "success",
           title: "Settings Saved",
@@ -141,6 +143,7 @@ export default function SettingsScreen() {
   };
 
   return (
+    <>
     <ScrollView
       contentContainerStyle={[
         styles.container,
@@ -251,6 +254,102 @@ export default function SettingsScreen() {
         </Text>
       </Card>
 
+      {/* Current Settings Summary (form opens in a pop-up) */}
+      <Card elevated>
+        <Text
+          style={{
+            color: colors.primary,
+            fontSize: 16,
+            fontWeight: "700",
+            marginBottom: 8,
+          }}
+        >
+          {tx("Farm Identity & Profile", "Farm Ki Pehchan Aur Profile")}
+        </Text>
+        {[
+          [tx("Farm Name", "Farm Ka Naam"), farmName],
+          [tx("Owner / Manager Name", "Malik / Manager Ka Naam"), ownerName],
+          [tx("Location / Address", "Pata / Location"), location],
+          [tx("Contact Phone", "Rabta Number"), phone],
+          [
+            tx("Default Feed Bag Weight (kg)", "Khorak Ki Bori Ka Wazan (kg)"),
+            `${bagWeight} kg/bag`,
+          ],
+          [
+            tx("Batch & Shed Architecture:", "Flock Aur Shed Ka Nizaam:"),
+            batchScope === "multi_shed"
+              ? tx("Multi-Shed Flock (Combined)", "Tamam Sheds Ka Mushtarka Flock")
+              : tx("Per-Shed Batches (Isolated)", "Har Shed Ka Alag Flock"),
+          ],
+          [
+            tx("Custom Daily Column Header", "Register Ka Izafi Column"),
+            `${customColumnLabel} (${customColumnEnabled ? tx("Enabled", "Chalu Hai") : tx("Disabled", "Band Hai")})`,
+          ],
+          [
+            tx("Daily Mortality Spike Trigger (%)", "Rozana Mortality Spike Trigger (%)"),
+            `${mortalitySpike}%`,
+          ],
+          [
+            tx("Low Feed Stock Warning Level", "Khorak Kam Honay Ka Alert Level"),
+            `${lowFeedBags} bags`,
+          ],
+          [
+            tx("Min Temp Alarm (°C)", "Kam Tareen Temp Alarm (°C)"),
+            `${minTemp} °C`,
+          ],
+          [
+            tx("Max Temp Alarm (°C)", "Ziada Tareen Temp Alarm (°C)"),
+            `${maxTemp} °C`,
+          ],
+          [
+            tx("Medicine Expiry Warning Window", "Dawai Khatam Honay Ka Alert Window"),
+            `${medExpiryDays} days`,
+          ],
+          [
+            tx("Pending Payment Overdue Window", "Baqaya Payment Overdue Window"),
+            `${paymentOverdueDays} days`,
+          ],
+        ].map(([label, value]) => (
+          <View
+            key={label}
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              paddingVertical: 4,
+              gap: 12,
+            }}
+          >
+            <Text style={{ color: colors.textSecondary, fontSize: 13, flex: 1 }}>
+              {label}
+            </Text>
+            <Text
+              style={{
+                color: colors.text,
+                fontSize: 13,
+                fontWeight: "600",
+                flex: 1,
+                textAlign: "right",
+              }}
+            >
+              {value || "—"}
+            </Text>
+          </View>
+        ))}
+        <Button
+          title={tx("Edit Settings", "Settings Edit Karein")}
+          onPress={() => setShowSettingsForm(true)}
+          size="lg"
+          style={{ marginTop: spacing.sm }}
+        />
+      </Card>
+    </ScrollView>
+
+      {/* Farm Settings Form (pop-up) */}
+      <FormModal
+        visible={showSettingsForm}
+        title={tx("Farm Settings & Operational Thresholds", "Farm Ki Settings Aur Hadood")}
+        onClose={() => setShowSettingsForm(false)}
+      >
       {/* Farm Profile Card */}
       <Card elevated>
         <Text
@@ -422,7 +521,8 @@ export default function SettingsScreen() {
           style={{ marginTop: spacing.sm }}
         />
       </Card>
-    </ScrollView>
+      </FormModal>
+    </>
   );
 }
 

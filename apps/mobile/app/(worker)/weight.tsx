@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Card, Badge, Input, showToast } from "../../src/components/ui";
+import { Button, Card, Badge, Input, showToast, FormModal } from "../../src/components/ui";
 import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
 import { compareWithTargetWeight } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
@@ -361,18 +361,18 @@ export default function WorkerWeightScreen() {
 
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
           <TouchableOpacity
-            onPress={() => setShowSampleForm(!showSampleForm)}
+            onPress={() => setShowSampleForm(true)}
             style={[
               styles.actionBtn,
               {
-                backgroundColor: showSampleForm ? colors.surface : colors.primary,
+                backgroundColor: colors.primary,
                 borderColor: colors.primary,
               },
             ]}
           >
-            <Ionicons name={showSampleForm ? "close-circle-outline" : "add-circle-outline"} size={16} color={showSampleForm ? colors.primary : "#FFFFFF"} style={{ marginRight: 5 }} />
-            <Text style={{ color: showSampleForm ? colors.primary : "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
-              {showSampleForm ? tx("Close Form", "Band Karein") : tx("Record Sample", "Sample Wazan")}
+            <Ionicons name="add-circle-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
+            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
+              {tx("Record Sample", "Sample Wazan")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -569,9 +569,13 @@ export default function WorkerWeightScreen() {
       </View>
 
       {/* ========================================================================= */}
-      {/* 4. RECORD SAMPLE FORM (COLLAPSIBLE) */}
+      {/* 4. RECORD SAMPLE FORM (POP-UP) */}
       {/* ========================================================================= */}
-      {showSampleForm && (
+      <FormModal
+        visible={showSampleForm}
+        title={tx(`Record Weight Sample (${selectedFlock.flockNumber})`, `Sample Wazan Darj Karein (${selectedFlock.flockNumber})`)}
+        onClose={() => setShowSampleForm(false)}
+      >
         <Card style={{ marginBottom: 14, backgroundColor: colors.card, borderColor: colors.primary, borderWidth: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
             <MaterialCommunityIcons name="scale" size={18} color={colors.primary} />
@@ -669,7 +673,7 @@ export default function WorkerWeightScreen() {
             />
           </View>
         </Card>
-      )}
+      </FormModal>
 
       {/* ========================================================================= */}
       {/* 5. TABS: WEEKLY PROGRESSION vs WEIGH-IN SAMPLES */}

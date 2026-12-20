@@ -17,6 +17,7 @@ import {
   showToast,
   LoadingScreen,
   DatePickerField,
+  FormModal,
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
@@ -565,20 +566,15 @@ export default function StaffManagementScreen() {
           formAnchorY.current = e.nativeEvent.layout.y;
         }}
       >
-        {showAdd ? (
-          <Card elevated style={{ marginBottom: spacing.md }}>
-            <Text
-              style={{
-                color: colors.text,
-                fontWeight: "700",
-                fontSize: 16,
-                marginBottom: 8,
-              }}
-            >
-              {editingStaffId
-                ? tx("Edit labour", "Labour edit")
-                : tx("New labour", "Naya labour")}
-            </Text>
+        <FormModal
+          visible={showAdd}
+          title={
+            editingStaffId
+              ? tx("Edit labour", "Labour edit")
+              : tx("New labour", "Naya labour")
+          }
+          onClose={resetLabourForm}
+        >
             <Input
               label={tx("Name", "Naam")}
               value={name}
@@ -695,22 +691,13 @@ export default function StaffManagementScreen() {
                 style={{ flex: 1 }}
               />
             </View>
-          </Card>
-        ) : null}
+        </FormModal>
 
-        {advanceFor ? (
-          <Card elevated style={{ marginBottom: spacing.md }}>
-            <Text
-              style={{
-                color: colors.text,
-                fontWeight: "700",
-                fontSize: 16,
-                marginBottom: 8,
-              }}
-            >
-              {tx("Advance — ", "Peshgi — ")}
-              {advanceFor.staffName}
-            </Text>
+        <FormModal
+          visible={Boolean(advanceFor)}
+          title={`${tx("Advance — ", "Peshgi — ")}${advanceFor?.staffName || ""}`}
+          onClose={() => setAdvanceFor(null)}
+        >
             <Input
               label={tx("Amount (PKR)", "Raqam (PKR)")}
               value={advanceAmount}
@@ -748,22 +735,13 @@ export default function StaffManagementScreen() {
                 style={{ flex: 1 }}
               />
             </View>
-          </Card>
-        ) : null}
+        </FormModal>
 
-        {leaveFor ? (
-          <Card elevated style={{ marginBottom: spacing.md }}>
-            <Text
-              style={{
-                color: colors.text,
-                fontWeight: "700",
-                fontSize: 16,
-                marginBottom: 8,
-              }}
-            >
-              {tx("Leave — ", "Chutti — ")}
-              {leaveFor.staffName}
-            </Text>
+        <FormModal
+          visible={Boolean(leaveFor)}
+          title={`${tx("Leave — ", "Chutti — ")}${leaveFor?.staffName || ""}`}
+          onClose={() => setLeaveFor(null)}
+        >
             <DatePickerField
               label={tx("Leave date", "Chutti ki date")}
               value={leaveDate}
@@ -790,8 +768,7 @@ export default function StaffManagementScreen() {
                 style={{ flex: 1 }}
               />
             </View>
-          </Card>
-        ) : null}
+        </FormModal>
       </View>
 
       <Text

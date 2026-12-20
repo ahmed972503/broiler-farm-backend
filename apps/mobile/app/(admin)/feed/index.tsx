@@ -18,6 +18,7 @@ import {
   StatCard,
   showToast,
   LoadingScreen,
+  FormModal,
 } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
@@ -363,42 +364,25 @@ export default function FeedManagementScreen() {
           <Button
             title={tx("+ Purchase Delivery", "+ Khorak Khareedari")}
             size="sm"
-            onPress={() => setShowPurchaseForm(!showPurchaseForm)}
+            onPress={() => setShowPurchaseForm(true)}
             style={{ flex: isMobile ? 1 : undefined }}
           />
           <Button
             title={tx("Issue to Shed", "Shed Ko Feed Bhejein")}
             variant="secondary"
             size="sm"
-            onPress={() => setShowIssueForm(!showIssueForm)}
+            onPress={() => setShowIssueForm(true)}
             style={{ flex: isMobile ? 1 : undefined }}
           />
         </View>
       </View>
 
       {/* 2. Purchase Form (Delivery Form) */}
-      {showPurchaseForm ? (
-        <Card
-          elevated
-          style={{ borderColor: colors.primary, borderWidth: 1.5, marginVertical: 12 }}
-        >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Ionicons name="cart-outline" size={20} color={colors.primary} />
-              <Text
-                style={{
-                  color: colors.primary,
-                  fontSize: typography.sizes.md,
-                  fontWeight: typography.weights.bold,
-                }}
-              >
-                {tx("Record Supplier Feed Delivery", "Khorak Ki Khareedari Darj Karein")}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={() => setShowPurchaseForm(false)}>
-              <Ionicons name="close-circle-outline" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
+      <FormModal
+        visible={showPurchaseForm}
+        title={tx("Record Supplier Feed Delivery", "Khorak Ki Khareedari Darj Karein")}
+        onClose={() => setShowPurchaseForm(false)}
+      >
 
           <Input
             label={tx("Supplier / Mill Name", "Mill / Supplier Ka Naam")}
@@ -460,32 +444,14 @@ export default function FeedManagementScreen() {
             onPress={handleCreatePurchase}
             loading={submittingPurchase}
           />
-        </Card>
-      ) : null}
+      </FormModal>
 
       {/* 3. Issue Form (Dispatch to Shed) */}
-      {showIssueForm ? (
-        <Card
-          elevated
-          style={{ borderColor: colors.secondary, borderWidth: 1.5, marginVertical: 12 }}
-        >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Ionicons name="arrow-forward-circle-outline" size={20} color={colors.secondary} />
-              <Text
-                style={{
-                  color: colors.secondary,
-                  fontSize: typography.sizes.md,
-                  fontWeight: typography.weights.bold,
-                }}
-              >
-                {tx("Dispatch Feed to Shed", "Shed Ko Khorak Bhejein")}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={() => setShowIssueForm(false)}>
-              <Ionicons name="close-circle-outline" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
+      <FormModal
+        visible={showIssueForm}
+        title={tx("Dispatch Feed to Shed", "Shed Ko Khorak Bhejein")}
+        onClose={() => setShowIssueForm(false)}
+      >
 
           {/* Shed Selector */}
           <Text
@@ -603,8 +569,7 @@ export default function FeedManagementScreen() {
             onPress={handleIssueFeed}
             loading={submittingIssue}
           />
-        </Card>
-      ) : null}
+      </FormModal>
 
       {/* 4. Current Warehouse Stocks */}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.md, marginBottom: 8 }}>

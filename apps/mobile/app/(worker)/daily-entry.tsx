@@ -14,7 +14,7 @@ import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Input, Card, Badge, showToast } from "../../src/components/ui";
+import { Button, Input, Card, Badge, showToast, FormModal } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
@@ -161,8 +161,9 @@ export default function DailyEntryScreen() {
     WORKER_SHIFT_TIME_ENABLED ? "day" : "full",
   );
 
-  // Show / Hide Fast Entry Form (expanded by default for quick logging)
-  const [showEntryCard, setShowEntryCard] = useState(true);
+  // Daily Entry form opens as a pop-up (FormModal) from the header button;
+  // the screen itself shows the header + register table.
+  const [showEntryCard, setShowEntryCard] = useState(false);
 
   // Shift-specific Feed
   const [feedDayBags, setFeedDayBags] = useState("");
@@ -666,6 +667,9 @@ export default function DailyEntryScreen() {
         ),
       });
 
+      // Saved — close the pop-up back to the header + register summary.
+      setShowEntryCard(false);
+
       try {
         Alert.alert(
           isUpdate
@@ -739,29 +743,29 @@ export default function DailyEntryScreen() {
 
 
           <TouchableOpacity
-            onPress={() => setShowEntryCard(!showEntryCard)}
+            onPress={() => setShowEntryCard(true)}
             style={[
               styles.toggleEntryBtn,
               {
-                backgroundColor: showEntryCard ? colors.primary : colors.card,
+                backgroundColor: colors.primary,
                 borderColor: colors.primary,
               },
             ]}
           >
             <Ionicons
-              name={showEntryCard ? "chevron-up" : "add-circle-outline"}
+              name="add-circle-outline"
               size={16}
-              color={showEntryCard ? "#FFFFFF" : colors.primary}
+              color="#FFFFFF"
               style={{ marginRight: 4 }}
             />
             <Text
               style={{
-                color: showEntryCard ? "#FFFFFF" : colors.primary,
+                color: "#FFFFFF",
                 fontWeight: "700",
                 fontSize: 12,
               }}
             >
-              {showEntryCard ? tx("Hide Entry", "Entry Chhupayein") : tx("Write Daily Entry", "Rozana Entry Likhein")}
+              {tx("Write Daily Entry", "Rozana Entry Likhein")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -803,9 +807,15 @@ export default function DailyEntryScreen() {
       )}
 
       {/* ========================================================================= */}
-      {/* FAST DAILY ENTRY CARD (Minimal 5-second entry like handwriting in register) */}
+      {/* FAST DAILY ENTRY FORM — pop-up (FormModal scrolls internally so the */}
+      {/* long form stays usable). Mortality-reason Modal below is a sibling */}
+      {/* at screen level, not nested inside this FormModal. */}
       {/* ========================================================================= */}
-      {showEntryCard && (
+      <FormModal
+        visible={showEntryCard}
+        title={tx("Today's Daily Entry", "Aaj Ki Rozana Entry")}
+        onClose={() => setShowEntryCard(false)}
+      >
         <View
           style={[
             styles.paperEntryBox,
@@ -1341,7 +1351,7 @@ export default function DailyEntryScreen() {
             />
           </View>
         </View>
-      )}
+      </FormModal>
 
       {/* ========================================================================= */}
       {/* 16-COLUMN DIGITAL ROZANA REGISTER (EXACT NOTEBOOK VIEW FROM PHOTOS 1 & 5) */}

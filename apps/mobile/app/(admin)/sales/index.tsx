@@ -10,7 +10,7 @@ import {
   Switch,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { calculateLiftingBirds } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
@@ -319,12 +319,11 @@ export default function SalesScreen() {
 
         <Button
           testID="new-sale-toggle-btn"
-          title={showSaleForm ? "Cancel" : "+ New Catching Lot"}
+          title="+ New Catching Lot"
           size="sm"
           onPress={() => {
-            const opening = !showSaleForm;
-            if (opening) setLotNumber(nextLotForSelectedShed());
-            setShowSaleForm(opening);
+            setLotNumber(nextLotForSelectedShed());
+            setShowSaleForm(true);
           }}
         />
       </View>
@@ -407,24 +406,13 @@ export default function SalesScreen() {
         </Card>
       )}
 
-      {/* Sale / Lifting Form */}
-      {showSaleForm ? (
-        <Card
-          elevated
-          testID="lifting-sale-form"
-          style={{ borderColor: colors.primary, marginVertical: 10 }}
-        >
-          <Text
-            style={{
-              color: colors.primary,
-              fontSize: 16,
-              fontWeight: "700",
-              marginBottom: 8,
-            }}
-          >
-            Record Catching (Lifting) Lot
-          </Text>
-
+      {/* Sale / Lifting Form (pop-up) */}
+      <FormModal
+        visible={showSaleForm}
+        title="Record Catching (Lifting) Lot"
+        onClose={() => setShowSaleForm(false)}
+      >
+        <View testID="lifting-sale-form">
           <Text
             style={{
               color: colors.text,
@@ -640,26 +628,16 @@ export default function SalesScreen() {
             onPress={handleCreateSale}
             loading={submittingSale}
           />
-        </Card>
-      ) : null}
+        </View>
+      </FormModal>
 
-      {/* Payment Installment Modal */}
-      {showPaymentModal ? (
-        <Card
-          elevated
-          testID="payment-modal"
-          style={{ borderColor: colors.secondary, marginVertical: 10 }}
-        >
-          <Text
-            style={{
-              color: colors.secondary,
-              fontSize: 16,
-              fontWeight: "700",
-              marginBottom: 8,
-            }}
-          >
-            Record Buyer Installment Payment
-          </Text>
+      {/* Payment Installment Form (pop-up) */}
+      <FormModal
+        visible={showPaymentModal}
+        title="Record Buyer Installment Payment"
+        onClose={() => setShowPaymentModal(false)}
+      >
+        <View testID="payment-modal">
           <Text style={{ color: colors.text, fontSize: 13, marginBottom: 4 }}>
             Buyer: <Text style={{ fontWeight: "700" }}>{payBuyerName}</Text>
           </Text>
@@ -706,8 +684,8 @@ export default function SalesScreen() {
               style={{ flex: 1 }}
             />
           </View>
-        </Card>
-      ) : null}
+        </View>
+      </FormModal>
 
       {/* Sales Invoices List */}
       <Text

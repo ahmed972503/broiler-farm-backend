@@ -11,10 +11,10 @@ import { useTheme } from "../../../src/theme";
 import {
   Button,
   Input,
-  Card,
   showToast,
   LoadingScreen,
   DatePickerField,
+  FormModal,
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
@@ -40,6 +40,8 @@ export default function MedicineSheetsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showReceiveForm, setShowReceiveForm] = useState(false);
+  const [showOutForm, setShowOutForm] = useState(false);
 
   const [rDate, setRDate] = useState(getTodayISO());
   const [supplier, setSupplier] = useState("");
@@ -106,6 +108,7 @@ export default function MedicineSheetsScreen() {
         setQty("");
         setAmount("");
         showToast({ type: "success", title: "OK" });
+        setShowReceiveForm(false);
         await load();
       } else showToast({ type: "error", title: res.error || "Failed" });
     } finally {
@@ -145,6 +148,7 @@ export default function MedicineSheetsScreen() {
         setDest("");
         setReason("");
         showToast({ type: "success", title: "OK" });
+        setShowOutForm(false);
         await load();
       } else showToast({ type: "error", title: res.error || "Failed" });
     } finally {
@@ -228,7 +232,16 @@ export default function MedicineSheetsScreen() {
 
       {tab === "receive" ? (
         <View>
-          <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
+          <Button
+            title={tx("Add Receive", "Receive Add")}
+            onPress={() => setShowReceiveForm(true)}
+            style={{ marginBottom: spacing.base }}
+          />
+          <FormModal
+            visible={showReceiveForm}
+            title={tx("Add Receive", "Receive Add")}
+            onClose={() => setShowReceiveForm(false)}
+          >
             <DatePickerField
               label={tx("Receive Date", "Receive Tareekh")}
               value={rDate}
@@ -290,7 +303,7 @@ export default function MedicineSheetsScreen() {
               onPress={addReceive}
               loading={submitting}
             />
-          </Card>
+          </FormModal>
           {receives.map((r) => (
             <View
               key={r._id || r.id}
@@ -312,7 +325,16 @@ export default function MedicineSheetsScreen() {
 
       {tab === "out" ? (
         <View>
-          <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
+          <Button
+            title={tx("Add Out", "Out Add")}
+            onPress={() => setShowOutForm(true)}
+            style={{ marginBottom: spacing.base }}
+          />
+          <FormModal
+            visible={showOutForm}
+            title={tx("Add Out", "Out Add")}
+            onClose={() => setShowOutForm(false)}
+          >
             <DatePickerField
               label={tx("Out Date", "Out Tareekh")}
               value={oDate}
@@ -355,7 +377,7 @@ export default function MedicineSheetsScreen() {
               onPress={addOut}
               loading={submitting}
             />
-          </Card>
+          </FormModal>
           {outs.map((r) => (
             <View
               key={r._id || r.id}

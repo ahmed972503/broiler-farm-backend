@@ -12,7 +12,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Card, Badge, showToast, LoadingScreen } from "../../src/components/ui";
+import { Button, Card, Badge, showToast, LoadingScreen, FormModal } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL, getCachedApiData } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
@@ -63,6 +63,7 @@ export default function WorkerVaccinationsScreen() {
   const [selectedDay, setSelectedDay] = useState<number>(1);
   const [medicineInput, setMedicineInput] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
+  const [showMedicineForm, setShowMedicineForm] = useState(false);
 
   const loadData = async () => {
     try {
@@ -189,6 +190,8 @@ export default function WorkerVaccinationsScreen() {
           console.warn("Sync error", e),
         );
       }
+
+      setShowMedicineForm(false);
 
       showToast({
         type: "success",
@@ -340,7 +343,27 @@ export default function WorkerVaccinationsScreen() {
         </View>
       </View>
 
-      {/* 2. Compact, Super-Easy Entry Box */}
+      {/* 2. Compact, Super-Easy Entry Box (POP-UP) */}
+      <TouchableOpacity
+        onPress={() => setShowMedicineForm(true)}
+        style={[styles.saveButton, { backgroundColor: colors.primary, marginBottom: 14 }]}
+      >
+        <Ionicons
+          name="add-circle-outline"
+          size={16}
+          color="#FFFFFF"
+          style={{ marginRight: 6 }}
+        />
+        <Text style={styles.saveButtonText}>
+          {tx(`Today's Medicine (Day ${selectedDay}):`, `Aaj Ki Dawaai (Din ${selectedDay}):`)}
+        </Text>
+      </TouchableOpacity>
+
+      <FormModal
+        visible={showMedicineForm}
+        title={tx(`Today's Medicine (Day ${selectedDay})`, `Aaj Ki Dawaai (Din ${selectedDay})`)}
+        onClose={() => setShowMedicineForm(false)}
+      >
       <View style={[styles.simpleEntryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.boxLabel, { color: colors.text }]}>
           {tx(`Today's Medicine (Day ${selectedDay}):`, `Aaj Ki Dawaai (Din ${selectedDay}):`)}
@@ -434,6 +457,7 @@ export default function WorkerVaccinationsScreen() {
           </TouchableOpacity>
         </View>
       </View>
+      </FormModal>
 
       {/* 3. The Digital Ruled Notebook Register Table (Clean & Paper-like) */}
       <View style={[styles.notebookCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -459,6 +483,7 @@ export default function WorkerVaccinationsScreen() {
               onPress={() => {
                 setSelectedDay(item.day);
                 setMedicineInput(item.detail);
+                setShowMedicineForm(true);
               }}
               style={[
                 styles.notebookRow,

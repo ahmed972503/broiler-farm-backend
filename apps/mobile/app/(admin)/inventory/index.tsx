@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 
@@ -166,28 +166,18 @@ export default function InventoryScreen() {
         </View>
 
         <Button
-          title={showAddForm ? "Cancel" : "+ Add Item"}
+          title="+ Add Item"
           size="sm"
-          onPress={() => setShowAddForm(!showAddForm)}
+          onPress={() => setShowAddForm(true)}
         />
       </View>
 
       {/* Add Form */}
-      {showAddForm ? (
-        <Card
-          elevated
-          style={{ borderColor: colors.primary, marginVertical: 10 }}
-        >
-          <Text
-            style={{
-              color: colors.primary,
-              fontSize: 16,
-              fontWeight: "700",
-              marginBottom: 8,
-            }}
-          >
-            Add Inventory Item
-          </Text>
+      <FormModal
+        visible={showAddForm}
+        title="Add Inventory Item"
+        onClose={() => setShowAddForm(false)}
+      >
           <Input
             label="Item Name"
             placeholder="e.g. Enrofloxacin 10%"
@@ -224,8 +214,7 @@ export default function InventoryScreen() {
             onPress={handleAddItem}
             loading={submitting}
           />
-        </Card>
-      ) : null}
+      </FormModal>
 
       {/* Category Tabs */}
       <View style={styles.tabRow}>
