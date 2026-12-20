@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "buildCommand": "cd ../.. && npm install --include=dev --no-fund --no-audit && npx tsc -b packages/shared && cd apps/mobile && npx expo export --platform web",
+  "buildCommand": "cd ../.. && npm install --include=dev --ignore-scripts --no-fund --no-audit && npx tsc -b packages/shared && cd apps/mobile && npx expo export --platform web",
   "outputDirectory": "dist",
   "rewrites": [
     {
