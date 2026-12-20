@@ -71,7 +71,7 @@ export class FeedController {
       });
 
       // Update FeedStock
-      await FeedStock.findOneAndUpdate(
+      const updatedStock = await FeedStock.findOneAndUpdate(
         { feedType },
         {
           $inc: { currentBags: bags, currentKg: totalKg },
@@ -80,8 +80,9 @@ export class FeedController {
         { upsert: true, new: true },
       );
 
-      // Record Feed Purchase Expense
-      await Expense.create({
+      // Expense + audit are independent: run in parallel to save a DB round-trip
+      await Promise.all([
+        Expense.create({
         category: "feed",
         amount: totalAmount,
         date,
@@ -89,22 +90,32 @@ export class FeedController {
         paymentMethod: paymentStatus === "paid" ? "cash" : "bank_transfer",
         paidTo: supplier,
         receiptNo: invoiceNo,
-        createdBy: req.user!._id,
-      });
-
-      await logAuditEvent({
-        entityType: "FeedPurchase",
-        entityId: purchase._id.toString(),
-        action: "CREATE",
-        performedBy: req.user!._id,
-        newState: purchase.toObject(),
-      });
+          createdBy: req.user!._id,
+        }),
+        logAuditEvent({
+          entityType: "FeedPurchase",
+          entityId: purchase._id.toString(),
+          action: "CREATE",
+          performedBy: req.user!._id,
+          newState: purchase.toObject(),
+        }),
+      ]);
 
       AlertService.runAlertSweep().catch((e) =>
         console.error("Alert sweep error", e),
       );
 
-      res.status(201).json({ success: true, data: purchase });
+      res.status(201).json({
+        success: true,
+        data: purchase,
+        stock: updatedStock
+          ? {
+              feedType,
+              currentBags: Number(updatedStock.currentBags) || 0,
+              currentKg: Number(updatedStock.currentKg) || 0,
+            }
+          : undefined,
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -161,12 +172,13 @@ export class FeedController {
       });
 
       // Deduct from stock
-      await FeedStock.findOneAndUpdate(
+      const updatedStock = await FeedStock.findOneAndUpdate(
         { feedType },
         {
           $inc: { currentBags: -bags, currentKg: -totalKg },
           $set: { lastUpdated: new Date() },
         },
+        { new: true },
       );
 
       await logAuditEvent({
@@ -181,7 +193,17 @@ export class FeedController {
         console.error("Alert sweep error", e),
       );
 
-      res.status(201).json({ success: true, data: issue });
+      res.status(201).json({
+        success: true,
+        data: issue,
+        stock: updatedStock
+          ? {
+              feedType,
+              currentBags: Number(updatedStock.currentBags) || 0,
+              currentKg: Number(updatedStock.currentKg) || 0,
+            }
+          : undefined,
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

@@ -134,9 +134,42 @@ export default function FeedManagementScreen() {
       return;
     }
 
+    // Optimistic update: stock changes on screen instantly,
+    // server confirmation happens in the background.
+    const prevStocks = stocks;
+    const prevPurchases = purchases;
+    setStocks((prev) =>
+      prev.length
+        ? prev.map((st, i) =>
+            i === 0
+              ? {
+                  ...st,
+                  currentBags: (Number(st.currentBags) || 0) + bags,
+                  currentKg: (Number(st.currentKg) || 0) + bags * 50,
+                }
+              : st,
+          )
+        : [{ feedType: "feed", currentBags: bags, currentKg: bags * 50 }],
+    );
+    setPurchases((prev) => [
+      {
+        _id: `temp-${Date.now()}`,
+        supplier: supplier.trim(),
+        date: new Date().toISOString().split("T")[0],
+        bags,
+        ratePerBag: rate,
+        totalAmount,
+        amountPaid: paid,
+        paymentStatus:
+          paid >= totalAmount ? "paid" : paid > 0 ? "partial" : "pending",
+      },
+      ...prev,
+    ]);
+    setShowPurchaseForm(false);
+
     setSubmittingPurchase(true);
     try {
-      const res = await apiFetch("/api/feed/purchases", {
+      const res: any = await apiFetch("/api/feed/purchases", {
         method: "POST",
         body: JSON.stringify({
           supplier: supplier.trim(),
@@ -166,9 +199,24 @@ export default function FeedManagementScreen() {
             `${bags} borian ${purchaseFeedType} feed warehouse stock mein shamil ho gayi hain aur kharcha darj ho gya hai.`
           )
         );
-        setShowPurchaseForm(false);
+        // Confirm with server stock; refresh the rest silently
+        if (res.stock) {
+          setStocks((prev) =>
+            prev.map((st, i) =>
+              i === 0
+                ? {
+                    ...st,
+                    currentBags: Number(res.stock.currentBags) || 0,
+                    currentKg: Number(res.stock.currentKg) || 0,
+                  }
+                : st,
+            ),
+          );
+        }
         loadData();
       } else {
+        setStocks(prevStocks);
+        setPurchases(prevPurchases);
         showToast({
           type: "error",
           title: tx("Purchase Error", "Khareedari Error"),
@@ -177,6 +225,8 @@ export default function FeedManagementScreen() {
         Alert.alert("Error", res.error || "Failed to record purchase");
       }
     } catch (err: any) {
+      setStocks(prevStocks);
+      setPurchases(prevPurchases);
       showToast({
         type: "error",
         title: "Error",
@@ -246,9 +296,30 @@ export default function FeedManagementScreen() {
       return;
     }
 
+    // Optimistic update: deduct stock on screen instantly
+    const prevStocksIssue = stocks;
+    setStocks((prev) =>
+      prev.map((st, i) =>
+        i === 0
+          ? {
+              ...st,
+              currentBags: Math.max(
+                0,
+                (Number(st.currentBags) || 0) - requestedBags,
+              ),
+              currentKg: Math.max(
+                0,
+                (Number(st.currentKg) || 0) - requestedBags * 50,
+              ),
+            }
+          : st,
+      ),
+    );
+    setShowIssueForm(false);
+
     setSubmittingIssue(true);
     try {
-      const res = await apiFetch("/api/feed/issues", {
+      const res: any = await apiFetch("/api/feed/issues", {
         method: "POST",
         body: JSON.stringify({
           date: new Date().toISOString().split("T")[0],
@@ -278,9 +349,22 @@ export default function FeedManagementScreen() {
             `${requestedBags} borian (${issueFeedType}) ${selectedShed.name} ko transfer ho gayin aur warehouse stock se minus ho gayin.`
           )
         );
-        setShowIssueForm(false);
+        if (res.stock) {
+          setStocks((prev) =>
+            prev.map((st, i) =>
+              i === 0
+                ? {
+                    ...st,
+                    currentBags: Number(res.stock.currentBags) || 0,
+                    currentKg: Number(res.stock.currentKg) || 0,
+                  }
+                : st,
+            ),
+          );
+        }
         loadData();
       } else {
+        setStocks(prevStocksIssue);
         showToast({
           type: "error",
           title: tx("Transfer Failed", "Feed Transfer Fail"),
@@ -289,6 +373,7 @@ export default function FeedManagementScreen() {
         Alert.alert("Error", res.error || "Failed to issue feed");
       }
     } catch (err: any) {
+      setStocks(prevStocksIssue);
       showToast({
         type: "error",
         title: "Error",
