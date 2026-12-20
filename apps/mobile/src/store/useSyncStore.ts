@@ -127,14 +127,26 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         await OfflineStore.removeProcessedMutations(processedIds);
 
         const remainingQueue = await OfflineStore.getQueue();
+        const failed = data.results.filter((r) => r.status === "error");
         set({
           isSyncing: false,
           pendingCount: remainingQueue.length,
           lastSyncTime: new Date().toLocaleTimeString(),
-          syncError: null,
+          // A queued item that failed (or was enqueued mid-sync) must
+          // not report success while the pending banner still shows.
+          syncError:
+            remainingQueue.length > 0
+              ? failed[0]?.message ||
+                `${remainingQueue.length} change(s) still pending`
+              : null,
           lastSyncResults: data.results,
         });
-        return true;
+        if (remainingQueue.length > 0 && failed.length === 0) {
+          // Enqueued while this sync was running: sync it right away
+          // instead of leaving the pending banner behind a success toast.
+          return get().syncWithServer(apiBaseUrl, accessToken, userId);
+        }
+        return remainingQueue.length === 0;
       } else {
         throw new Error("Sync response indicated failure");
       }
