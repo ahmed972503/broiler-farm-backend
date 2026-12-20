@@ -174,6 +174,13 @@ export class SyncService {
       batchId: payload.batchId,
       date: payload.date,
     });
+    if (!record && (payload.id || payload._id)) {
+      // Same deterministic id (daily_<date>_<shed>) already stored under
+      // another batch/date format: update it instead of inserting a
+      // duplicate primary key.
+      record = await DailyRecord.findById(payload.id || payload._id);
+      if (record) record.batchId = payload.batchId;
+    }
 
     if (!record) {
       // First entry for this date
