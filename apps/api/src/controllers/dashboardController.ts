@@ -36,7 +36,28 @@ export class DashboardController {
         )
         .filter(Boolean);
 
-      const [batches, allDailyForBatches, allWeights] = await Promise.all([
+      // 7-day trend dates (needed before the parallel fetch below)
+      const past7Dates: string[] = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        past7Dates.push(d.toISOString().split("T")[0]);
+      }
+
+      // All independent queries in ONE parallel round-trip.
+      // Previously alerts/vaccinations/stock/expenses/sales/trend ran
+      // sequentially after the batch queries (~9 DB round-trips total).
+      const [
+        batches,
+        allDailyForBatches,
+        allWeights,
+        alerts,
+        pendingVaccinations,
+        rawFeedStocks,
+        allExpenses,
+        allSales,
+        trendRecords,
+      ] = await Promise.all([
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
           : Promise.resolve([]),
@@ -48,6 +69,20 @@ export class DashboardController {
               ageInDays: -1,
             })
           : Promise.resolve([]),
+        Alert.find({ isResolved: false }).sort({
+          severity: 1,
+          createdAt: -1,
+        }),
+        VaccinationTask.find({
+          status: "pending",
+          dueDate: { $lte: todayStr },
+        })
+          .populate("shedId", "name shedNumber")
+          .sort({ dueDate: 1 }),
+        FeedStock.find(),
+        Expense.find(),
+        Sale.find(),
+        DailyRecord.find({ date: { $in: past7Dates } }),
       ]);
 
       const batchMap = new Map(
@@ -163,22 +198,7 @@ export class DashboardController {
         };
       });
 
-      // 2. Active Alerts
-      const alerts = await Alert.find({ isResolved: false }).sort({
-        severity: 1,
-        createdAt: -1,
-      });
-
-      // 3. Pending / Due Vaccinations
-      const pendingVaccinations = await VaccinationTask.find({
-        status: "pending",
-        dueDate: { $lte: todayStr },
-      })
-        .populate("shedId", "name shedNumber")
-        .sort({ dueDate: 1 });
-
-      // 4. Feed Stock Status
-      const rawFeedStocks = await FeedStock.find();
+      // Feed Stock Status (fetched in parallel above)
       const feedStocks = [
         {
           feedType: "feed",
@@ -193,11 +213,9 @@ export class DashboardController {
         },
       ];
 
-      // 5. Financial Quick Summary
-      const allExpenses = await Expense.find();
+      // Financial Quick Summary (fetched in parallel above)
       const totalExpenses = allExpenses.reduce((sum, e) => sum + e.amount, 0);
 
-      const allSales = await Sale.find();
       const totalSalesRevenue = allSales.reduce(
         (sum, s) => sum + s.totalAmount,
         0,
@@ -212,17 +230,7 @@ export class DashboardController {
       );
       const netFarmProfit = roundTo(totalSalesRevenue - totalExpenses, 2);
 
-      // 6. 7-Day Trend Charts Data
-      const past7Dates: string[] = [];
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        past7Dates.push(d.toISOString().split("T")[0]);
-      }
-
-      const trendRecords = await DailyRecord.find({
-        date: { $in: past7Dates },
-      });
+      // 7-Day Trend Charts Data (fetched in parallel above)
       const trendData = past7Dates.map((date) => {
         const dayRecords = trendRecords.filter((r) => r.date === date);
         const mortalityCount = dayRecords.reduce(

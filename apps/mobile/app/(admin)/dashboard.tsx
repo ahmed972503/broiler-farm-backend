@@ -108,8 +108,9 @@ export default function AdminDashboardScreen() {
   };
 
   useEffect(() => {
-    // Always pull fresh KPIs — stale empty cache was showing Rs. 0
-    loadDashboard(true);
+    // Cache-first: show last data instantly, fresh KPIs update in
+    // background via cache subscription. Pull-to-refresh forces fresh.
+    loadDashboard(false);
     loadFeedBrands();
     loadFarmCatalog();
     const unsub = subscribeToApiCache("/api/dashboard", (data) => {
