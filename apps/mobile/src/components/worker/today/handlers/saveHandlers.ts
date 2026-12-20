@@ -296,7 +296,7 @@ export function useSaveHandlers({
           closingFeedStockBags: newFeed.remainingBags,
           feedRemarks: newFeed.remarks || currentShedName,
         },
-        `daily_feed_${entryKey}_${assignedShedId}`,
+        `daily_feed_${entryKey}_${assignedShedId}_${Date.now()}`,
       );
 
       if (token && user) {
@@ -419,7 +419,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
           deathReason: newChooza.deathReason,
           remainingBirds: newChooza.remainingBirds,
         },
-        `daily_chooza_${entryKey}_${assignedShedId}`,
+        `daily_chooza_${entryKey}_${assignedShedId}_${Date.now()}`,
       );
 
       if (token && user) {

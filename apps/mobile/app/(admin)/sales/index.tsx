@@ -31,8 +31,8 @@ export default function SalesScreen() {
   const [consistencyData, setConsistencyData] = useState<any>(null);
 
   // New Sale Form
-  const nextLotForSelectedShed = () => {
-    const shed = sheds.find((s) => s._id === selectedShedId);
+  const nextLotForShed = (shedId: string) => {
+    const shed = sheds.find((s) => s._id === shedId);
     const batchId =
       shed?.currentBatch?._id || shed?.currentBatchId || "";
     if (!batchId) return "1";
@@ -119,8 +119,18 @@ export default function SalesScreen() {
     loadData();
   }, []);
 
+  // Keep Lot # at next lot for selected shed as data loads
+  // (only while form closed, so manual edits are not overwritten)
+  useEffect(() => {
+    if (!showSaleForm && selectedShedId) {
+      setLotNumber(nextLotForShed(selectedShedId));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sales, sheds, selectedShedId, showSaleForm]);
+
   const handleSelectShed = (shedId: string) => {
     setSelectedShedId(shedId);
+    setLotNumber(nextLotForShed(shedId));
     const shed = sheds.find((s) => s._id === shedId);
     const bId = shed?.currentBatch?._id || shed?.currentBatchId;
     if (bId) fetchConsistency(bId);
@@ -323,7 +333,7 @@ export default function SalesScreen() {
           title="+ New Catching Lot"
           size="sm"
           onPress={() => {
-            setLotNumber(nextLotForSelectedShed());
+            setLotNumber(nextLotForShed(selectedShedId));
             setShowSaleForm(true);
           }}
         />

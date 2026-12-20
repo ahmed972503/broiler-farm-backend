@@ -12,6 +12,7 @@ import {
   FeedStock,
   Batch,
   Sale,
+  Shed,
 } from "../models";
 import {
   SyncPacketInput,
@@ -38,13 +39,23 @@ export class SyncService {
         });
 
         if (existingAudit) {
-          results.push({
-            clientMutationId: item.clientMutationId,
-            serverId: existingAudit.entityId,
-            status: "synced",
-            message: "Already processed idempotently",
-          });
-          continue;
+          // Payload-aware: same mutation id but changed payload is an
+          // update (e.g. worker edited today's chooza entry), not a
+          // duplicate — process it instead of silently dropping.
+          const prev = { ...((existingAudit as any).newState || {}) };
+          delete prev.clientMutationId;
+          delete prev.clientTimestamp;
+          const isSamePayload =
+            JSON.stringify(prev) === JSON.stringify(item.payload || {});
+          if (isSamePayload) {
+            results.push({
+              clientMutationId: item.clientMutationId,
+              serverId: existingAudit.entityId,
+              status: "synced",
+              message: "Already processed idempotently",
+            });
+            continue;
+          }
         }
 
         let serverId: string | undefined;
@@ -137,7 +148,26 @@ export class SyncService {
     userId: string,
   ): Promise<string> {
     const payload = item.payload;
-    const batch = await Batch.findById(payload.batchId);
+    let batch = payload.batchId
+      ? await Batch.findById(payload.batchId)
+      : null;
+    if (!batch && payload.shedId) {
+      // Stale/missing batchId (e.g. admin created a new batch after
+      // worker app loaded): resolve the shed's active batch.
+      batch = await Batch.findOne({
+        shedId: payload.shedId,
+        status: "active",
+      });
+      if (!batch) {
+        const shed: any = await Shed.findById(payload.shedId);
+        const currentBatchId =
+          shed?.currentBatchId?.id ||
+          shed?.currentBatchId?._id ||
+          shed?.currentBatchId;
+        if (currentBatchId) batch = await Batch.findById(currentBatchId);
+      }
+      if (batch) payload.batchId = String((batch as any)._id || (batch as any).id);
+    }
     if (!batch) throw new Error("Associated batch not found");
 
     let record = await DailyRecord.findOne({
