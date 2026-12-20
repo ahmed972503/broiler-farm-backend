@@ -280,15 +280,15 @@ export default function WorkerHistoryScreen() {
 
   const loadData = async () => {
     try {
-      await feedState.loadFeedData();
-      await dailyState.fetchDailyRecords();
+      await Promise.all([
+        feedState.loadFeedData(),
+        dailyState.fetchDailyRecords(),
+      ]);
       // Roz-Marra paused via feature flag — keep code, skip network
       if (ROZ_MARRA_LEDGER_ENABLED) {
         await expenseState.loadExpensesData();
         try {
-          const ov = await apiFetch("/api/sheets/worker-overview", {
-            forceRefresh: true,
-          });
+          const ov = await apiFetch("/api/sheets/worker-overview");
           const list = Array.isArray(ov?.data?.flocks) ? ov.data.flocks : [];
           const mapped = list
             .map((f: any) => ({

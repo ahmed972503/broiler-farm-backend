@@ -389,6 +389,23 @@ export default function DailyEntryScreen() {
       const cached = await OfflineStore.getLocalCache("DAILY_RECORD");
       let rows: any[] = Array.isArray(cached) ? [...cached] : [];
 
+      // Show cached register rows immediately; server merge updates after
+      if (rows.length > 0) {
+        const cachedRows = rows
+          .filter(
+            (r) =>
+              !shedId ||
+              !r.shedId ||
+              String(r.shedId) === String(shedId) ||
+              String(r.shedId?._id || r.shedId?.id || "") === String(shedId),
+          )
+          .sort((a, b) =>
+            String(b.date || "").localeCompare(String(a.date || "")),
+          )
+          .map((r, i) => mapDailyToRegisterRow(r, i));
+        if (cachedRows.length > 0) setRegisterRows(cachedRows);
+      }
+
       // Merge server + local by date. Prefer local/offline when it is newer
       // or has bird fields — otherwise a stale server row hides the just-saved entry.
       if (shedId) {

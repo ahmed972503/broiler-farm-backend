@@ -100,6 +100,21 @@ export default function WorkerWeightScreen() {
 
   // Load active shed flock from API first; archive mock only as history fallback
   const loadStoredFlocks = async () => {
+    // Show phone-saved flocks immediately; live shed data merges after
+    try {
+      const rawFirst = await AsyncStorage.getItem(
+        STORAGE_KEY_MULTI_FLOCK_WEIGHTS,
+      );
+      if (rawFirst) {
+        const parsedFirst = JSON.parse(rawFirst);
+        if (Array.isArray(parsedFirst) && parsedFirst.length > 0) {
+          setFlocksList(parsedFirst);
+          setSelectedFlockId(parsedFirst[0].id);
+        }
+      }
+    } catch {
+      // fall through to API load below
+    }
     const { shedId } = resolveWorkerShed(user);
     let liveFlock: FlockProfile | null = null;
     try {

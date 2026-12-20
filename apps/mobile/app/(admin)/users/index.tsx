@@ -328,10 +328,11 @@ export default function UsersManagementScreen() {
 
   const loadData = async () => {
     try {
-      const userRes = await apiFetch("/api/auth/users");
+      const [userRes, shedRes] = await Promise.all([
+        apiFetch("/api/auth/users"),
+        apiFetch("/api/sheds"),
+      ]);
       if (userRes.success && userRes.data) setUsers(userRes.data);
-
-      const shedRes = await apiFetch("/api/sheds");
       if (shedRes.success && shedRes.data) {
         setSheds(shedRes.data);
         if (!assignedShedId && shedRes.data.length > 0)

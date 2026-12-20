@@ -19,7 +19,7 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../src/components/ui";
-import { apiFetch } from "../../src/api/client";
+import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
@@ -59,13 +59,14 @@ export default function WorkerKharchaScreen() {
   const { user } = useAuthStore();
   const { shedName } = resolveWorkerShed(user);
 
-  const [flocks, setFlocks] = useState<any[]>([]);
-  const [batchId, setBatchId] = useState("");
+  const cachedOverview = getCachedApiData("/api/sheets/worker-overview");
+  const [flocks, setFlocks] = useState<any[]>(cachedOverview?.flocks || []);
+  const [batchId, setBatchId] = useState(cachedOverview?.batchId || "");
   // COMMENTED OUT — feed baqi card state (kept for restore)
   const [, setShedFeed] = useState<any | null>(null);
-  const [rows, setRows] = useState<any[]>([]);
-  const [grandTotal, setGrandTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState<any[]>(cachedOverview?.kharcha || []);
+  const [grandTotal, setGrandTotal] = useState(Number(cachedOverview?.grandTotal) || 0);
+  const [loading, setLoading] = useState(!cachedOverview);
   const [refreshing, setRefreshing] = useState(false);
   const [date, setDate] = useState(getTodayISO());
   const [description, setDescription] = useState("");
@@ -105,9 +106,7 @@ export default function WorkerKharchaScreen() {
       const q = preferBatch
         ? `?batchId=${encodeURIComponent(preferBatch)}`
         : "";
-      const res = await apiFetch(`/api/sheets/worker-overview${q}`, {
-        forceRefresh: true,
-      });
+      const res = await apiFetch(`/api/sheets/worker-overview${q}`);
       if (res.success) {
         applyOverview(res.data, preferBatch);
       }
@@ -125,7 +124,6 @@ export default function WorkerKharchaScreen() {
     try {
       const res = await apiFetch(
         `/api/sheets/worker-overview?batchId=${encodeURIComponent(bid)}`,
-        { forceRefresh: true },
       );
       if (res.success) {
         applyOverview(res.data, bid);
@@ -140,6 +138,11 @@ export default function WorkerKharchaScreen() {
       await loadAll();
       setLoading(false);
     })();
+    const unsub = subscribeToApiCache(
+      "/api/sheets/worker-overview",
+      (data) => data && applyOverview(data),
+    );
+    return unsub;
   }, []);
 
   const addRow = async () => {

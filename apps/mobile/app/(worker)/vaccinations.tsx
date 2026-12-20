@@ -68,12 +68,13 @@ export default function WorkerVaccinationsScreen() {
   const loadData = async () => {
     try {
       if (shedId) {
-        const shedRes = await apiFetch(`/api/sheds/${shedId}`);
+        const [shedRes, res] = await Promise.all([
+          apiFetch(`/api/sheds/${shedId}`),
+          apiFetch(`/api/vaccinations/tasks?shedId=${shedId}`),
+        ]);
         const activeBatchId =
           shedRes.data?.currentBatchId || shedRes.data?.activeBatch?._id;
         if (activeBatchId) setBatchId(activeBatchId);
-
-        const res = await apiFetch(`/api/vaccinations/tasks?shedId=${shedId}`);
         if (res.success && res.data) {
           setTasks(res.data);
         }
