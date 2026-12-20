@@ -169,6 +169,14 @@ export function useSaveHandlers({
     }
 
     if (feedState.feedInOutType === "OUT" && inOutBags > sfOpen) {
+      showToast({
+        type: "warning",
+        title: tx("Stock Short", "Stock Kam Hai"),
+        message: tx(
+          `Cannot OUT ${inOutBags} bags. SF Open is only ${sfOpen} bags.`,
+          `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpen} hai.`,
+        ),
+      });
       Alert.alert(
         tx("Stock Short", "Stock Kam Hai"),
         tx(
@@ -180,6 +188,14 @@ export function useSaveHandlers({
     }
 
     if (used24h > available) {
+      showToast({
+        type: "warning",
+        title: tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
+        message: tx(
+          `Only ${available} bags available (SF Open ${sfOpen}). You entered ${used24h} bags used. Reduce day/night feed or add Stock IN first.`,
+          `Sirf ${available} boriyan maujood hain (SF Open ${sfOpen}). Aap ne ${used24h} use ki. Day/Night kam karein ya pehle Stock IN add karein.`,
+        ),
+      });
       Alert.alert(
         tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
         tx(

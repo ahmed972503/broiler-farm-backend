@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../theme";
+import { GlobalToastContainer } from "./Toast";
 
 interface FormModalProps {
   visible: boolean;
@@ -65,6 +66,9 @@ export function FormModal({ visible, title, onClose, children }: FormModalProps)
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
+      {/* Toasts must render inside the modal layer, otherwise
+          notifications stay hidden behind the pop-up. */}
+      <GlobalToastContainer />
     </Modal>
   );
 }
