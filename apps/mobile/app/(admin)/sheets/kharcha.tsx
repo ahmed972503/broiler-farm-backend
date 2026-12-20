@@ -19,7 +19,7 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -33,7 +33,7 @@ export default function BlankKharchaSheetScreen() {
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [flocks, setFlocks] = useState<any[]>([]);
+  const [flocks, setFlocks] = useState<any[]>(getCachedApiData("/api/sheets/flocks") || []);
   const [batchId, setBatchId] = useState<string>("");
   const [rows, setRows] = useState<any[]>([]);
   const [grandTotal, setGrandTotal] = useState(0);
@@ -49,7 +49,7 @@ export default function BlankKharchaSheetScreen() {
   const selectedFlock = flocks.find((f) => f.batchId === batchId);
 
   const loadFlocks = async () => {
-    const res = await apiFetch("/api/sheets/flocks", { forceRefresh: true });
+    const res = await apiFetch("/api/sheets/flocks");
     if (res.success) {
       const list = res.data || [];
       setFlocks(list);
@@ -63,9 +63,7 @@ export default function BlankKharchaSheetScreen() {
     const id = bid || batchId;
     try {
       const q = id ? `?batchId=${encodeURIComponent(id)}` : "";
-      const res = await apiFetch(`/api/sheets/kharcha${q}`, {
-        forceRefresh: true,
-      });
+      const res = await apiFetch(`/api/sheets/kharcha${q}`);
       if (res.success) {
         const list = res.data || [];
         setRows(list);

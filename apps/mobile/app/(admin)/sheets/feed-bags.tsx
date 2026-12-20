@@ -18,7 +18,7 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { FEED_TYPES } from "@broiler/shared";
 
@@ -35,9 +35,9 @@ export default function FeedBagsSheetsScreen() {
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const [tab, setTab] = useState<Tab>("receive");
-  const [receives, setReceives] = useState<any[]>([]);
-  const [outs, setOuts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [receives, setReceives] = useState<any[]>(getCachedApiData("/api/sheets/feed-receive") || []);
+  const [outs, setOuts] = useState<any[]>((getCachedApiData("/api/sheets/feed-out") || []).filter((t: any) => t.type === "transfer_out"));
+  const [loading, setLoading] = useState(!getCachedApiData("/api/sheets/feed-receive"));
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showReceiveForm, setShowReceiveForm] = useState(false);
@@ -58,8 +58,8 @@ export default function FeedBagsSheetsScreen() {
   const load = async () => {
     try {
       const [a, b] = await Promise.all([
-        apiFetch("/api/sheets/feed-receive", { forceRefresh: true }),
-        apiFetch("/api/sheets/feed-out", { forceRefresh: true }),
+        apiFetch("/api/sheets/feed-receive"),
+        apiFetch("/api/sheets/feed-out"),
       ]);
       if (a.success) setReceives(a.data || []);
       if (b.success)
@@ -76,6 +76,9 @@ export default function FeedBagsSheetsScreen() {
 
   useEffect(() => {
     load();
+    const u1 = subscribeToApiCache("/api/sheets/feed-receive", (d) => d && setReceives(d || []));
+    const u2 = subscribeToApiCache("/api/sheets/feed-out", (d) => d && setOuts((d || []).filter((t: any) => t.type === "transfer_out")));
+    return () => { u1(); u2(); };
   }, []);
 
   const addReceive = async () => {

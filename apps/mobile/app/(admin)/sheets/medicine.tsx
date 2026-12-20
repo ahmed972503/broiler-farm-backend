@@ -18,7 +18,7 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 
 function fmt(n: number) {
@@ -34,10 +34,10 @@ export default function MedicineSheetsScreen() {
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const [tab, setTab] = useState<Tab>("receive");
-  const [receives, setReceives] = useState<any[]>([]);
-  const [outs, setOuts] = useState<any[]>([]);
-  const [stock, setStock] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [receives, setReceives] = useState<any[]>(getCachedApiData("/api/sheets/medicine-receive") || []);
+  const [outs, setOuts] = useState<any[]>(getCachedApiData("/api/sheets/medicine-out") || []);
+  const [stock, setStock] = useState<any[]>(getCachedApiData("/api/sheets/medicine-stock") || []);
+  const [loading, setLoading] = useState(!getCachedApiData("/api/sheets/medicine-receive"));
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showReceiveForm, setShowReceiveForm] = useState(false);
@@ -60,9 +60,9 @@ export default function MedicineSheetsScreen() {
   const load = async () => {
     try {
       const [a, b, c] = await Promise.all([
-        apiFetch("/api/sheets/medicine-receive", { forceRefresh: true }),
-        apiFetch("/api/sheets/medicine-out", { forceRefresh: true }),
-        apiFetch("/api/sheets/medicine-stock", { forceRefresh: true }),
+        apiFetch("/api/sheets/medicine-receive"),
+        apiFetch("/api/sheets/medicine-out"),
+        apiFetch("/api/sheets/medicine-stock"),
       ]);
       if (a.success) setReceives(a.data || []);
       if (b.success) setOuts(b.data || []);
@@ -77,6 +77,10 @@ export default function MedicineSheetsScreen() {
 
   useEffect(() => {
     load();
+    const u1 = subscribeToApiCache("/api/sheets/medicine-receive", (d) => d && setReceives(d || []));
+    const u2 = subscribeToApiCache("/api/sheets/medicine-out", (d) => d && setOuts(d || []));
+    const u3 = subscribeToApiCache("/api/sheets/medicine-stock", (d) => d && setStock(d || []));
+    return () => { u1(); u2(); u3(); };
   }, []);
 
   const addReceive = async () => {

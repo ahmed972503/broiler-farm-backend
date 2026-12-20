@@ -127,7 +127,7 @@ export default function BuyerKhataSheetScreen() {
           : "";
       const res = await apiFetch(
         `/api/sheets/buyer-khata/${encodeURIComponent(name)}${q}`,
-        { forceRefresh: true, skipCache: true },
+        {},
       );
       if (res.success) {
         setKhata(res.data);
