@@ -269,6 +269,17 @@ async function executeNetworkFetch<T = any>(
         });
         const refreshData = await refreshRes.json();
         if (refreshData.success && refreshData.data?.accessToken) {
+          // Server rotates the refresh token on every refresh: persist
+          // the new one, otherwise the stored token is already invalid
+          // and the next 401 (e.g. offline sync) cannot recover.
+          const auth = useAuthStore.getState();
+          if (auth.user) {
+            await auth.setAuth(
+              auth.user,
+              refreshData.data.accessToken,
+              refreshData.data.refreshToken || refreshToken,
+            );
+          }
           headers.Authorization = `Bearer ${refreshData.data.accessToken}`;
           // Retry original request with fresh token
           const retryRes = await fetch(url, { ...options, headers });
