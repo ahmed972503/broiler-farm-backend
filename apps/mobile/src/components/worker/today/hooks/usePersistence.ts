@@ -355,12 +355,11 @@ export function usePersistence({
                 open,
                 Number(r.closingBirds) || Math.max(0, open - mort24),
               );
-              const dayNum =
-                Number(r.ageInDays) ||
-                Number(r.dayNumber) ||
-                (placeISOChooza
-                  ? flockDayFromPlacement(dateISO, placeISOChooza)
-                  : 1);
+              // Placement date is source of truth: stale stored day
+              // (e.g. batch created a day before birds placed) must not win.
+              const dayNum = placeISOChooza
+                ? flockDayFromPlacement(dateISO, placeISOChooza)
+                : Number(r.ageInDays) || Number(r.dayNumber) || 1;
               return {
                 id: String(r.id || r._id || `daily-${dateISO}`),
                 date: isoToFormattedDate(dateISO || getTodayISO()),
@@ -464,15 +463,12 @@ export function usePersistence({
             )
             .map((r: any) => {
               const dateISO = String(r.date || "").slice(0, 10);
-              const dayNum =
-                Number(r.ageInDays) ||
-                Number(r.dayNumber) ||
-                (batch?.placementDate
-                  ? flockDayFromPlacement(
-                      dateISO,
-                      String(batch.placementDate).slice(0, 10),
-                    )
-                  : 1);
+              const dayNum = batch?.placementDate
+                ? flockDayFromPlacement(
+                    dateISO,
+                    String(batch.placementDate).slice(0, 10),
+                  )
+                : Number(r.ageInDays) || Number(r.dayNumber) || 1;
               const usedDay = Number(r.feedUsedDayShiftBags) || 0;
               const usedNight = Number(r.feedUsedNightShiftBags) || 0;
               const used =

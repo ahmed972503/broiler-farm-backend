@@ -30,7 +30,12 @@ export default function CreateBatchScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ shedId?: string }>();
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  // Local calendar date (UTC date is yesterday in PKT early morning,
+  // which made a new flock start at Day 2).
+  const todayStr = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
   const expectedDate = new Date();
   expectedDate.setDate(expectedDate.getDate() + 38);
   const expectedDateStr = expectedDate.toISOString().split("T")[0];

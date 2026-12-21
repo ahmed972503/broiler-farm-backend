@@ -213,7 +213,15 @@ export default function AdminDailyRecordsScreen() {
                           </Text>
                           <View style={{ backgroundColor: `${colors.primary}20`, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
                             <Text style={{ fontSize: 10, fontWeight: "700", color: colors.primary }}>
-                              D{record.ageInDays}
+                              D{(() => {
+                                const placement = String(
+                                  record.batchId?.placementDate || "",
+                                ).slice(0, 10);
+                                const dateKey = String(record.date || "").slice(0, 10);
+                                return placement && dateKey
+                                  ? Math.max(1, Math.floor((new Date(dateKey).getTime() - new Date(placement).getTime()) / 86400000) + 1)
+                                  : record.ageInDays;
+                              })()}
                             </Text>
                           </View>
                         </View>
