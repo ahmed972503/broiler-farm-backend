@@ -58,6 +58,14 @@ export class SheetsController {
         ? String(req.query.startDate)
         : "";
       const endDate = req.query.endDate ? String(req.query.endDate) : "";
+      // Worker kharcha is current-flock only: closed batch -> active batch of same shed.
+      if (req.user?.role === "worker" && (batch as any).status !== "active") {
+        const shedId = idOf((batch as any).shedId);
+        const active = shedId
+          ? await Batch.findOne({ shedId, status: "active" })
+          : null;
+        if (active) req.body.batchId = String((active as any)._id || (active as any).id);
+      }
       const wShed = workerShedId(req);
 
       // Worker + specific flock: verify shed ownership with 1 indexed lookup

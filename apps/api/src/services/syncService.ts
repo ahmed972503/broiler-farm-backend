@@ -143,6 +143,56 @@ export class SyncService {
    * Intelligently merges Day and Night shift records from different workers/devices
    * without overwriting earlier shifts!
    */
+
+  /** Normalize any stored/incoming date to YYYY-MM-DD calendar key. */
+  private static dateKey(value: any): string {
+    const raw = String(value || "").trim();
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+    const months: Record<string, string> = {
+      jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
+      jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
+    };
+    const fmt = raw.match(/^(\d{1,2})[- ]([A-Za-z]{3,})[- ](\d{4})/);
+    if (fmt && months[fmt[2].slice(0, 3).toLowerCase()]) {
+      return `${fmt[3]}-${months[fmt[2].slice(0, 3).toLowerCase()]}-${fmt[1].padStart(2, "0")}`;
+    }
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? raw.slice(0, 10) : parsed.toISOString().slice(0, 10);
+  }
+
+  /** Worker entries belong to shed's active flock; re-point stale batchId. */
+  private static async resolveActiveBatch(payload: any): Promise<void> {
+    if (!payload?.shedId) return;
+    const activeBatch = await Batch.findOne({ shedId: payload.shedId, status: "active" });
+    if (activeBatch) {
+      payload.batchId = String((activeBatch as any)._id || (activeBatch as any).id);
+    }
+  }
+
+  /** Recompute opening/closing chain for records after fromDateKey. Culls not deducted. */
+  private static async cascadeBirdChain(batchId: string, fromDateKey: string): Promise<void> {
+    const all = (await DailyRecord.find({ batchId })) as any[];
+    const sorted = all
+      .filter((r) => SyncService.dateKey(r.date) >= fromDateKey)
+      .sort((a, b) => SyncService.dateKey(a.date).localeCompare(SyncService.dateKey(b.date)));
+    let prevClosing: number | null = null;
+    const prior = all
+      .filter((r) => SyncService.dateKey(r.date) < fromDateKey)
+      .sort((a, b) => SyncService.dateKey(b.date).localeCompare(SyncService.dateKey(a.date)))[0];
+    if (prior) prevClosing = Number(prior.closingBirds) || null;
+    for (const r of sorted) {
+      if (prevClosing != null) r.openingBirds = prevClosing;
+      const mort = Number(r.mortality24h ?? r.mortalityCount) || 0;
+      const lifted = Number(r.liftedBirds) || 0;
+      r.closingBirds = Math.max(0, (Number(r.openingBirds) || 0) - mort - lifted);
+      r.remainingBirds = r.closingBirds;
+      r.date = SyncService.dateKey(r.date);
+      await r.save();
+      prevClosing = r.closingBirds;
+    }
+  }
+
   private static async handleDailyRecordSync(
     item: any,
     userId: string,
@@ -189,16 +239,44 @@ export class SyncService {
     }
     if (!batch) throw new Error("Associated batch not found");
 
-    let record = await DailyRecord.findOne({
+    // ONE entry per flock day: normalize date, then match every stored
+    // record for this batch+calendar date regardless of stored format
+    // (ISO datetime vs YYYY-MM-DD vs "21-Dec-2026" caused duplicates).
+    payload.date = SyncService.dateKey(payload.date);
+    const batchRecords = (await DailyRecord.find({
       batchId: payload.batchId,
-      date: payload.date,
-    });
-    if (!record && (payload.id || payload._id)) {
-      // Same deterministic id (daily_<date>_<shed>) already stored under
-      // another batch/date format: update it instead of inserting a
-      // duplicate primary key.
-      record = await DailyRecord.findById(payload.id || payload._id);
-      if (record) record.batchId = payload.batchId;
+    })) as any[];
+    const sameDay = batchRecords.filter(
+      (r) => SyncService.dateKey(r.date) === payload.date,
+    );
+    if (payload.id || payload._id) {
+      const byId = await DailyRecord.findById(payload.id || payload._id);
+      if (byId && !sameDay.some((r) => String(r._id || r.id) === String(byId._id || byId.id))) {
+        byId.batchId = payload.batchId;
+        sameDay.push(byId);
+      }
+    }
+    let record: any = null;
+    if (sameDay.length > 0) {
+      // Keep most complete/latest, merge max per-shift values, delete extras.
+      const score = (r: any) =>
+        (Number(r.mortalityDayShift) || 0) + (Number(r.mortalityNightShift) || 0) +
+        (Number(r.feedUsedDayShiftBags) || 0) + (Number(r.feedUsedNightShiftBags) || 0);
+      sameDay.sort((a, b) => score(b) - score(a) ||
+        String(b.updatedAt || b.clientUpdatedAt || "").localeCompare(String(a.updatedAt || a.clientUpdatedAt || "")));
+      record = sameDay[0];
+      for (const dup of sameDay.slice(1)) {
+        for (const f of ["mortalityDayShift","mortalityNightShift","feedUsedDayShiftBags","feedUsedNightShiftBags","liftedBirds","customColumnES"]) {
+          record[f] = Math.max(Number(record[f]) || 0, Number(dup[f]) || 0);
+        }
+        await DailyRecord.findByIdAndDelete(dup._id || dup.id);
+      }
+      record.batchId = payload.batchId;
+      record.date = payload.date;
+      if (batch.placementDate) {
+        record.ageInDays = Math.max(1, Math.floor((new Date(payload.date).getTime() - new Date(SyncService.dateKey(batch.placementDate)).getTime()) / 86400000) + 1);
+        record.dayNumber = record.ageInDays;
+      }
     }
 
     if (!record) {
@@ -241,15 +319,27 @@ export class SyncService {
         feedReceivedBags: payload.feedReceivedBags || 0,
         feedTransferredOutBags: payload.feedTransferredOutBags || 0,
         reportedClosingFeedStockBags: payload.closingFeedStockBags,
-        openingBirds: payload.openingBirds || batch.chicksPlaced,
+        openingBirds:
+          batchRecords
+            .filter((r) => SyncService.dateKey(r.date) < payload.date)
+            .sort((a, b) => SyncService.dateKey(b.date).localeCompare(SyncService.dateKey(a.date)))[0]
+            ?.closingBirds || payload.openingBirds || batch.chicksPlaced,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
         culls: payload.culls || 0,
         liftedBirds: payload.liftedBirds || 0,
       });
 
-      const ageInDays =
-        payload.ageInDays !== undefined
+      const ageInDays = batch.placementDate
+        ? Math.max(
+            1,
+            Math.floor(
+              (new Date(payload.date).getTime() -
+                new Date(SyncService.dateKey(batch.placementDate)).getTime()) /
+                (1000 * 60 * 60 * 24),
+            ) + 1,
+          )
+        : payload.ageInDays !== undefined
           ? payload.ageInDays
           : Math.max(
               1,
@@ -288,6 +378,7 @@ export class SyncService {
         mortalityNightShift: mortNight,
         mortality24h: summary.mortality24h,
         mortalityCount: summary.mortality24h,
+        openingBirds: summary.openingBirds ?? payload.openingBirds,
         closingBirds: summary.closingBirds,
         customColumnES:
           payload.customColumnES !== undefined ? payload.customColumnES : null,
@@ -404,6 +495,7 @@ export class SyncService {
 
       await record.save();
     }
+    await SyncService.cascadeBirdChain(String(payload.batchId), payload.date);
     return record!._id.toString();
   }
 
@@ -412,6 +504,7 @@ export class SyncService {
     userId: string,
   ): Promise<string> {
     const payload = item.payload;
+    await SyncService.resolveActiveBatch(payload);
     const target =
       payload.targetWeightGrams !== undefined ? payload.targetWeightGrams : 0;
     const deviation =

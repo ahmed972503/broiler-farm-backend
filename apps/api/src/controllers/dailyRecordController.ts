@@ -113,11 +113,13 @@ export class DailyRecordController {
         }
       }
 
-      // Check existing record for this date
-      const existing = await DailyRecord.findOne({
-        batchId: batch._id,
-        date: req.body.date,
-      });
+      // Normalize to YYYY-MM-DD so same calendar day cannot duplicate
+      // under ISO-datetime vs date-only formats; match in code too.
+      if (req.body.date) req.body.date = String(req.body.date).slice(0, 10);
+      const batchRecords = (await DailyRecord.find({ batchId: batch._id })) as any[];
+      const existing = batchRecords.find(
+        (r) => String(r.date || "").slice(0, 10) === req.body.date,
+      );
 
       // Shift Merging: if existing record exists and incoming request is a shift update (e.g. Day + Night from different workers)
       if (existing) {
