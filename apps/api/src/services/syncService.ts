@@ -151,6 +151,25 @@ export class SyncService {
     let batch = payload.batchId
       ? await Batch.findById(payload.batchId)
       : null;
+    if (payload.shedId) {
+      // Worker entries always belong to the shed's CURRENT flock. A
+      // stale-but-existing batchId (previous flock) must not keep the
+      // entry on the old batch, or it vanishes from the new ledger.
+      const activeBatch = await Batch.findOne({
+        shedId: payload.shedId,
+        status: "active",
+      });
+      if (
+        activeBatch &&
+        String((activeBatch as any)._id || (activeBatch as any).id) !==
+          String(payload.batchId || "")
+      ) {
+        batch = activeBatch;
+        payload.batchId = String(
+          (activeBatch as any)._id || (activeBatch as any).id,
+        );
+      }
+    }
     if (!batch && payload.shedId) {
       // Stale/missing batchId (e.g. admin created a new batch after
       // worker app loaded): resolve the shed's active batch.
