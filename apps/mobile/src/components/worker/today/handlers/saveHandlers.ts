@@ -220,6 +220,28 @@ export function useSaveHandlers({
       (f) => toDateKey(f.date) === entryKey,
     );
     const isUpdate = existingIdx >= 0;
+    // Per-shift lock: a shift saved once that day cannot be changed.
+    // Locked shift keeps its saved value; the other shift can still save.
+    const existingFeed = isUpdate ? feedState.feedLog[existingIdx] : null;
+    const dayLocked = !!existingFeed && (Number(existingFeed.feedDay) || 0) > 0;
+    const nightLocked = !!existingFeed && (Number(existingFeed.feedNight) || 0) > 0;
+    if (
+      (dayLocked && dayUsed !== Number(existingFeed!.feedDay)) ||
+      (nightLocked && nightUsed !== Number(existingFeed!.feedNight))
+    ) {
+      // Keep locked values, only allow saving the unlocked shift.
+      if (dayLocked && nightLocked) {
+        showToast({
+          type: "warning",
+          title: tx("Feed Entry Locked", "Feed Entry Lock Hai"),
+          message: tx(
+            "Today's feed entry is already saved and locked. It cannot be changed.",
+            "Aaj ki feed entry save ho chuki hai aur lock hai. Dobara change nahi ho sakti.",
+          ),
+        });
+        return;
+      }
+    }
 
     // Auto flock day: same day keeps day; new day increments from last row
     let dayNumber = parseInt(feedState.feedDay, 10) || 1;
@@ -244,8 +266,8 @@ export function useSaveHandlers({
       sfOpen,
       receivedBags: feedState.feedInOutType === "IN" ? inOutBags : 0,
       receivedBrand: feedState.feedInOutBrand.trim() || "-",
-      feedDay: dayUsed,
-      feedNight: nightUsed,
+      feedDay: dayLocked ? Number(existingFeed!.feedDay) : dayUsed,
+      feedNight: nightLocked ? Number(existingFeed!.feedNight) : nightUsed,
       usedBags: used24h,
       remainingBags: sfClose,
       remarks,
@@ -295,6 +317,7 @@ export function useSaveHandlers({
             feedState.feedInOutType === "OUT" ? inOutBags : 0,
           closingFeedStockBags: newFeed.remainingBags,
           feedRemarks: newFeed.remarks || currentShedName,
+          entrySection: "feed",
         },
         `daily_feed_${entryKey}_${assignedShedId}_${Date.now()}`,
       );
@@ -342,6 +365,27 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       (c) => toDateKey(c.date) === entryKey,
     );
     const isUpdate = existingIdx >= 0;
+    // Chooza lock: once saved that day, neither update nor new entry.
+    // (Row with mortality/ES data = chooza already saved; backend marker
+    // also locks zero-mortality saves even if this check passes.)
+    const existingChooza = isUpdate ? choozaState.choozaLog[existingIdx] : null;
+    if (
+      existingChooza &&
+      ((Number(existingChooza.totalMort24h) || 0) > 0 ||
+        (existingChooza.es !== undefined &&
+          existingChooza.es !== "-" &&
+          Number(existingChooza.es) > 0))
+    ) {
+      showToast({
+        type: "warning",
+        title: tx("Chooza Entry Locked", "Chooza Entry Lock Hai"),
+        message: tx(
+          "Today's chooza entry is already saved and locked. It cannot be changed.",
+          "Aaj ki chooza entry save ho chuki hai aur lock hai. Dobara change nahi ho sakti.",
+        ),
+      });
+      return;
+    }
 
     let dayNumber = parseInt(choozaState.choozaDay, 10) || 1;
     if (isUpdate) {
@@ -418,6 +462,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
           closingBirds: newChooza.remainingBirds,
           deathReason: newChooza.deathReason,
           remainingBirds: newChooza.remainingBirds,
+          entrySection: "chooza",
         },
         `daily_chooza_${entryKey}_${assignedShedId}_${Date.now()}`,
       );
