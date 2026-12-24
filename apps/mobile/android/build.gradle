@@ -48,11 +48,13 @@ allprojects {
 
 // Room kapt on Windows: force sqlite-jdbc extract dir onto EVERY kapt worker JVM.
 // Without this, workers often use cwd C:\WINDOWS → AccessDeniedException on *.dll.lck
+def isWindows = System.getProperty("os.name").toLowerCase().contains("windows")
 def broilerSqliteTmp = (System.getenv("BROILER_SQLITE_TMP")
         ?: "${System.getenv("LOCALAPPDATA")}\\Temp\\broiler-sqlite")
         .replace("\\", "/")
 new File(broilerSqliteTmp).mkdirs()
 
+if (isWindows) {
 subprojects { sub ->
     sub.pluginManager.withPlugin("kotlin-kapt") {
         sub.tasks.withType(org.jetbrains.kotlin.gradle.internal.KaptWithoutKotlincTask).configureEach {
@@ -78,4 +80,5 @@ subprojects { sub ->
             }
         }
     }
+}
 }
