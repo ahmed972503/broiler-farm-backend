@@ -20,6 +20,7 @@ import {
   BatchCloseSummary,
 } from "@broiler/shared";
 import { logAuditEvent } from "./auditService";
+import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
 
 export class BatchService {
   /**
@@ -229,9 +230,12 @@ export class BatchService {
     const previousState = batch.toObject();
 
     // 1. Gather all Daily Records
-    const dailyRecords = await DailyRecord.find({ batchId: batch._id });
+    const dailyRecords = filterFlockRecords(
+      await DailyRecord.find({ batchId: batch._id }),
+      { placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+    );
     const totalMortality =
-      dailyRecords.reduce((sum, r) => sum + (r.mortalityCount || 0), 0) +
+      dailyRecords.reduce((sum, r) => sum + recordMortality(r), 0) +
       (params.finalMortalityAdjustment || 0);
     const totalCulls =
       dailyRecords.reduce((sum, r) => sum + (r.culls || 0), 0) +

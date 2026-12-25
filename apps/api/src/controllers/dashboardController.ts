@@ -18,6 +18,7 @@ import {
   calculateFCR,
   roundTo,
 } from "@broiler/shared";
+import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
 
 export class DashboardController {
   static async getAdminDashboard(
@@ -156,14 +157,15 @@ export class DashboardController {
           }
           for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
           const allRecords = [...byDate.values()];
-          const throughToday = allRecords.filter(
-            (r: any) =>
-              String(r.date || "").slice(0, 10) <= todayStr &&
-              (r.ageInDays == null || Number(r.ageInDays) <= ageInDays),
-          );
+          const throughToday = filterFlockRecords(allRecords, {
+            placementDate: batch.placementDate,
+            chicksPlaced: batch.chicksPlaced,
+            ageInDays,
+            todayStr,
+          });
           const cumulativeMortality = throughToday.reduce(
             (sum, r) =>
-              sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
+              sum + recordMortality(r),
             0,
           );
           const cumulativeCulls = throughToday.reduce(

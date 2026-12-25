@@ -3,6 +3,7 @@ import { Shed, Batch, DailyRecord } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { NeonShedRepository } from "../config/postgres";
+import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
 
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
@@ -71,17 +72,15 @@ export class ShedController {
           for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
           const records = [...byDate.values()];
           // Only count through "today" so Day N matches Day-1→N ledger (ignore future seed rows)
-          const throughToday = records.filter(
-            (r: any) =>
-              String(r.date || "").slice(0, 10) <= todayStr &&
-              // Ignore pre-filled register rows beyond the flock's
-              // current age (e.g. Din 13-18 rows while flock is Din 12);
-              // worker ledger applies the same window.
-              (r.ageInDays == null || Number(r.ageInDays) <= ageInDays),
-          );
+          const throughToday = filterFlockRecords(records, {
+            placementDate: batch.placementDate,
+            chicksPlaced: batch.chicksPlaced,
+            ageInDays,
+            todayStr,
+          });
           const totalMortality = throughToday.reduce(
             (sum: number, r: any) =>
-              sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
+              sum + recordMortality(r),
             0,
           );
           const totalLifted = throughToday.reduce(
@@ -156,14 +155,15 @@ export class ShedController {
             const records = [...byDate.values()];
             const todayStr = new Date().toISOString().slice(0, 10);
             // Day 1 → today only (same window worker Today ledger uses)
-            const throughToday = records.filter(
-              (r: any) =>
-                String(r.date || "").slice(0, 10) <= todayStr &&
-                (r.ageInDays == null || Number(r.ageInDays) <= ageInDays),
-            );
+            const throughToday = filterFlockRecords(records, {
+              placementDate: batch.placementDate,
+              chicksPlaced: batch.chicksPlaced,
+              ageInDays,
+              todayStr,
+            });
             const totalMortality = throughToday.reduce(
               (sum: number, r: any) =>
-                sum + (Number(r.mortalityCount) || Number(r.mortality24h) || 0),
+                sum + recordMortality(r),
               0,
             );
             const totalLifted = throughToday.reduce(

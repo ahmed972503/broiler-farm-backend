@@ -30,6 +30,7 @@ import {
   TARGET_WEIGHTS_BY_DAY,
   WeeklyFlockSummaryRow,
 } from "@broiler/shared";
+import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
 
 export class ReportService {
   /**
@@ -39,17 +40,17 @@ export class ReportService {
     const batch = await Batch.findById(batchId).populate("shedId");
     if (!batch) throw new Error("Batch not found");
 
-    const dailyRecords = await DailyRecord.find({ batchId }).sort({ date: 1 });
+    const dailyRecords = filterFlockRecords(
+      await DailyRecord.find({ batchId }).sort({ date: 1 }),
+      { placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+    );
     const weightRecords = await WeightRecord.find({ batchId }).sort({
       ageInDays: 1,
     });
     const sales = await Sale.find({ batchId }).sort({ date: 1 });
     const expenses = await Expense.find({ batchId }).sort({ date: 1 });
 
-    const totalMortality = dailyRecords.reduce(
-      (sum, r) => sum + r.mortalityCount,
-      0,
-    );
+    const totalMortality = dailyRecords.reduce((sum, r) => sum + recordMortality(r), 0);
     const totalCulls = dailyRecords.reduce((sum, r) => sum + r.culls, 0);
     const totalFeedKg = dailyRecords.reduce((sum, r) => sum + r.feedUsedKg, 0);
     const totalBirdsSold = sales.reduce((sum, s) => sum + s.birdsSold, 0);
@@ -142,13 +143,16 @@ export class ReportService {
     const shedData = [];
 
     for (const batch of batches) {
-      const records = await DailyRecord.find({ batchId: batch._id });
+      const records = filterFlockRecords(
+        await DailyRecord.find({ batchId: batch._id }),
+        { placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+      );
       const weights = await WeightRecord.find({ batchId: batch._id })
         .sort({ ageInDays: -1 })
         .limit(1);
       const sales = await Sale.find({ batchId: batch._id });
 
-      const mortality = records.reduce((sum, r) => sum + r.mortalityCount, 0);
+      const mortality = records.reduce((sum, r) => sum + recordMortality(r), 0);
       const culls = records.reduce((sum, r) => sum + r.culls, 0);
       const feedKg = records.reduce((sum, r) => sum + r.feedUsedKg, 0);
       const sold = sales.reduce((sum, s) => sum + s.birdsSold, 0);
