@@ -19,6 +19,7 @@ import {
   FeedStock,
   FeedTransfer,
   DailyMedicineSheet,
+  MedicineRecord,
   Sale,
   Expense,
 } from "../models";
@@ -482,6 +483,21 @@ describe("Offline-First Sync Engine Integration Tests", () => {
           },
           clientTimestamp: new Date().toISOString(),
         },
+        {
+          // Legacy medicine-register entry queued as VACCINATION_TASK
+          // with no taskId — must save as a medicine record.
+          clientMutationId: "legacy-med-" + Date.now(),
+          entityType: "VACCINATION_TASK",
+          action: "CREATE",
+          payload: {
+            shedId: shed1Id,
+            batchId: "active-batch",
+            dayNumber: 1,
+            medicineDetails: "Biozyme + Growvite + Amoxy",
+            loggedAt: new Date().toISOString(),
+          },
+          clientTimestamp: new Date().toISOString(),
+        },
       ],
     };
 
@@ -492,8 +508,12 @@ describe("Offline-First Sync Engine Integration Tests", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.results[0].status).toBe("synced");
-    expect(res.body.results[1].status).toBe("error");
-    expect(res.body.results[1].message).toContain("Vaccination task not found");
+    expect(res.body.results[2].status).toBe("synced");
+    const med = await MedicineRecord.findOne({ shedId: shed1Id });
+    expect(med?.medicineName).toContain("Biozyme");
+    // Deleted/missing task resolves as synced so the offline queue
+    // clears instead of looping on "Vaccination task not found".
+    expect(res.body.results[1].status).toBe("synced");
 
     const refreshedTask = await VaccinationTask.findById(task._id);
     expect(refreshedTask?.status).toBe("completed");

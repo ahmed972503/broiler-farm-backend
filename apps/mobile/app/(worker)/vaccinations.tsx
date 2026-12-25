@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -58,6 +58,10 @@ export default function WorkerVaccinationsScreen() {
   const [loading, setLoading] = useState(!cachedTasks);
   const [refreshing, setRefreshing] = useState(false);
   const [batchId, setBatchId] = useState<string>("");
+  const [flockAge, setFlockAge] = useState<number>(1);
+  const [placementDate, setPlacementDate] = useState<string>("");
+  const [shedName, setShedName] = useState<string>("Shed 1");
+  const dayTouchedRef = useRef(false);
 
   // Medicine entries state
   const [entries, setEntries] = useState<MedicineRegisterEntry[]>([]);
@@ -66,18 +70,71 @@ export default function WorkerVaccinationsScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [showMedicineForm, setShowMedicineForm] = useState(false);
 
+  // Flock age derives from placement date (placement day = Day 1),
+  // same rule as worker Today / kharcha — never a stored label.
+  const dayFromPlacement = (placement: string, dateStr: string) => {
+    const p = String(placement || "").slice(0, 10);
+    const d = String(dateStr || "").slice(0, 10);
+    if (!p || !d) return 1;
+    const diff = Math.round(
+      (new Date(`${d}T00:00:00`).getTime() -
+        new Date(`${p}T00:00:00`).getTime()) /
+        86400000,
+    );
+    return Math.max(1, diff + 1);
+  };
+  const dateForDay = (day: number) => {
+    const p = String(placementDate || "").slice(0, 10);
+    if (!p) return new Date().toISOString().slice(0, 10);
+    const dt = new Date(`${p}T00:00:00`);
+    dt.setDate(dt.getDate() + Math.max(0, day - 1));
+    return dt.toISOString().slice(0, 10);
+  };
+
   const loadData = async () => {
     try {
       if (shedId) {
-        const [shedRes, res] = await Promise.all([
+        const [shedRes, res, medRes] = await Promise.all([
           apiFetch(`/api/sheds/${shedId}`),
           apiFetch(`/api/vaccinations/tasks?shedId=${shedId}`),
+          apiFetch(`/api/vaccinations/medicines?shedId=${shedId}`),
         ]);
+        const batch =
+          shedRes.data?.activeBatch || shedRes.data?.currentBatch || null;
         const activeBatchId =
-          shedRes.data?.currentBatchId || shedRes.data?.activeBatch?._id;
-        if (activeBatchId) setBatchId(activeBatchId);
+          shedRes.data?.currentBatchId || batch?._id || batch?.id;
+        if (activeBatchId) setBatchId(String(activeBatchId));
+        if (shedRes.data?.name) setShedName(shedRes.data.name);
+        const placement = String(batch?.placementDate || "").slice(0, 10);
+        if (placement) setPlacementDate(placement);
+        const todayLocal = new Date();
+        const todayStr = `${todayLocal.getFullYear()}-${String(todayLocal.getMonth() + 1).padStart(2, "0")}-${String(todayLocal.getDate()).padStart(2, "0")}`;
+        const age = placement
+          ? dayFromPlacement(placement, todayStr)
+          : Number(batch?.ageInDays) || 1;
+        setFlockAge(age);
+        if (!dayTouchedRef.current) setSelectedDay(age);
         if (res.success && res.data) {
           setTasks(res.data);
+        }
+        if (medRes.success && Array.isArray(medRes.data)) {
+          const byDay = new Map<number, MedicineRegisterEntry>();
+          for (const r of medRes.data) {
+            const detail = r.medicineName || r.medicineDetails;
+            if (!detail) continue;
+            const day =
+              Number(r.dayNumber) ||
+              (placement ? dayFromPlacement(placement, r.date) : 1);
+            if (!byDay.has(day)) {
+              byDay.set(day, {
+                day,
+                date: String(r.date || "").slice(0, 10) || `Day ${day}`,
+                detail,
+                isDitto: String(detail).includes('"'),
+              });
+            }
+          }
+          setEntries([...byDay.values()].sort((a, b) => a.day - b.day));
         }
       }
     } catch (err) {
@@ -170,22 +227,32 @@ export default function WorkerVaccinationsScreen() {
           ...prev,
           {
             day: selectedDay,
-            date: tx(`Day ${selectedDay}`, `Din ${selectedDay}`),
+            date: dateForDay(selectedDay),
             detail: trimmed,
             isDitto,
           },
         ].sort((a, b) => a.day - b.day);
       });
 
+      // Medicine register entry is a MEDICINE_RECORD, not a vaccination
+      // task — queueing it as VACCINATION_TASK made sync look up a task
+      // that never existed ("Vaccination task not found" banner loop).
       const payload = {
         shedId,
-        batchId: batchId || "active-batch",
+        batchId: batchId || undefined,
+        date: dateForDay(selectedDay),
         dayNumber: selectedDay,
+        medicineName: medicineInput.trim(),
         medicineDetails: medicineInput.trim(),
+        dosage: "As directed",
+        route: "drinking_water",
+        reason: "Daily medicine register",
+        withdrawalPeriodDays: 0,
+        administeredBy: user?.name || "Worker",
         loggedAt: new Date().toISOString(),
       };
 
-      await OfflineStore.enqueueMutation("VACCINATION_TASK", "CREATE", payload);
+      await OfflineStore.enqueueMutation("MEDICINE_RECORD", "CREATE", payload);
 
       if (token && user) {
         syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
@@ -323,21 +390,21 @@ export default function WorkerVaccinationsScreen() {
             </Text>
           </View>
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-            {tx(`Shed 1 • Flock Age: Day ${selectedDay}`, `Shed 1 • Choozay Ki Umar: Din ${selectedDay}`)}
+            {tx(`${shedName} • Flock Age: Day ${flockAge}`, `${shedName} • Choozay Ki Umar: Din ${flockAge}`)}
           </Text>
         </View>
 
         {/* Day Navigator */}
         <View style={[styles.dayPickerPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <TouchableOpacity
-            onPress={() => setSelectedDay(Math.max(1, selectedDay - 1))}
+            onPress={() => { dayTouchedRef.current = true; setSelectedDay(Math.max(1, selectedDay - 1)); }}
             style={styles.dayNavArrow}
           >
             <Ionicons name="chevron-back" size={16} color={colors.text} />
           </TouchableOpacity>
           <Text style={[styles.dayNavText, { color: colors.text }]}>{tx(`Day ${selectedDay}`, `Din ${selectedDay}`)}</Text>
           <TouchableOpacity
-            onPress={() => setSelectedDay(Math.min(45, selectedDay + 1))}
+            onPress={() => { dayTouchedRef.current = true; setSelectedDay(Math.min(45, selectedDay + 1)); }}
             style={styles.dayNavArrow}
           >
             <Ionicons name="chevron-forward" size={16} color={colors.text} />
@@ -483,6 +550,7 @@ export default function WorkerVaccinationsScreen() {
             <TouchableOpacity
               key={item.day}
               onPress={() => {
+                dayTouchedRef.current = true;
                 setSelectedDay(item.day);
                 setMedicineInput(item.detail);
                 setShowMedicineForm(true);

@@ -605,8 +605,22 @@ export class SyncService {
     userId: string,
   ): Promise<string> {
     const payload = item.payload;
+    // Legacy queued medicine-register entries were enqueued as
+    // VACCINATION_TASK CREATE with medicineDetails and no taskId.
+    // Save them as medicine records so the queue clears and no
+    // medicine data is lost.
+    if (
+      !payload.taskId &&
+      !payload.id &&
+      (payload.medicineDetails || payload.medicineName)
+    ) {
+      return this.handleMedicineRecordSync(item, userId);
+    }
     const task = await VaccinationTask.findById(payload.taskId || payload.id);
-    if (!task) throw new Error("Vaccination task not found");
+    // Task already deleted (e.g. flock closed / schedule rebuilt):
+    // nothing left to complete — resolve as synced so the offline
+    // queue clears instead of looping on "task not found" forever.
+    if (!task) return String(payload.taskId || payload.id || item.clientMutationId);
 
     task.status = payload.status || "completed";
     task.completedAt =
@@ -620,13 +634,63 @@ export class SyncService {
 
   private static async handleMedicineRecordSync(
     item: any,
-    _userId: string,
+    userId: string,
   ): Promise<string> {
-    const payload = item.payload;
-    const record = await MedicineRecord.create({
+    const payload = { ...item.payload };
+    const medicineName =
+      payload.medicineName || payload.medicineDetails || "";
+    // Resolve the shed's active flock when batchId is missing/stale
+    // (legacy payloads sent "active-batch").
+    let batch: any = null;
+    if (payload.batchId && payload.batchId !== "active-batch") {
+      batch = await Batch.findById(payload.batchId).catch(() => null);
+    }
+    if (!batch && payload.shedId) {
+      batch = await Batch.findOne({
+        shedId: payload.shedId,
+        status: "active",
+      });
+    }
+    if (batch) payload.batchId = String(batch._id || batch.id);
+    // Date: explicit date, else placement + dayNumber - 1, else loggedAt.
+    let date = SyncService.dateKey(payload.date);
+    if (!date && batch?.placementDate && payload.dayNumber) {
+      const dt = new Date(
+        `${String(batch.placementDate).slice(0, 10)}T00:00:00Z`,
+      );
+      dt.setUTCDate(dt.getUTCDate() + Math.max(0, Number(payload.dayNumber) - 1));
+      date = dt.toISOString().slice(0, 10);
+    }
+    if (!date) date = SyncService.dateKey(payload.loggedAt) || new Date().toISOString().slice(0, 10);
+    const fields = {
       ...payload,
+      date,
+      medicineName,
+      medicineDetails: medicineName,
+      dosage: payload.dosage || "As directed",
+      route: payload.route || "drinking_water",
+      reason: payload.reason || "Daily medicine register",
+      withdrawalPeriodDays: payload.withdrawalPeriodDays || 0,
+      administeredBy: payload.administeredBy || userId,
       clientUpdatedAt: item.clientTimestamp,
-    });
+    };
+    delete fields.loggedAt;
+    // One register entry per flock-day: editing a day updates its row
+    // instead of creating duplicates on every sync retry.
+    const existing =
+      payload.shedId && payload.batchId
+        ? await MedicineRecord.findOne({
+            shedId: payload.shedId,
+            batchId: payload.batchId,
+            date,
+          })
+        : null;
+    if (existing) {
+      Object.assign(existing, fields);
+      await existing.save();
+      return existing._id.toString();
+    }
+    const record = await MedicineRecord.create(fields);
     return record._id.toString();
   }
 

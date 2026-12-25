@@ -281,15 +281,20 @@ export default function WorkerKharchaScreen() {
             ============================================================ */}
 
         <Button
-          title={tx("Save Kharcha", "Kharcha Save")}
-          onPress={() => setShowKharchaForm(true)}
+          title={tx("+ Add Kharcha", "+ Kharcha Add Karein")}
+          onPress={() => {
+            setDate(getTodayISO());
+            setDescription("");
+            setAmount("");
+            setShowKharchaForm(true);
+          }}
         />
       </Card>
 
       {/* Kharcha entry form pop-up */}
       <FormModal
         visible={showKharchaForm}
-        title={tx("Save Kharcha", "Kharcha Save")}
+        title={tx("Add Kharcha", "Kharcha Add Karein")}
         onClose={() => setShowKharchaForm(false)}
       >
         <DatePickerField
