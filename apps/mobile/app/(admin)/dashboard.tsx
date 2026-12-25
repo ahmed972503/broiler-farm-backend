@@ -116,9 +116,10 @@ export default function AdminDashboardScreen() {
   };
 
   useEffect(() => {
-    // Cache-first: show last data instantly, fresh KPIs update in
-    // background via cache subscription. Pull-to-refresh forces fresh.
-    loadDashboard(false);
+    // Show cached data instantly if present, but ALWAYS fetch fresh on
+    // mount — a stale persisted empty dashboard must not stick as
+    // Rs 0 / no shed cards.
+    loadDashboard(true);
     loadFeedBrands();
     apiFetch("/api/settings").then((res) => {
       if (res.success && res.data?.showFeedBrandManagement !== undefined) {
@@ -462,7 +463,7 @@ export default function AdminDashboardScreen() {
           },
         ]}
       >
-        5 Sheds Flock Status
+        {sheds.length} Sheds Flock Status
       </Text>
 
       <View style={styles.shedsGrid}>

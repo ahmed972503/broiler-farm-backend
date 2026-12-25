@@ -9,6 +9,7 @@ import {
   Expense,
   Sale,
   WeightRecord,
+  DailyKharchaEntry,
 } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import {
@@ -56,6 +57,8 @@ export class DashboardController {
         pendingVaccinations,
         rawFeedStocks,
         allExpenses,
+        allKharcha,
+        activeBatches,
         allSales,
         trendRecords,
       ] = await Promise.all([
@@ -89,13 +92,25 @@ export class DashboardController {
           .sort({ dueDate: 1 }),
         FeedStock.find(),
         Expense.find(),
+        DailyKharchaEntry.find(),
+        Batch.find({ status: "active" }),
         Sale.find(),
         DailyRecord.find({ date: { $in: past7Dates } }),
       ]);
 
       const batchMap = new Map(
-        (batches as any[]).map((b) => [String(b._id || b.id), b]),
+        [...(batches as any[]), ...(activeBatches as any[])].map((b) => [
+          String(b._id || b.id),
+          b,
+        ]),
       );
+      // Fallback: shed.currentBatchId can be stale/missing while an active
+      // batch exists for the shed (worker screens resolve it this way).
+      const activeBatchByShed = new Map<string, any>();
+      for (const b of activeBatches as any[]) {
+        const sid = String(b.shedId?.id || b.shedId?._id || b.shedId || "");
+        if (sid && !activeBatchByShed.has(sid)) activeBatchByShed.set(sid, b);
+      }
       const recordsByBatch = new Map<string, any[]>();
       for (const r of allDailyForBatches as any[]) {
         const key = String(r.batchId?.id || r.batchId?._id || r.batchId || "");
@@ -116,7 +131,10 @@ export class DashboardController {
             shed.currentBatchId ||
             "",
         );
-        const batch = bid ? batchMap.get(bid) : null;
+        const batch =
+          (bid ? batchMap.get(bid) : null) ||
+          activeBatchByShed.get(String(shed._id || shed.id || "")) ||
+          null;
 
         if (batch) {
           const placement = new Date(batch.placementDate);
@@ -228,18 +246,26 @@ export class DashboardController {
       ];
 
       // Financial Quick Summary (fetched in parallel above)
-      const totalExpenses = allExpenses.reduce((sum, e) => sum + e.amount, 0);
+      // Expenses live in TWO places: admin Expense records AND daily
+      // kharcha entries (worker/sheets). Dashboard must count both,
+      // otherwise it shows Rs 0 while kharcha exists.
+      const totalExpenses =
+        allExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0) +
+        (allKharcha as any[]).reduce(
+          (sum, e) => sum + (Number(e.amount) || 0),
+          0,
+        );
 
       const totalSalesRevenue = allSales.reduce(
-        (sum, s) => sum + s.totalAmount,
+        (sum, s) => sum + (Number(s.totalAmount) || 0),
         0,
       );
       const totalCashReceived = allSales.reduce(
-        (sum, s) => sum + s.amountPaid,
+        (sum, s) => sum + (Number(s.amountPaid) || 0),
         0,
       );
       const outstandingReceivables = allSales.reduce(
-        (sum, s) => sum + s.balanceAmount,
+        (sum, s) => sum + (Number(s.balanceAmount) || 0),
         0,
       );
       const netFarmProfit = roundTo(totalSalesRevenue - totalExpenses, 2);
