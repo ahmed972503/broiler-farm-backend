@@ -9,5 +9,7 @@ export {
   recordMortality,
   summarizeFlock,
   summarizeShedFeed,
+  flockDayNumber,
+  farmTodayStr,
 } from "@broiler/shared";
 export type { FlockRecordWindow, FlockSummary } from "@broiler/shared";

@@ -19,6 +19,9 @@ import {
   calculateMedicineSheetStock,
   roundTo,
   summarizeShedFeed,
+  flockDayNumber,
+  sumExpenses,
+  farmTodayStr,
 } from "@broiler/shared";
 import { FeedController } from "./feedController";
 import { recalculateBuyerSaleBalances } from "./saleController";
@@ -31,14 +34,9 @@ function idOf(v: any): string {
   return String(v);
 }
 
+/** Placement day = Day 1 (shared guardrail; was ceil = off by one). */
 function daysBetween(startISO: string, endISO: string): number {
-  const a = new Date(startISO);
-  const b = new Date(endISO);
-  if (isNaN(a.getTime()) || isNaN(b.getTime())) return 0;
-  return Math.max(
-    1,
-    Math.ceil((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24)),
-  );
+  return flockDayNumber(startISO, endISO) ?? 0;
 }
 
 function workerShedId(req: AuthRequest): string | null {
@@ -552,112 +550,70 @@ export class SheetsController {
       }
 
       const shedIds = scopedSheds.map((s: any) => s.id);
-
-      await Promise.all([
-        ensureJsonbTable("feed_issues"),
-        ensureJsonbTable("daily_records"),
+      // Raw rows + shared summarizeShedFeed with flock window — same
+      // remaining as dashboard/worker. SQL pre-aggregates counted
+      // old-flock/future/duplicate rows and missed day+night feed.
+      const batchIds = scopedSheds
+        .map((x: any) => x.currentBatchId)
+        .filter(Boolean);
+      const [issues, records, batches] = await Promise.all([
+        FeedIssue.find({ shedId: { $in: shedIds } }),
+        DailyRecord.find({ shedId: { $in: shedIds } }),
+        batchIds.length
+          ? Batch.find({ id: { $in: batchIds } })
+          : Promise.resolve([]),
       ]);
-
-      const [issueAgg, recordAgg, latestRec] = await Promise.all([
-        p.query(
-          `SELECT data->>'shedId' AS shed_id,
-                  data->>'batchId' AS batch_id,
-                  COALESCE(data->>'feedType', 'unknown') AS feed_type,
-                  SUM(COALESCE((data->>'bags')::float, 0)) AS bags
-           FROM feed_issues
-           WHERE data->>'shedId' = ANY($1::text[])
-           GROUP BY 1, 2, 3`,
-          [shedIds],
-        ).catch(() => ({ rows: [] as any[] })),
-        p.query(
-          `SELECT data->>'shedId' AS shed_id,
-                  data->>'batchId' AS batch_id,
-                  SUM(COALESCE((data->>'feedUsedBags')::float, 0)) AS used_bags,
-                  SUM(COALESCE((data->>'feedReceivedBags')::float, 0)) AS received_bags,
-                  SUM(COALESCE((data->>'feedTransferredOutBags')::float, 0)) AS out_bags
-           FROM daily_records
-           WHERE data->>'shedId' = ANY($1::text[])
-           GROUP BY 1, 2`,
-          [shedIds],
-        ).catch(() => ({ rows: [] as any[] })),
-        p.query(
-          `SELECT DISTINCT ON (data->>'shedId')
-                  data->>'shedId' AS shed_id,
-                  data->>'date' AS date,
-                  data->>'batchId' AS batch_id,
-                  data->>'closingFeedStockBags' AS closing
-           FROM daily_records
-           WHERE data->>'shedId' = ANY($1::text[])
-           ORDER BY data->>'shedId', data->>'date' DESC`,
-          [shedIds],
-        ).catch(() => ({ rows: [] as any[] })),
-      ]);
+      const batchById = new Map(
+        (batches as any[]).map((b) => [String(b._id || b.id), b]),
+      );
+      const todayStr = farmTodayStr();
 
       const data = scopedSheds.map((shed: any) => {
         const shedId = shed.id;
         const currentBatchId = shed.currentBatchId || null;
-
-        const issueRows = issueAgg.rows.filter((r: any) => {
-          if (r.shed_id !== shedId) return false;
-          if (currentBatchId && r.batch_id !== currentBatchId) return false;
-          return true;
-        });
-        const issuedBags = issueRows.reduce(
-          (s: number, r: any) => s + (Number(r.bags) || 0),
-          0,
+        const batch = currentBatchId ? batchById.get(String(currentBatchId)) : null;
+        const summary = summarizeShedFeed(
+          issues as any[],
+          records as any[],
+          {
+            batchId: currentBatchId || undefined,
+            shedId,
+            placementDate: batch?.placementDate,
+            chicksPlaced: batch?.chicksPlaced,
+            todayStr,
+          },
         );
         const byFeedType: Record<string, number> = {};
-        for (const r of issueRows) {
-          byFeedType[r.feed_type] =
-            (byFeedType[r.feed_type] || 0) + (Number(r.bags) || 0);
+        for (const i of issues as any[]) {
+          if (String(idOf(i.shedId)) !== String(shedId)) continue;
+          if (currentBatchId && String(idOf(i.batchId)) !== String(currentBatchId)) continue;
+          const ft = String(i.feedType || "unknown");
+          byFeedType[ft] = (byFeedType[ft] || 0) + (Number(i.bags) || 0);
         }
-
-        const recRows = recordAgg.rows.filter((r: any) => {
-          if (r.shed_id !== shedId) return false;
-          if (currentBatchId && r.batch_id !== currentBatchId) return false;
-          return true;
-        });
-        const usedBags = recRows.reduce(
-          (s: number, r: any) => s + (Number(r.used_bags) || 0),
-          0,
-        );
-        const receivedOnShed = recRows.reduce(
-          (s: number, r: any) => s + (Number(r.received_bags) || 0),
-          0,
-        );
-        const transferredOut = recRows.reduce(
-          (s: number, r: any) => s + (Number(r.out_bags) || 0),
-          0,
-        );
-        const estimatedRemainingBags = summarizeShedFeed(
-          issueRows.map((r: any) => ({ bags: r.bags })),
-          [
-            {
-              feedReceivedBags: receivedOnShed,
-              feedUsedBags: usedBags,
-              feedTransferredOutBags: transferredOut,
-            },
-          ],
-        ).remainingBags;
-
-        const latest = latestRec.rows.find((r: any) => r.shed_id === shedId);
-        const latestClosing =
-          latest?.closing != null && latest.closing !== ""
-            ? Number(latest.closing)
-            : null;
-
+        const flockRecs = (records as any[])
+          .filter(
+            (r) =>
+              String(idOf(r.shedId)) === String(shedId) &&
+              (!currentBatchId || String(idOf(r.batchId)) === String(currentBatchId)) &&
+              String(r.date || "").slice(0, 10) <= todayStr,
+          )
+          .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        const latest = flockRecs[flockRecs.length - 1];
         return {
           shedId,
           shedName: shed.name,
           shedNumber: shed.shedNumber,
           status: shed.status,
           currentBatchId,
-          issuedBags: roundTo(issuedBags, 1),
-          usedBags: roundTo(usedBags, 1),
-          receivedOnShed: roundTo(receivedOnShed, 1),
-          transferredOut: roundTo(transferredOut, 1),
-          estimatedRemainingBags,
-          latestClosingFeedStockBags: latestClosing,
+          issuedBags: summary.issuedBags,
+          usedBags: summary.usedBags,
+          receivedOnShed: summary.receivedBags,
+          transferredOut: summary.transferredOutBags,
+          estimatedRemainingBags: summary.remainingBags,
+          latestClosingFeedStockBags:
+            latest?.closingFeedStockBags != null
+              ? Number(latest.closingFeedStockBags)
+              : null,
           latestRecordDate: latest?.date || null,
           byFeedType,
         };
@@ -910,6 +866,7 @@ export class SheetsController {
       }
 
       const expenseByBatch = new Map<string, number>();
+      const chickExpenseByBatch = new Map<string, number>();
       for (const e of expensesAll as any[]) {
         const bid = idOf(e.batchId);
         if (!bid) continue;
@@ -917,11 +874,17 @@ export class SheetsController {
           bid,
           (expenseByBatch.get(bid) || 0) + (Number(e.amount) || 0),
         );
+        if (String(e.category || "").toLowerCase() === "chicks") {
+          chickExpenseByBatch.set(
+            bid,
+            (chickExpenseByBatch.get(bid) || 0) + (Number(e.amount) || 0),
+          );
+        }
       }
 
       const salesByBatch = new Map<
         string,
-        { revenue: number; paid: number }
+        { revenue: number; paid: number; amountPaid: number }
       >();
       const saleIdToBatch = new Map<string, string>();
       // buyer → batchId → revenue (for allocating Khata payments without saleId)
@@ -932,10 +895,10 @@ export class SheetsController {
         const sid = idOf(s);
         if (!bid) continue;
         if (sid) saleIdToBatch.set(sid, bid);
-        const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0 };
+        const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0, amountPaid: 0 };
         const amt = Number(s.totalAmount) || 0;
         cur.revenue += amt;
-        cur.paid += Number(s.amountPaid) || 0;
+        cur.amountPaid += Number(s.amountPaid) || 0;
         salesByBatch.set(bid, cur);
 
         const buyer = String(s.buyerName || "")
@@ -955,7 +918,7 @@ export class SheetsController {
         const linkedSaleId = idOf(pay.saleId);
         if (linkedSaleId && saleIdToBatch.has(linkedSaleId)) {
           const bid = saleIdToBatch.get(linkedSaleId)!;
-          const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0 };
+          const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0, amountPaid: 0 };
           cur.paid += amount;
           salesByBatch.set(bid, cur);
           continue;
@@ -969,7 +932,7 @@ export class SheetsController {
         if (totalRev <= 0) continue;
         for (const [bid, rev] of bm.entries()) {
           const share = (amount * rev) / totalRev;
-          const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0 };
+          const cur = salesByBatch.get(bid) || { revenue: 0, paid: 0, amountPaid: 0 };
           cur.paid += share;
           salesByBatch.set(bid, cur);
         }
@@ -985,20 +948,29 @@ export class SheetsController {
         const ageDays = daysBetween(start, end || today);
         const blankKharcha = kharchaByBatch.get(bid) || 0;
         const categorizedExpenses = expenseByBatch.get(bid) || 0;
-        const sales = salesByBatch.get(bid) || { revenue: 0, paid: 0 };
+        const sales = salesByBatch.get(bid) || { revenue: 0, paid: 0, amountPaid: 0 };
         const close = b.closeSummary || null;
         const totalKharcha = roundTo(blankKharcha + categorizedExpenses, 2);
         const chickCost = Number(b.initialCost) || 0;
+        // Chick cost is already an auto Expense (category chicks) in
+        // categorizedExpenses — adding initialCost again double-counted.
+        // Only add the part not present as an expense (legacy flocks).
+        const chickMissing = Math.max(
+          0,
+          chickCost - (chickExpenseByBatch.get(bid) || 0),
+        );
         const totalCost = close
-          ? Number(close.totalBatchCost) || totalKharcha + chickCost
-          : roundTo(totalKharcha + chickCost, 2);
+          ? Number(close.totalBatchCost) || totalKharcha + chickMissing
+          : roundTo(totalKharcha + chickMissing, 2);
         const revenue = close
           ? Number(close.totalSalesRevenue) || sales.revenue
           : sales.revenue;
         const netProfit = close
           ? Number(close.netProfit)
           : roundTo(revenue - totalCost, 2);
-        const salesPaid = roundTo(sales.paid, 2);
+        // amountPaid is derived from BuyerPayments; adding both double-
+        // counted. Payments are source; amountPaid only as legacy floor.
+        const salesPaid = roundTo(Math.max(sales.paid, sales.amountPaid), 2);
 
         return {
           batchId: bid,

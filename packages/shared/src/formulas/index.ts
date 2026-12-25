@@ -783,6 +783,8 @@ export interface FlockRecordWindow {
   chicksPlaced?: number | null;
   ageInDays?: number | null;
   todayStr?: string;
+  /** Birds lifted via Sales (one lifted source: max with daily lifted). */
+  salesLiftedBirds?: number | null;
 }
 
 const idOf = (v: any): string =>
@@ -898,10 +900,13 @@ export function summarizeFlock(
   );
   const totalMortality = rows.reduce((s, r) => s + recordMortality(r), 0);
   const totalCulls = rows.reduce((s, r) => s + (Number(r.culls) || 0), 0);
-  const totalLifted = rows.reduce(
+  const dailyLifted = rows.reduce(
     (s, r) => s + (Number(r.liftedBirds) || 0),
     0,
   );
+  // Sale lifting never writes daily liftedBirds; max() unifies both
+  // sources without double-counting when both record same lifting.
+  const totalLifted = Math.max(dailyLifted, Number(w.salesLiftedBirds) || 0);
   const totalFeedKg = rows.reduce(
     (s, r) => s + (Number(r.feedUsedKg) || 0),
     0,
@@ -1065,6 +1070,12 @@ export function summarizeShedFeed(
     };
   });
   return {
+    // Ledger card totals: Available = IN - OUT, always. IN includes
+    // opening so the identity holds; OUT is used + transferred out.
+    // This is the same remainingBags Today/admin show.
+    totalInBags: roundTo((Number(openingBags) || 0) + inboundBags, 2),
+    totalOutBags: roundTo(usedBags + transferredOutBags, 2),
+    availableBags: roundTo(remainingBags, 2),
     issuedBags: roundTo(issuedBags, 2),
     receivedBags: roundTo(receivedBags, 2),
     inboundBags: roundTo(inboundBags, 2),
@@ -1073,4 +1084,31 @@ export function summarizeShedFeed(
     remainingBags: roundTo(remainingBags, 2),
     ledger,
   };
+}
+
+/**
+ * THE flock day number: placement day = Day 1, derived from the
+ * placement date on every screen (never stored age/label, never
+ * creation date). Returns null when placement is unknown.
+ */
+export function flockDayNumber(
+  placementDate?: string | Date | null,
+  onDate?: string | Date | null,
+): number | null {
+  const place = placementDate ? String(placementDate).slice(0, 10) : "";
+  const on = onDate ? String(onDate).slice(0, 10) : "";
+  const parse = (k: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(k);
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
+  };
+  const a = parse(on), b = parse(place);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.max(1, Math.round((a - b) / 86400000) + 1);
+}
+
+/** Farm calendar today (Asia/Karachi), YYYY-MM-DD. UTC today lags PKT. */
+export function farmTodayStr(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(now);
 }

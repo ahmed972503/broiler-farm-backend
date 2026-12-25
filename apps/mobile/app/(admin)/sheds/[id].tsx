@@ -18,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { flockDayNumber, recordMortality } from "@broiler/shared";
 
 // Fallback register records for Shed 1 (Cobb 500)
 const FALLBACK_REGISTER_ROWS: any[] = [];
@@ -170,19 +171,13 @@ export default function ShedDetailScreen() {
     activeBatch?.cumulativeMortality !== undefined
       ? activeBatch.cumulativeMortality
       : displayRecords.length > 0
-      ? displayRecords.reduce(
-          (sum, r) => sum + (r.mortalityCount !== undefined ? r.mortalityCount : (r.mort24h || 0)),
-          0
-        )
+      ? displayRecords.reduce((sum, r) => sum + recordMortality(r), 0)
       : 0;
 
-  // Live birds: latestRecord surviving, or activeBatch remaining, or (placedCount - totalMortality)
+  // Live birds: backend shared summary first (same as worker/admin
+  // dashboard). Stored closingBirds on a row can be stale/old-flock.
   const liveBirds =
-    latestRecord?.closingBirds !== undefined
-      ? latestRecord.closingBirds
-      : latestRecord?.birdsClose !== undefined
-      ? latestRecord.birdsClose
-      : activeBatch?.birdsRemaining !== undefined
+    activeBatch?.birdsRemaining !== undefined
       ? activeBatch.birdsRemaining
       : Math.max(0, placedCount - totalMortality);
 
@@ -203,13 +198,12 @@ export default function ShedDetailScreen() {
   };
 
   const currentAge =
-    latestRecord?.ageInDays !== undefined
-      ? latestRecord.ageInDays
-      : latestRecord?.day !== undefined
-      ? latestRecord.day
-      : activeBatch?.ageInDays !== undefined
-      ? activeBatch.ageInDays
-      : calculateFlockAge(activeBatch?.placementDate);
+    flockDayNumber(
+      activeBatch?.placementDate,
+      new Date().toISOString().slice(0, 10),
+    ) ??
+    activeBatch?.ageInDays ??
+    calculateFlockAge(activeBatch?.placementDate);
 
   const livabilityPercent =
     placedCount > 0

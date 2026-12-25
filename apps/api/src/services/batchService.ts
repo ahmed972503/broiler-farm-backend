@@ -19,10 +19,11 @@ import {
   calculateEPEF,
   roundTo,
   sumExpenses,
+  summarizeSales,
   BatchCloseSummary,
 } from "@broiler/shared";
 import { logAuditEvent } from "./auditService";
-import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
+import { summarizeFlock, flockDayNumber } from "../utils/flockRecords";
 
 export class BatchService {
   /**
@@ -231,30 +232,40 @@ export class BatchService {
 
     const previousState = batch.toObject();
 
-    // 1. Gather all Daily Records
-    const dailyRecords = filterFlockRecords(
-      await DailyRecord.find({ batchId: batch._id }),
-      { batchId: String(batch._id || (batch as any).id || ""), placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+    // 1+2. Daily records + sales through shared guardrail (dedupe,
+    // strict flock scope, one lifted source).
+    const shedIdClose = String(
+      (batch.shedId as any)?.id || (batch.shedId as any)?._id || batch.shedId || "",
+    );
+    const [batchRecs, shedRecs, sales] = await Promise.all([
+      DailyRecord.find({ batchId: batch._id }),
+      shedIdClose ? DailyRecord.find({ shedId: shedIdClose }) : Promise.resolve([]),
+      Sale.find({ batchId: batch._id }),
+    ]);
+    const totalBirdsSold = sales.reduce(
+      (sum, s) => sum + (Number(s.birdsSold) || 0), 0,
+    );
+    const flockSummary = summarizeFlock(
+      [...(batchRecs as any[]), ...(shedRecs as any[])],
+      {
+        batchId: String(batch._id || (batch as any).id || ""),
+        shedId: shedIdClose || undefined,
+        placementDate: batch.placementDate,
+        chicksPlaced: batch.chicksPlaced,
+        todayStr: String(params.closedAt || "").slice(0, 10) || undefined,
+        salesLiftedBirds: totalBirdsSold,
+      },
     );
     const totalMortality =
-      dailyRecords.reduce((sum, r) => sum + recordMortality(r), 0) +
-      (params.finalMortalityAdjustment || 0);
+      flockSummary.totalMortality + (params.finalMortalityAdjustment || 0);
     const totalCulls =
-      dailyRecords.reduce((sum, r) => sum + (r.culls || 0), 0) +
-      (params.finalCullsAdjustment || 0);
-    const totalFeedConsumedKg = dailyRecords.reduce(
-      (sum, r) => sum + (r.feedUsedKg || 0),
-      0,
-    );
-
-    // 2. Gather all Sales
-    const sales = await Sale.find({ batchId: batch._id });
-    const totalBirdsSold = sales.reduce((sum, s) => sum + s.birdsSold, 0);
+      flockSummary.totalCulls + (params.finalCullsAdjustment || 0);
+    const totalFeedConsumedKg = flockSummary.totalFeedKg;
     const totalLiveWeightSoldKg = sales.reduce(
       (sum, s) => sum + s.totalLiveWeightKg,
       0,
     );
-    const totalSalesRevenue = sales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const totalSalesRevenue = summarizeSales(sales as any[]).revenue;
 
     // 3. Gather all Batch Expenses
     const expenses = await Expense.find({ batchId: batch._id });
@@ -276,13 +287,8 @@ export class BatchService {
     const totalBatchCost = sumExpenses(expenses as any[], kharcha as any[]);
 
     // 4. Calculate Final Age in Days
-    const placementDate = new Date(batch.placementDate);
-    const closeDate = new Date(params.closedAt);
-    const diffTime = Math.abs(closeDate.getTime() - placementDate.getTime());
-    const finalAgeDays = Math.max(
-      1,
-      Math.ceil(diffTime / (1000 * 60 * 60 * 24)),
-    );
+    const finalAgeDays =
+      flockDayNumber(batch.placementDate, params.closedAt) ?? 1;
 
     // 5. Compute Business Metrics using pure formulas
     const birdsRemaining = calculateBirdsRemaining(

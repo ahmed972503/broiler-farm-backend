@@ -1,9 +1,9 @@
 import { Response } from "express";
-import { Shed, Batch, DailyRecord, FeedIssue } from "../models";
+import { Shed, Batch, DailyRecord, FeedIssue, Sale } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { NeonShedRepository } from "../config/postgres";
-import { summarizeFlock, summarizeShedFeed } from "../utils/flockRecords";
+import { summarizeFlock, summarizeShedFeed, flockDayNumber, farmTodayStr } from "../utils/flockRecords";
 
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
@@ -17,14 +17,14 @@ export class ShedController {
       const neonSheds = await NeonShedRepository.findAll(
         workerId || undefined,
       );
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = farmTodayStr();
 
       const batchIds = neonSheds
         .map((s) => String(s.currentBatchId || ""))
         .filter(Boolean);
 
       const shedIds = neonSheds.map((s) => String(s.id || (s as any)._id || "")).filter(Boolean);
-      const [batches, allRecords, shedRecords, allIssues] = await Promise.all([
+      const [batches, allRecords, shedRecords, allIssues, allSales] = await Promise.all([
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
           : Promise.resolve([]),
@@ -36,6 +36,9 @@ export class ShedController {
           : Promise.resolve([]),
         shedIds.length
           ? FeedIssue.find({ shedId: { $in: shedIds } })
+          : Promise.resolve([]),
+        batchIds.length
+          ? Sale.find({ batchId: { $in: batchIds } })
           : Promise.resolve([]),
       ]);
 
@@ -54,26 +57,21 @@ export class ShedController {
         const bid = String(shed.currentBatchId || "");
         const batch = bid ? batchMap.get(bid) : null;
         if (batch) {
-          const placement = new Date(batch.placementDate);
-          const today = new Date();
-          const ageInDays = Math.max(
-            1,
-            Math.floor(
-              (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
-            ) + 1,
-          );
+          const ageInDays = flockDayNumber(batch.placementDate, todayStr) ?? 1;
 
           const batchRecs =
             recordsByBatch.get(String(batch._id || batch.id)) || [];
-          const placeKey = String(batch.placementDate || "").slice(0, 10);
-          const byDate = new Map<string, any>();
-          for (const r of shedRecords as any[]) {
-            const rs = String(r.shedId?.id || r.shedId?._id || r.shedId || "");
-            const k = String(r.date || "").slice(0, 10);
-            if (rs === String(shed.id || (shed as any)._id || "") && k && (!placeKey || k >= placeKey)) byDate.set(k, r);
-          }
-          for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
-          const records = [...byDate.values()];
+          const records = [
+            ...batchRecs,
+            ...(shedRecords as any[]).filter(
+              (r) =>
+                String(r.shedId?.id || r.shedId?._id || r.shedId || "") ===
+                String(shed.id || (shed as any)._id || ""),
+            ),
+          ];
+          const salesLiftedBirds = (allSales as any[])
+            .filter((x) => String(x.batchId?.id || x.batchId?._id || x.batchId || "") === String(batch._id || batch.id))
+            .reduce((sum, x) => sum + (Number(x.birdsSold) || 0), 0);
           // Only count through "today" so Day N matches Day-1→N ledger (ignore future seed rows)
           const summary = summarizeFlock(records, {
             batchId: String(batch._id || batch.id),
@@ -82,6 +80,7 @@ export class ShedController {
             chicksPlaced: batch.chicksPlaced,
             ageInDays,
             todayStr,
+            salesLiftedBirds,
           });
           const throughToday = summary.records;
           const totalMortality = summary.totalMortality;
@@ -131,30 +130,19 @@ export class ShedController {
         if (neonShed.currentBatchId) {
           const batch = await Batch.findById(neonShed.currentBatchId);
           if (batch) {
-            const placement = new Date(batch.placementDate);
-            const today = new Date();
-            const ageInDays = Math.max(
-              1,
-              Math.floor(
-                (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
-              ) + 1,
-            );
+            const ageInDays =
+              flockDayNumber(batch.placementDate, farmTodayStr()) ?? 1;
             const batchRecords = await DailyRecord.find({ batchId: batch._id || batch.id });
             // Include shed records dated on/after placement even if
             // saved under stale/null batchId — Daily register shows
             // them, live birds must count them too.
             const shedRecords = await DailyRecord.find({ shedId: req.params.id });
-            const placeKey = String(batch.placementDate || "").slice(0, 10);
-            const byDate = new Map<string, any>();
-            for (const r of shedRecords as any[]) {
-              const k = String(r.date || "").slice(0, 10);
-              if (k && (!placeKey || k >= placeKey)) byDate.set(k, r);
-            }
-            for (const r of batchRecords as any[]) {
-              byDate.set(String(r.date || "").slice(0, 10), r);
-            }
-            const records = [...byDate.values()];
-            const todayStr = new Date().toISOString().slice(0, 10);
+            const records = [...(batchRecords as any[]), ...(shedRecords as any[])];
+            const batchSales = await Sale.find({ batchId: batch._id || batch.id });
+            const salesLiftedBirds = (batchSales as any[]).reduce(
+              (sum, x) => sum + (Number(x.birdsSold) || 0), 0,
+            );
+            const todayStr = farmTodayStr();
             // Day 1 → today only (same window worker Today ledger uses)
             const summary = summarizeFlock(records, {
               batchId: String(batch._id || batch.id),
@@ -163,6 +151,7 @@ export class ShedController {
               chicksPlaced: batch.chicksPlaced,
               ageInDays,
               todayStr,
+              salesLiftedBirds,
             });
             const totalMortality = summary.totalMortality;
             const birdsRemaining = summary.liveBirds;

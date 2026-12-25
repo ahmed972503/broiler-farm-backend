@@ -28,11 +28,12 @@ import {
   calculateEPEF,
   roundTo,
   sumExpenses,
+  summarizeSales,
   calculateStaffWage,
   TARGET_WEIGHTS_BY_DAY,
   WeeklyFlockSummaryRow,
 } from "@broiler/shared";
-import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
+import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, farmTodayStr } from "../utils/flockRecords";
 
 export class ReportService {
   /**
@@ -42,10 +43,15 @@ export class ReportService {
     const batch = await Batch.findById(batchId).populate("shedId");
     if (!batch) throw new Error("Batch not found");
 
-    const dailyRecords = filterFlockRecords(
-      await DailyRecord.find({ batchId }).sort({ date: 1 }),
-      { batchId: String(batch._id || (batch as any).id || ""), placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+    const shedIdOfBatch = String(
+      (batch.shedId as any)?.id || (batch.shedId as any)?._id || batch.shedId || "",
     );
+    const [batchRecs, shedRecs] = await Promise.all([
+      DailyRecord.find({ batchId }).sort({ date: 1 }),
+      shedIdOfBatch
+        ? DailyRecord.find({ shedId: shedIdOfBatch }).sort({ date: 1 })
+        : Promise.resolve([]),
+    ]);
     const weightRecords = await WeightRecord.find({ batchId }).sort({
       ageInDays: 1,
     });
@@ -53,23 +59,30 @@ export class ReportService {
     const expenses = await Expense.find({ batchId }).sort({ date: 1 });
     const kharcha = await DailyKharchaEntry.find({ batchId });
 
-    const totalMortality = dailyRecords.reduce((sum, r) => sum + recordMortality(r), 0);
-    const totalCulls = dailyRecords.reduce((sum, r) => sum + r.culls, 0);
-    const totalFeedKg = dailyRecords.reduce((sum, r) => sum + r.feedUsedKg, 0);
-    const totalBirdsSold = sales.reduce((sum, s) => sum + s.birdsSold, 0);
+    const totalBirdsSold = sales.reduce((sum, s) => sum + (Number(s.birdsSold) || 0), 0);
+    const flockSummary = summarizeFlock(
+      [...(batchRecs as any[]), ...(shedRecs as any[])],
+      {
+        batchId: String(batch._id || (batch as any).id || ""),
+        shedId: shedIdOfBatch || undefined,
+        placementDate: batch.placementDate,
+        chicksPlaced: batch.chicksPlaced,
+        todayStr: farmTodayStr(),
+        salesLiftedBirds: totalBirdsSold,
+      },
+    );
+    const dailyRecords = flockSummary.records;
+    const totalMortality = flockSummary.totalMortality;
+    const totalCulls = flockSummary.totalCulls;
+    const totalFeedKg = flockSummary.totalFeedKg;
     const totalLiveWeightSoldKg = sales.reduce(
       (sum, s) => sum + s.totalLiveWeightKg,
       0,
     );
-    const totalSalesRevenue = sales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const totalSalesRevenue = summarizeSales(sales as any[]).revenue;
     const totalBatchCost = sumExpenses(expenses as any[], kharcha as any[]);
 
-    const birdsRemaining = calculateBirdsRemaining(
-      batch.chicksPlaced,
-      totalMortality,
-      totalCulls,
-      totalBirdsSold,
-    );
+    const birdsRemaining = flockSummary.liveBirds;
     const mortalityRate = calculateMortalityPercent(
       batch.chicksPlaced,
       totalMortality,
@@ -146,34 +159,34 @@ export class ReportService {
     const shedData = [];
 
     for (const batch of batches) {
-      const records = filterFlockRecords(
-        await DailyRecord.find({ batchId: batch._id }),
-        { batchId: String(batch._id || (batch as any).id || ""), placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+      const shedIdCmp = String(
+        (batch.shedId as any)?.id || (batch.shedId as any)?._id || batch.shedId || "",
       );
+      const [bRecs, sRecs] = await Promise.all([
+        DailyRecord.find({ batchId: batch._id }),
+        shedIdCmp ? DailyRecord.find({ shedId: shedIdCmp }) : Promise.resolve([]),
+      ]);
       const weights = await WeightRecord.find({ batchId: batch._id })
         .sort({ ageInDays: -1 })
         .limit(1);
       const sales = await Sale.find({ batchId: batch._id });
 
-      const mortality = records.reduce((sum, r) => sum + recordMortality(r), 0);
-      const culls = records.reduce((sum, r) => sum + r.culls, 0);
-      const feedKg = records.reduce((sum, r) => sum + r.feedUsedKg, 0);
-      const sold = sales.reduce((sum, s) => sum + s.birdsSold, 0);
-      const remaining = calculateBirdsRemaining(
-        batch.chicksPlaced,
-        mortality,
-        culls,
-        sold,
+      const sold = sales.reduce((sum, s) => sum + (Number(s.birdsSold) || 0), 0);
+      const cmpSummary = summarizeFlock(
+        [...(bRecs as any[]), ...(sRecs as any[])],
+        {
+          batchId: String(batch._id || (batch as any).id || ""),
+          shedId: shedIdCmp || undefined,
+          placementDate: batch.placementDate,
+          chicksPlaced: batch.chicksPlaced,
+          todayStr: farmTodayStr(),
+          salesLiftedBirds: sold,
+        },
       );
-
-      const placementDate = new Date(batch.placementDate);
-      const today = new Date();
-      const ageInDays = Math.max(
-        1,
-        Math.ceil(
-          (today.getTime() - placementDate.getTime()) / (1000 * 60 * 60 * 24),
-        ),
-      );
+      const mortality = cmpSummary.totalMortality;
+      const feedKg = cmpSummary.totalFeedKg;
+      const remaining = cmpSummary.liveBirds;
+      const ageInDays = flockDayNumber(batch.placementDate, farmTodayStr()) ?? 1;
 
       const latestAvgWeightGrams = weights[0]?.averageWeightGrams || 0;
       const estimatedLiveWeightKg = (remaining * latestAvgWeightGrams) / 1000;

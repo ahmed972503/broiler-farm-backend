@@ -13,7 +13,7 @@ import {
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
-import { EXPENSE_CATEGORIES } from "@broiler/shared";
+import { EXPENSE_CATEGORIES, sumExpenses } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
@@ -28,7 +28,7 @@ export default function ExpensesScreen() {
   const [expenses, setExpenses] = useState<any[]>(cachedExpenses || []);
   const [totalAmount, setTotalAmount] = useState(() =>
     cachedExpenses
-      ? cachedExpenses.reduce((sum: number, e: any) => sum + (e.amount || 0), 0)
+      ? sumExpenses(cachedExpenses, [])
       : 0
   );
   const [loading, setLoading] = useState(!cachedExpenses);
@@ -77,7 +77,7 @@ export default function ExpensesScreen() {
         const total =
           (res as any).totalAmount !== undefined
             ? (res as any).totalAmount
-            : (res.data as any[]).reduce((sum, e) => sum + (e.amount || 0), 0);
+            : sumExpenses(res.data as any[], []);
         setTotalAmount(total);
       }
     } catch (err) {
@@ -152,7 +152,7 @@ export default function ExpensesScreen() {
   }, [expenses, selectedMonth, selectedCategory, searchQuery]);
 
   const filteredTotal = useMemo(() => {
-    return filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
+    return sumExpenses(filteredExpenses, []);
   }, [filteredExpenses]);
 
   // Grouped by Month for clear sectioning

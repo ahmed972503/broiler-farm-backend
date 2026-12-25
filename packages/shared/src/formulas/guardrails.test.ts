@@ -6,6 +6,7 @@ import {
   summarizeSales,
   summarizeFeedStock,
   summarizeShedFeed,
+  flockDayNumber,
 } from "./index";
 
 /**
@@ -141,5 +142,35 @@ describe("guardrails: one formula, one source", () => {
     expect(s.remainingBags).toBe(10);
     expect(summarizeShedFeed([],[],window).remainingBags).toBe(0);
     expect(summarizeShedFeed(null as any,null as any).ledger).toEqual([]);
+  });
+
+  it("feed ledger: available = IN - OUT = Today remaining (170/0/0 bug)", () => {
+    // Old-flock/no-scope issues must not inflate IN; available must
+    // never be a stored closing that disagrees with IN-OUT.
+    const issues=[
+      {batchId:"batch-01",shedId:"shed-1",date:"2026-11-20",bags:150},
+      {batchId:"batch-02",shedId:"shed-1",date:"2026-12-21",bags:20},
+    ];
+    const recs=[{batchId:"batch-02",shedId:"shed-1",date:"2026-12-25",openingBirds:4980,feedUsedBags:0,closingFeedStockBags:0}];
+    const s=summarizeShedFeed(issues,recs,window);
+    expect(s.totalInBags).toBe(20);
+    expect(s.totalOutBags).toBe(0);
+    expect(s.availableBags).toBe(s.totalInBags - s.totalOutBags);
+    expect(s.availableBags).toBe(20);
+    expect(s.availableBags).toBe(s.remainingBags);
+  });
+
+  it("sale lifting deducts from live birds everywhere", () => {
+    const s=summarizeFlock(records,{...window,salesLiftedBirds:1000});
+    expect(s.totalLifted).toBe(1000);
+    expect(s.liveBirds).toBe(3960);
+  });
+
+  it("flock day same everywhere, from placement", () => {
+    expect(flockDayNumber("2026-12-21","2026-12-21")).toBe(1);
+    expect(flockDayNumber("2026-12-21","2026-12-25")).toBe(5);
+    expect(flockDayNumber("2026-12-20","2026-12-25")).toBe(6);
+    expect(flockDayNumber(null,"2026-12-25")).toBeNull();
+    expect(flockDayNumber("2026-12-21",null)).toBeNull();
   });
 });

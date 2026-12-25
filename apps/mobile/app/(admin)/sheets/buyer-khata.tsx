@@ -61,6 +61,7 @@ export default function BuyerKhataSheetScreen() {
   const [batchId, setBatchId] = useState("");
   const [weight, setWeight] = useState("");
   const [rate, setRate] = useState("");
+  const [birdsSold, setBirdsSold] = useState("");
   const [extraAmount, setExtraAmount] = useState("");
   const [extraDescription, setExtraDescription] = useState("");
   const [saleNotes, setSaleNotes] = useState("");
@@ -182,6 +183,7 @@ export default function BuyerKhataSheetScreen() {
   const resetSaleFields = () => {
     setWeight("");
     setRate("");
+    setBirdsSold("");
     setExtraAmount("");
     setExtraDescription("");
     setSaleNotes("");
@@ -211,6 +213,7 @@ export default function BuyerKhataSheetScreen() {
       if (r.batchId) setBatchId(r.batchId);
       setWeight(r.weight != null ? String(r.weight) : "");
       setRate(r.rate != null ? String(r.rate) : "");
+      setBirdsSold(r.birdsSold != null ? String(r.birdsSold) : "");
       setExtraAmount(
         r.extraAmount != null && Number(r.extraAmount) > 0
           ? String(r.extraAmount)
@@ -324,10 +327,10 @@ export default function BuyerKhataSheetScreen() {
     }
     const w = Number(weight);
     const r = Number(rate);
-    if (!w || w <= 0 || !r || r <= 0) {
+    if (!w || w <= 0 || !r || r <= 0 || !(Number(birdsSold) > 0)) {
       showToast({
         type: "error",
-        title: tx("Enter weight and rate", "Weight aur Rate darj karo"),
+        title: tx("Enter weight, rate and birds sold", "Weight, Rate aur Birds Sold darj karo"),
       });
       return;
     }
@@ -356,8 +359,7 @@ export default function BuyerKhataSheetScreen() {
         date: entryDate,
         totalLiveWeightKg: w,
         ratePerKg: r,
-        // Hidden default so API bird calc still works without Avg/Birds UI
-        averageWeightKg: 2.0,
+        birdsSold: Number(birdsSold),
         extraAmount: extra,
         extraDescription: extraDescription.trim() || undefined,
         ...(isEdit ? {} : { amountPaid: 0, paymentStatus: "pending" }),
@@ -487,10 +489,10 @@ export default function BuyerKhataSheetScreen() {
       return;
     }
 
-    if (hasSale && (w <= 0 || r <= 0)) {
+    if (hasSale && (w <= 0 || r <= 0 || !(Number(birdsSold) > 0))) {
       showToast({
         type: "error",
-        title: tx("Enter both weight and rate", "Weight aur Rate dono darj karo"),
+        title: tx("Enter weight, rate and birds sold", "Weight, Rate aur Birds Sold darj karo"),
       });
       return;
     }
@@ -528,7 +530,7 @@ export default function BuyerKhataSheetScreen() {
             buyerName: name,
             date: entryDate,
             totalLiveWeightKg: w,
-            averageWeightKg: 2.0,
+            birdsSold: Number(birdsSold),
             ratePerKg: r,
             extraAmount: extra,
             extraDescription: extraDescription.trim() || undefined,
@@ -740,6 +742,13 @@ export default function BuyerKhataSheetScreen() {
             onChangeText={setRate}
             keyboardType="numeric"
             placeholder="363"
+          />
+          <Input
+            label={tx("Birds Sold", "Birds Sold (tadaad)")}
+            value={birdsSold}
+            onChangeText={setBirdsSold}
+            keyboardType="numeric"
+            placeholder="e.g. 1000"
           />
           <Input
             label={tx(

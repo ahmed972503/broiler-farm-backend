@@ -12,7 +12,7 @@ import {
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
-import { calculateLiftingBirds } from "@broiler/shared";
+import { calculateLiftingBirds, summarizeSales } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
 
@@ -661,14 +661,13 @@ export default function SalesScreen() {
             }}
           >
             {tx("Buyer total due (Khata)", "Buyer total baqi (Khata)")}: Rs.{" "}
-            {sales
-              .filter(
+            {summarizeSales(
+              sales.filter(
                 (s) =>
                   String(s.buyerName || "").toLowerCase() ===
                   String(payBuyerName || "").toLowerCase(),
-              )
-              .reduce((sum, s) => sum + (Number(s.balanceAmount) || 0), 0)
-              .toLocaleString()}
+              ),
+            ).receivables.toLocaleString()}
           </Text>
 
           <Input

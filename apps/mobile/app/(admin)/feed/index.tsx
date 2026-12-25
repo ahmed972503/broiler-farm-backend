@@ -24,6 +24,7 @@ import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { summarizeFeedStock } from "@broiler/shared";
 
 export default function FeedManagementScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
@@ -264,7 +265,7 @@ export default function FeedManagementScreen() {
       return;
     }
 
-    const currentTypeStock = ({ currentBags: stocks.reduce((sum, s) => sum + (Number(s.currentBags) || 0), 0) });
+    const currentTypeStock = summarizeFeedStock(stocks);
     const availableBags = currentTypeStock?.currentBags || 0;
     const requestedBags = parseFloat(issueBags) || 0;
 
@@ -386,8 +387,7 @@ export default function FeedManagementScreen() {
     }
   };
 
-  const currentAvailableForIssue =
-    ({ currentBags: stocks.reduce((sum, s) => sum + (Number(s.currentBags) || 0), 0) })?.currentBags || 0;
+  const currentAvailableForIssue = summarizeFeedStock(stocks).currentBags;
 
   if (loading && stocks.length === 0) {
     return (

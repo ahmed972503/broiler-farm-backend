@@ -15,6 +15,7 @@ import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { recordMortality } from "@broiler/shared";
 
 export default function AdminDailyRecordsScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
@@ -86,8 +87,16 @@ export default function AdminDailyRecordsScreen() {
   };
 
   // Calculations for summary stats
-  const totalMortality = records.reduce((sum, r) => sum + (r.mortalityCount || 0), 0);
-  const totalFeedBags = records.reduce((sum, r) => sum + (r.feedUsedBags || 0), 0);
+  // Shared guardrail: mortalityCount/mortality24h are one total.
+  const totalMortality = records.reduce((sum, r) => sum + recordMortality(r), 0);
+  const totalFeedBags = records.reduce(
+    (sum, r) =>
+      sum +
+      (Number(r.feedUsedBags) ||
+        (Number(r.feedUsedDayShiftBags) || 0) +
+          (Number(r.feedUsedNightShiftBags) || 0)),
+    0,
+  );
 
   if (loading && records.length === 0) {
     return (

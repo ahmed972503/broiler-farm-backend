@@ -23,6 +23,8 @@ import {
   summarizeFeedStock,
   summarizeShedFeed,
   recordMortality,
+  flockDayNumber,
+  farmTodayStr,
 } from "@broiler/shared";
 
 export class DashboardController {
@@ -31,7 +33,7 @@ export class DashboardController {
     res: Response,
   ): Promise<void> {
     try {
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = farmTodayStr();
       const sheds = await Shed.find()
         .populate("assignedWorkerId", "name phone")
         .sort({ shedNumber: 1 });
@@ -46,9 +48,8 @@ export class DashboardController {
       // 7-day trend dates (needed before the parallel fetch below)
       const past7Dates: string[] = [];
       for (let i = 6; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        past7Dates.push(d.toISOString().split("T")[0]);
+        const d = new Date(Date.now() - i * 86400000);
+        past7Dates.push(farmTodayStr(d));
       }
 
       // All independent queries in ONE parallel round-trip.
@@ -151,25 +152,18 @@ export class DashboardController {
           null;
 
         if (batch) {
-          const placement = new Date(batch.placementDate);
-          const today = new Date();
-          const ageInDays = Math.max(
-            1,
-            Math.floor(
-              (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
-            ) + 1,
-          );
+          const ageInDays =
+            flockDayNumber(batch.placementDate, todayStr) ?? 1;
 
           const batchRecs = recordsByBatch.get(String(batch._id || batch.id)) || [];
-          const placeKey = String(batch.placementDate || "").slice(0, 10);
-          const byDate = new Map<string, any>();
-          for (const r of allDailyForSheds as any[]) {
-            const rs = String(r.shedId?.id || r.shedId?._id || r.shedId || "");
-            const k = String(r.date || "").slice(0, 10);
-            if (rs === String(shed._id || shed.id || "") && k && (!placeKey || k >= placeKey)) byDate.set(k, r);
-          }
-          for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
-          const allRecords = [...byDate.values()];
+          // No byDate pre-merge: guardrail dedupes/scopes itself.
+          const shedRecs = (allDailyForSheds as any[]).filter(
+            (r) => String(r.shedId?.id || r.shedId?._id || r.shedId || "") === String(shed._id || shed.id || ""),
+          );
+          const allRecords = [...batchRecs, ...shedRecs];
+          const salesLiftedBirds = (allSales as any[])
+            .filter((x) => String(x.batchId?.id || x.batchId?._id || x.batchId || "") === String(batch._id || batch.id))
+            .reduce((sum, x) => sum + (Number(x.birdsSold) || 0), 0);
           // Guardrail: ONE shared flock summary (strict batch identity,
           // old-flock rows excluded) — same numbers as worker ledger.
           const summary = summarizeFlock(allRecords, {
@@ -179,6 +173,7 @@ export class DashboardController {
             chicksPlaced: batch.chicksPlaced,
             ageInDays,
             todayStr,
+            salesLiftedBirds,
           });
           const throughToday = summary.records;
           const cumulativeMortality = summary.totalMortality;
@@ -207,7 +202,12 @@ export class DashboardController {
             birdsRemaining,
             cumulativeMortality,
             mortalityPercent,
-            feedConsumedTodayKg: todayRecord ? todayRecord.feedUsedKg : 0,
+            feedConsumedTodayKg: todayRecord
+              ? Number(todayRecord.feedUsedKg) ||
+                (Number(todayRecord.feedUsedBags) ||
+                  (Number(todayRecord.feedUsedDayShiftBags) || 0) +
+                    (Number(todayRecord.feedUsedNightShiftBags) || 0)) * 50
+              : 0,
             latestAvgWeightGrams: latestWeightGrams,
             fcrEstimate,
             lastEntryTime: todayRecord
@@ -242,7 +242,16 @@ export class DashboardController {
 
       // Feed Stock Status (fetched in parallel above)
       const feedStocks = [
-        { feedType: "feed", ...summarizeFeedStock(rawFeedStocks as any[]) },
+        {
+          feedType: "feed",
+          ...summarizeFeedStock(rawFeedStocks as any[]),
+          reorderThresholdBags: Math.max(
+            0,
+            ...(rawFeedStocks as any[]).map(
+              (st) => Number(st?.reorderThresholdBags) || 0,
+            ),
+          ),
+        },
       ];
       const shedFeedStocks = shedCards.map((c: any) => ({
         shedId: c.shedId,
@@ -266,13 +275,33 @@ export class DashboardController {
       const netFarmProfit = roundTo(totalSalesRevenue - totalExpenses, 2);
 
       // 7-Day Trend Charts Data (fetched in parallel above)
+      const activeBatchIds = new Set(
+        (activeBatches as any[]).map((b) => String(b._id || b.id)),
+      );
       const trendData = past7Dates.map((date) => {
-        const dayRecords = trendRecords.filter((r) => r.date === date);
+        const seen = new Set<string>();
+        const dayRecords = (trendRecords as any[]).filter((r) => {
+          if (String(r.date || "").slice(0, 10) !== date) return false;
+          const bid = String(r.batchId?.id || r.batchId?._id || r.batchId || "");
+          if (activeBatchIds.size && bid && !activeBatchIds.has(bid)) return false;
+          const key = `${bid}|${String(r.shedId?.id || r.shedId?._id || r.shedId || "")}|${date}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
         const mortalityCount = dayRecords.reduce(
           (sum, r) => sum + recordMortality(r),
           0,
         );
-        const feedUsedKg = dayRecords.reduce((sum, r) => sum + r.feedUsedKg, 0);
+        const feedUsedKg = dayRecords.reduce(
+          (sum, r) =>
+            sum +
+            (Number(r.feedUsedKg) ||
+              (Number(r.feedUsedBags) ||
+                (Number(r.feedUsedDayShiftBags) || 0) +
+                  (Number(r.feedUsedNightShiftBags) || 0)) * 50),
+          0,
+        );
         return {
           date,
           mortalityCount,

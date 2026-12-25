@@ -1,5 +1,6 @@
 import { Response } from "express";
-import { Expense } from "../models";
+import { Expense, DailyKharchaEntry } from "../models";
+import { sumExpenses } from "@broiler/shared";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 
@@ -18,9 +19,16 @@ export class ExpenseController {
         .populate("createdBy", "name username")
         .sort({ date: -1 });
 
-      const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
+      // Total = admin expenses + daily kharcha (same as dashboard).
+      const kharchaQuery: any = {};
+      if (req.query.batchId) kharchaQuery.batchId = req.query.batchId;
+      const kharcha = req.query.category
+        ? []
+        : await DailyKharchaEntry.find(kharchaQuery);
+      const totalAmount = sumExpenses(expenses as any[], kharcha as any[]);
+      const kharchaTotal = sumExpenses([], kharcha as any[]);
 
-      res.json({ success: true, data: expenses, totalAmount });
+      res.json({ success: true, data: expenses, totalAmount, kharchaTotal });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

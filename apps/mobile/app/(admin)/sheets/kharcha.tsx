@@ -22,6 +22,7 @@ import {
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
+import { sumExpenses } from "@broiler/shared";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -80,7 +81,7 @@ export default function BlankKharchaSheetScreen() {
         setRows(list);
         const gt =
           (res as any).grandTotal ??
-          list.reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0);
+          sumExpenses([], list);
         setGrandTotal(gt);
       }
     } catch (e) {

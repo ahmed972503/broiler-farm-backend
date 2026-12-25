@@ -1224,8 +1224,14 @@ export default function ReportsScreen() {
           <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 }}>
             LIFTING / SALES LEDGER
           </Text>
-          {Array.isArray(reportData) && reportData.length > 0 ? (
-            reportData.map((s: any, idx: number) => (
+          {(() => {
+            const rows = Array.isArray(reportData)
+              ? reportData
+              : Array.isArray(reportData?.sales)
+                ? reportData.sales
+                : [];
+            return rows.length > 0 ? (
+            rows.map((s: any, idx: number) => (
               <View
                 key={s.id || s._id || idx}
                 style={{
@@ -1249,7 +1255,8 @@ export default function ReportsScreen() {
             <Text style={{ color: colors.textSecondary, fontStyle: "italic" }}>
               No lifting/sales recorded yet.
             </Text>
-          )}
+            );
+          })()}
         </Card>
       )}
     </ScrollView>
