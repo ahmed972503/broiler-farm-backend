@@ -10,9 +10,12 @@ import {
   checkRoutineRemindersOnOpen,
 } from "../services/notificationService";
 import { showToast } from "../store/useToastStore";
+import { setupPhoneNotifications } from "../services/nativeNotifications";
+import { useAuthStore } from "../store/useAuthStore";
 
 export function useNotifications() {
   const router = useRouter();
+  const user = useAuthStore((state) => state.user);
   const [hasPermission, setHasPermission] = useState<boolean>(true);
   const [scheduledCount, setScheduledCount] = useState<number>(0);
 
@@ -29,6 +32,16 @@ export function useNotifications() {
     // 2. Check routine notifications on app open
     checkRoutineRemindersOnOpen();
   }, []);
+
+  // Phone notifications (native only): permission, badge, entry reminder,
+  // missed-shift and vaccination-due alerts once the user is known.
+  useEffect(() => {
+    if (!user) return;
+    setupPhoneNotifications({
+      role: user.role,
+      shedId: user.assignedShedId || user.shed?.id || null,
+    });
+  }, [user?.id]);
 
   const enableDefaultRoutineReminders = async () => {
     await cancelAllFarmReminders();
