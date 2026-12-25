@@ -27,13 +27,22 @@ function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
 }
 
+// Closed flocks never appear in this picker — kharcha only goes on a live flock.
+function openFlocks(list: any): any[] {
+  return (Array.isArray(list) ? list : []).filter(
+    (f: any) => f?.status !== "closed",
+  );
+}
+
 export default function BlankKharchaSheetScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
   const { i18n } = useTranslation();
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const [flocks, setFlocks] = useState<any[]>(getCachedApiData("/api/sheets/flocks") || []);
+  const [flocks, setFlocks] = useState<any[]>(
+    openFlocks(getCachedApiData("/api/sheets/flocks")),
+  );
   const [batchId, setBatchId] = useState<string>("");
   const [rows, setRows] = useState<any[]>([]);
   const [grandTotal, setGrandTotal] = useState(0);
@@ -51,11 +60,13 @@ export default function BlankKharchaSheetScreen() {
   const loadFlocks = async () => {
     const res = await apiFetch("/api/sheets/flocks");
     if (res.success) {
-      const list = res.data || [];
+      const list = openFlocks(res.data);
       setFlocks(list);
-      const active = list.find((f: any) => f.status === "active");
-      if (!batchId && active) setBatchId(active.batchId);
-      else if (!batchId && list[0]) setBatchId(list[0].batchId);
+      setBatchId((prev) => {
+        if (prev && list.some((f: any) => f.batchId === prev)) return prev;
+        const active = list.find((f: any) => f.status === "active");
+        return active?.batchId || list[0]?.batchId || "";
+      });
     }
   };
 
@@ -254,8 +265,8 @@ export default function BlankKharchaSheetScreen() {
             {flocks.length === 0 ? (
               <Text style={{ color: colors.textMuted, padding: 8 }}>
                 {tx(
-                  "Pehle Batches se flock create karo",
-                  "Pehle Batches se flock banao",
+                  "No active flock — create a flock in Batches first",
+                  "Koi active flock nahi — pehle Batches se flock banao",
                 )}
               </Text>
             ) : null}

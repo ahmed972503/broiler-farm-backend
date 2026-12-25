@@ -98,14 +98,16 @@ export default function BuyerKhataSheetScreen() {
     try {
       const res = await apiFetch("/api/sheets/flocks");
       if (res.success) {
-        const list = (res.data || []).map((f: any) => ({
-          ...f,
-          shedId:
-            (typeof f.shedId === "string" && f.shedId) ||
-            f.shedId?.id ||
-            f.shedId?._id ||
-            "",
-        }));
+        const list = (res.data || [])
+          .filter((f: any) => f?.status !== "closed")
+          .map((f: any) => ({
+            ...f,
+            shedId:
+              (typeof f.shedId === "string" && f.shedId) ||
+              f.shedId?.id ||
+              f.shedId?._id ||
+              "",
+          }));
         setFlocks(list);
         setBatchId((prev) => {
           if (prev && list.some((f: any) => f.batchId === prev)) return prev;

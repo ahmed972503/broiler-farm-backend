@@ -1042,6 +1042,7 @@ export class SheetsController {
                FROM batches b
                LEFT JOIN sheds s ON s.id = b.data->>'shedId'
                WHERE b.data->>'shedId' = $1
+                 AND COALESCE(b.data->>'status', 'active') <> 'closed'
                ORDER BY b.data->>'placementDate' DESC`,
               [wShed],
             )
@@ -1055,6 +1056,7 @@ export class SheetsController {
                       s.name AS "shedName"
                FROM batches b
                LEFT JOIN sheds s ON s.id = b.data->>'shedId'
+               WHERE COALESCE(b.data->>'status', 'active') <> 'closed'
                ORDER BY b.data->>'placementDate' DESC`,
             );
         const today = new Date().toISOString().slice(0, 10);
@@ -1077,7 +1079,9 @@ export class SheetsController {
         return;
       }
 
-      const batchQuery: any = wShed ? { shedId: wShed } : {};
+      const batchQuery: any = wShed
+        ? { shedId: wShed, status: { $ne: "closed" } }
+        : { status: { $ne: "closed" } };
       const [batches, sheds] = await Promise.all([
         Batch.find(batchQuery).sort({ placementDate: -1 }),
         Shed.find({}),
