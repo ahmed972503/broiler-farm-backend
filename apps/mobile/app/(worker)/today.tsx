@@ -81,6 +81,7 @@ import {
   useFeedState,
   useChoozaState,
 } from "../../src/components/worker/today";
+import { showDialog } from "../../src/components/ui/AppDialog";
 
 export type {
   DailyRegisterRow,
@@ -551,7 +552,7 @@ export default function UserDashboardScreen() {
         message: tx("Feed Calculation landscape PDF generated.", "Feed Calculation PDF print view tayyar hai."),
       });
     } else {
-      Alert.alert(
+      showDialog(
         tx("Feed PDF Ready!", "Feed PDF Report Tayyar Hai!"),
         tx("Feed Calculation report is ready to print/download.", "Feed calculation report print aur download ke liye ready hai.")
       );
@@ -585,7 +586,7 @@ export default function UserDashboardScreen() {
         message: tx("Chooza Calculation landscape PDF generated.", "Chooza Calculation PDF print view tayyar hai."),
       });
     } else {
-      Alert.alert(
+      showDialog(
         tx("Chooza PDF Ready!", "Chooza PDF Report Tayyar Hai!"),
         tx("Chooza Calculation report is ready to print/download.", "Chooza calculation report print aur download ke liye ready hai.")
       );
@@ -609,7 +610,7 @@ export default function UserDashboardScreen() {
         message: tx("Doctor & Medicine PDF generated.", "Doctor & Medicine PDF print view tayyar hai."),
       });
     } else {
-      Alert.alert(
+      showDialog(
         tx("Medical PDF Ready!", "Tibbi PDF Report Tayyar Hai!"),
         tx("Doctor & Medicine Directory report is ready.", "Doctor & Tibbi Directory report print aur download ke liye ready hai.")
       );

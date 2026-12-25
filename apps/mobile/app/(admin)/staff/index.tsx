@@ -23,6 +23,7 @@ import {
 } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 function todayYmd() {
   return getTodayISO();
@@ -227,7 +228,7 @@ export default function StaffManagementScreen() {
   const handleAddLabour = async () => {
     const salary = Math.round(parseFloat(monthlySalary));
     if (!name.trim() || !joiningDate || !(salary > 0)) {
-      Alert.alert(
+      showDialog(
         tx("Required", "Zaroori"),
         tx(
           "Enter name, join date, and salary.",
@@ -241,7 +242,7 @@ export default function StaffManagementScreen() {
       // Whole rupees only — no .3333 decimals
       const dailyWage = Math.max(1, Math.floor(salary / 30));
       if (hasLeft && !leavingDate) {
-        Alert.alert(
+        showDialog(
           tx("Required", "Zaroori"),
           tx("Enter leaving date.", "Chor jane ki date likho."),
         );
@@ -344,11 +345,11 @@ export default function StaffManagementScreen() {
           res.error ||
           tx("Failed to save labour", "Labour save nahi hua");
         showToast({ type: "error", title: "Error", message: msg });
-        Alert.alert("Error", msg);
+        showDialog("Error", msg);
       }
     } catch (e: any) {
       showToast({ type: "error", title: "Error", message: e.message });
-      Alert.alert("Error", e.message);
+      showDialog("Error", e.message);
     } finally {
       setSavingStaff(false);
     }
@@ -357,7 +358,7 @@ export default function StaffManagementScreen() {
   const handleAdvance = async () => {
     const amount = parseFloat(advanceAmount);
     if (!advanceFor || !(amount > 0) || !advanceDate) {
-      Alert.alert(
+      showDialog(
         tx("Required", "Zaroori"),
         tx("Enter amount and date.", "Raqam aur date likho."),
       );
@@ -418,7 +419,7 @@ export default function StaffManagementScreen() {
             : r,
         ),
       );
-      Alert.alert("Error", e.message);
+      showDialog("Error", e.message);
     } finally {
       setSavingAdvance(false);
     }
@@ -470,7 +471,7 @@ export default function StaffManagementScreen() {
             : r,
         ),
       );
-      Alert.alert("Error", e.message);
+      showDialog("Error", e.message);
     } finally {
       setSavingLeave(false);
     }

@@ -16,6 +16,7 @@ import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api
 import { EXPENSE_CATEGORIES } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function ExpensesScreen() {
   const { colors, typography, spacing, mode } = useTheme();
@@ -209,7 +210,7 @@ export default function ExpensesScreen() {
         title: tx("Required Fields", "Zaroori Khanay Khali Hain"),
         message: tx("Please enter a valid amount and description.", "Sahi raqam aur tafseel darj karein."),
       });
-      Alert.alert("Required", "Please enter valid amount and description.");
+      showDialog("Required", "Please enter valid amount and description.");
       return;
     }
 
@@ -331,7 +332,7 @@ export default function ExpensesScreen() {
   // DELETE EXPENSE (DELETE)
   const handleDeleteExpense = (exp: any) => {
     const expId = exp._id || exp.id;
-    Alert.alert(
+    showDialog(
       tx("Delete Expense?", "Kharcha Delete Karein?"),
       tx(`Are you sure you want to delete Rs. ${(exp.amount || 0).toLocaleString()} (${exp.description})?`, `Kya aap waqayi Rs. ${(exp.amount || 0).toLocaleString()} ka kharcha delete karna chahte hain?`),
       [

@@ -16,6 +16,7 @@ import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from 
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function UsersManagementScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -131,14 +132,14 @@ export default function UsersManagementScreen() {
         title: "Assignment Updated!",
         message: "Worker shed assignment updated successfully.",
       });
-      Alert.alert("Success", "Worker shed assignment updated successfully!");
+      showDialog("Success", "Worker shed assignment updated successfully!");
     } catch (e: any) {
       showToast({
         type: "error",
         title: "Update Failed",
         message: e.message || "Failed to update assignment",
       });
-      Alert.alert("Error", e.message || "Failed to update assignment");
+      showDialog("Error", e.message || "Failed to update assignment");
     } finally {
       setSubmittingReassign(false);
     }
@@ -165,7 +166,7 @@ export default function UsersManagementScreen() {
         title: "Required Fields",
         message: "Name and username are required.",
       });
-      Alert.alert("Required", "Name and username are required.");
+      showDialog("Required", "Name and username are required.");
       return;
     }
 
@@ -189,7 +190,7 @@ export default function UsersManagementScreen() {
           title: "User Updated!",
           message: `${editName} updated successfully.`,
         });
-        Alert.alert("Success", `${editName} updated successfully.`);
+        showDialog("Success", `${editName} updated successfully.`);
         setEditUser(null);
         invalidateApiCache("/api/auth/users");
         invalidateApiCache("/api/sheds");
@@ -200,7 +201,7 @@ export default function UsersManagementScreen() {
           title: "Update Failed",
           message: res.error || "Failed to update user",
         });
-        Alert.alert("Error", res.error || "Failed to update user");
+        showDialog("Error", res.error || "Failed to update user");
       }
     } catch (err: any) {
       showToast({
@@ -208,7 +209,7 @@ export default function UsersManagementScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSavingEdit(false);
     }
@@ -223,7 +224,7 @@ export default function UsersManagementScreen() {
         title: "Action Not Allowed",
         message: "You cannot delete your own logged-in admin account.",
       });
-      Alert.alert("Notice", "Aap apna active admin account delete nahi kar saktay.");
+      showDialog("Notice", "Aap apna active admin account delete nahi kar saktay.");
       return;
     }
     setDeleteTarget(user);
@@ -244,7 +245,7 @@ export default function UsersManagementScreen() {
           title: "User Deleted!",
           message: `${deleteTarget.name} has been removed.`,
         });
-        Alert.alert("Deleted", `${deleteTarget.name} has been removed.`);
+        showDialog("Deleted", `${deleteTarget.name} has been removed.`);
         setDeleteTarget(null);
         invalidateApiCache("/api/auth/users");
         invalidateApiCache("/api/sheds");
@@ -255,7 +256,7 @@ export default function UsersManagementScreen() {
           title: "Delete Failed",
           message: res.error || "Failed to delete user",
         });
-        Alert.alert("Error", res.error || "Failed to delete user");
+        showDialog("Error", res.error || "Failed to delete user");
       }
     } catch (err: any) {
       showToast({
@@ -263,7 +264,7 @@ export default function UsersManagementScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setDeletingUser(false);
     }
@@ -282,7 +283,7 @@ export default function UsersManagementScreen() {
         title: "Password Too Short",
         message: "New password must be at least 6 characters.",
       });
-      Alert.alert("Required", "New password must be at least 6 characters.");
+      showDialog("Required", "New password must be at least 6 characters.");
       return;
     }
 
@@ -303,7 +304,7 @@ export default function UsersManagementScreen() {
           title: "Password Reset!",
           message: `Password for ${resetUser.name} has been updated.`,
         });
-        Alert.alert("Password Updated", `Password for ${resetUser.name} has been reset.`);
+        showDialog("Password Updated", `Password for ${resetUser.name} has been reset.`);
         setResetUser(null);
         setNewPassword("");
       } else {
@@ -312,7 +313,7 @@ export default function UsersManagementScreen() {
           title: "Error",
           message: res.error || "Failed to reset password",
         });
-        Alert.alert("Error", res.error || "Failed to reset password");
+        showDialog("Error", res.error || "Failed to reset password");
       }
     } catch (err: any) {
       showToast({
@@ -320,7 +321,7 @@ export default function UsersManagementScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmittingReset(false);
     }
@@ -357,7 +358,7 @@ export default function UsersManagementScreen() {
         title: "Required Fields",
         message: "Username, name, and password are required.",
       });
-      Alert.alert("Required", "Username, name, and password are required.");
+      showDialog("Required", "Username, name, and password are required.");
       return;
     }
 
@@ -381,7 +382,7 @@ export default function UsersManagementScreen() {
           title: "User Created!",
           message: `User ${username} created successfully.`,
         });
-        Alert.alert("User Created", `User ${username} created successfully.`);
+        showDialog("User Created", `User ${username} created successfully.`);
         setShowCreateForm(false);
         setUsername("");
         setName("");
@@ -394,7 +395,7 @@ export default function UsersManagementScreen() {
           title: "Error",
           message: res.error || "Failed to create user",
         });
-        Alert.alert("Error", res.error || "Failed to create user");
+        showDialog("Error", res.error || "Failed to create user");
       }
     } catch (err: any) {
       showToast({
@@ -402,7 +403,7 @@ export default function UsersManagementScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmittingUser(false);
     }

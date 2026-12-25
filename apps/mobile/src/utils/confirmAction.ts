@@ -1,4 +1,4 @@
-import { Alert, Platform } from "react-native";
+import { showDialog } from "../components/ui/AppDialog";
 
 export interface ConfirmActionOptions {
   title: string;
@@ -10,11 +10,8 @@ export interface ConfirmActionOptions {
 }
 
 /**
- * Cross-platform confirmation dialog.
- *
- * react-native-web ships a no-op `Alert.alert`, so confirmations silently did
- * nothing in the browser dashboard. On web we use the native `window.confirm`;
- * on iOS/Android we keep the standard RN Alert with buttons.
+ * Cross-platform confirmation dialog using the designed AppDialog
+ * (works on Android, iOS and web).
  */
 export function confirmAction({
   title,
@@ -24,14 +21,7 @@ export function confirmAction({
   destructive = false,
   onConfirm,
 }: ConfirmActionOptions): void {
-  if (Platform.OS === "web") {
-    if (typeof window !== "undefined" && window.confirm(`${title}\n\n${message}`)) {
-      void onConfirm();
-    }
-    return;
-  }
-
-  Alert.alert(title, message, [
+  showDialog(title, message, [
     { text: cancelLabel, style: "cancel" },
     {
       text: confirmLabel,

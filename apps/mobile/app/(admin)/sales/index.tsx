@@ -14,6 +14,7 @@ import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from 
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { calculateLiftingBirds } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function SalesScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -145,7 +146,7 @@ export default function SalesScreen() {
         title: "No Active Batch",
         message: "Selected shed has no active batch to lift birds from.",
       });
-      Alert.alert(
+      showDialog(
         "Error",
         "Selected shed has no active batch to lift birds from.",
       );
@@ -157,7 +158,7 @@ export default function SalesScreen() {
         title: "Required Field",
         message: "Buyer name is required.",
       });
-      Alert.alert("Required", "Buyer name is required.");
+      showDialog("Required", "Buyer name is required.");
       return;
     }
 
@@ -189,7 +190,7 @@ export default function SalesScreen() {
           title: "Sale Invoiced!",
           message: `Lot #${lotNumber} recorded for ${finalBirdsSold} birds (${numTotalWeight} kg).`,
         });
-        Alert.alert(
+        showDialog(
           "Sale Invoiced",
           `Lot #${lotNumber} recorded for ${finalBirdsSold} birds (${numTotalWeight} kg).`,
         );
@@ -202,7 +203,7 @@ export default function SalesScreen() {
           title: "Save Failed",
           message: res.error || "Failed to save sale",
         });
-        Alert.alert("Error", res.error || "Failed to save sale");
+        showDialog("Error", res.error || "Failed to save sale");
       }
     } catch (err: any) {
       showToast({
@@ -210,7 +211,7 @@ export default function SalesScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmittingSale(false);
     }
@@ -223,7 +224,7 @@ export default function SalesScreen() {
         title: "Required Amount",
         message: "Please enter valid payment amount.",
       });
-      Alert.alert("Required", "Please enter valid payment amount.");
+      showDialog("Required", "Please enter valid payment amount.");
       return;
     }
 
@@ -246,7 +247,7 @@ export default function SalesScreen() {
           title: "Payment Logged!",
           message: "Buyer payment received and balance reduced.",
         });
-        Alert.alert(
+        showDialog(
           "Payment Logged",
           "Buyer payment received and balance reduced.",
         );
@@ -259,7 +260,7 @@ export default function SalesScreen() {
           title: "Payment Error",
           message: res.error || "Failed to record payment",
         });
-        Alert.alert("Error", res.error || "Failed to record payment");
+        showDialog("Error", res.error || "Failed to record payment");
       }
     } catch (err: any) {
       showToast({
@@ -267,7 +268,7 @@ export default function SalesScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmittingPay(false);
     }

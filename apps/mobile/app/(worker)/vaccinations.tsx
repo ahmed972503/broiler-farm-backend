@@ -17,6 +17,7 @@ import { apiFetch, API_BASE_URL, getCachedApiData } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
 import { useLanguage } from "../../src/i18n";
+import { showDialog } from "../../src/components/ui/AppDialog";
 
 // Common quick-add chips for fast 1-tap medicine input
 const COMMON_MEDICINE_CHIPS = [
@@ -106,7 +107,7 @@ export default function WorkerVaccinationsScreen() {
           `Pichle din (Din ${yesterdayDay}) ki dawaai copy ho gayi hai.`,
         ),
       });
-      Alert.alert(
+      showDialog(
         tx("Ditto Applied! (\" \" \" \")", "Ditto Lag Gaya! (\" \" \" \")"),
         tx(
           `Yesterday's (Day ${yesterdayDay}) medicine copied:\n\n${yesterdayEntry.detail}`,
@@ -145,7 +146,7 @@ export default function WorkerVaccinationsScreen() {
         title: tx("Enter Medicine", "Dawaai Likhein"),
         message: tx("Please enter medicine name.", "Baraye meharbani dawaai ka naam likhein."),
       });
-      Alert.alert(
+      showDialog(
         tx("Enter Medicine", "Dawaai Likhein"),
         tx("Please enter medicine name.", "Baraye meharbani dawaai ka naam likhein."),
       );
@@ -203,7 +204,7 @@ export default function WorkerVaccinationsScreen() {
         ),
       });
 
-      Alert.alert(
+      showDialog(
         tx("Saved!", "Mehfooz Ho Gaya!"),
         tx(
           `Day ${selectedDay} medicine saved in register.`,
@@ -216,7 +217,7 @@ export default function WorkerVaccinationsScreen() {
         title: tx("Save Failed", "Mehfooz Na Ho Saka"),
         message: err.message || tx("Failed to save medicine entry", "Dawaai entry mehfooz nahi ho saki"),
       });
-      Alert.alert(
+      showDialog(
         tx("Error", "Ghalti"),
         err.message || tx("Failed to save medicine entry", "Dawaai entry mehfooz nahi ho saki"),
       );
@@ -258,7 +259,7 @@ export default function WorkerVaccinationsScreen() {
         ),
       });
 
-      Alert.alert(
+      showDialog(
         tx("Vaccine Administered!", "Teeka Lag Gaya!"),
         tx(
           `${task.vaccineName} marked as completed.`,
@@ -271,7 +272,7 @@ export default function WorkerVaccinationsScreen() {
         title: tx("Update Failed", "Update Na Ho Saka"),
         message: err.message || tx("Failed to update task", "Task update na ho saka"),
       });
-      Alert.alert(
+      showDialog(
         tx("Error", "Ghalti"),
         err.message || tx("Failed to update task", "Task update na ho saka"),
       );

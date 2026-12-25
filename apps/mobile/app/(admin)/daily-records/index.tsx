@@ -14,6 +14,7 @@ import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../s
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function AdminDailyRecordsScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
@@ -60,7 +61,7 @@ export default function AdminDailyRecordsScreen() {
           title: "Record Unlocked!",
           message: "Daily record has been unlocked for worker editing.",
         });
-        Alert.alert(
+        showDialog(
           "Unlocked!",
           "Daily record has been unlocked for worker editing.",
         );
@@ -72,7 +73,7 @@ export default function AdminDailyRecordsScreen() {
           title: "Unlock Failed",
           message: res.error || "Failed to unlock record",
         });
-        Alert.alert("Error", res.error || "Failed to unlock record");
+        showDialog("Error", res.error || "Failed to unlock record");
       }
     } catch (err: any) {
       showToast({
@@ -80,7 +81,7 @@ export default function AdminDailyRecordsScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     }
   };
 

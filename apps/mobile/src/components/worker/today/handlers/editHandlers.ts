@@ -9,6 +9,7 @@ import {
 import { formattedDateToISO } from "../helpers";
 import { FeedBrandItem } from "../../../../services/feedBrandService";
 import { showToast } from "../../../../store/useToastStore";
+import { showDialog } from "../../../ui/AppDialog";
 
 export interface UseEditHandlersParams {
   feedLog: FeedEntry[];
@@ -110,7 +111,7 @@ export function useEditHandlers({
     const usedBags = feedDay + feedNight;
     const receivedBags = Math.max(0, parseInt(editFeedReceivedBags, 10) || 0);
     if (usedBags > sfOpen + receivedBags) {
-      Alert.alert(
+      showDialog(
         tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
         tx(
           `Only ${sfOpen + receivedBags} bags available. You entered ${usedBags} used.`,
@@ -301,14 +302,14 @@ export function useEditHandlers({
   const handleCallDoctor = (phone: string, doctorName: string) => {
     const cleanPhone = phone.replace(/[^0-9+]/g, "");
     if (!cleanPhone) {
-      Alert.alert(
+      showDialog(
         tx("No Phone Number", "Number Maujood Nahi"),
         tx("Doctor phone number is not available.", "Doctor ka phone number darj nahi hai.")
       );
       return;
     }
 
-    Alert.alert(
+    showDialog(
       tx("Call Doctor", "Doctor Ko Call Milayein"),
       tx(
         `Do you want to call ${doctorName} at ${phone}?`,
@@ -320,7 +321,7 @@ export function useEditHandlers({
           text: tx("Call Now", "Call Karein"),
           onPress: () => {
             Linking.openURL(`tel:${cleanPhone}`).catch(() => {
-              Alert.alert(
+              showDialog(
                 tx("Error", "Ghalti"),
                 tx("Could not open phone dialer.", "Phone call dialer open nahi ho saka.")
               );

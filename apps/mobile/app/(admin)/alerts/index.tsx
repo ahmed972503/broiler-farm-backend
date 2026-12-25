@@ -12,6 +12,7 @@ import { Card, Badge, Button, showToast, LoadingScreen } from "../../../src/comp
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function AlertsCenterScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -54,7 +55,7 @@ export default function AlertsCenterScreen() {
           title: "Audit Complete",
           message: `Alert audit sweep evaluated farm data. ${count} active alerts.`,
         });
-        NativeAlert.alert(
+        showDialog(
           "Audit Complete",
           `Alert audit sweep evaluated farm data. ${count} active alerts.`,
         );
@@ -66,7 +67,7 @@ export default function AlertsCenterScreen() {
         title: "Error",
         message: err.message,
       });
-      NativeAlert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSweeping(false);
     }
@@ -91,7 +92,7 @@ export default function AlertsCenterScreen() {
         title: "Error",
         message: err.message,
       });
-      NativeAlert.alert("Error", err.message);
+      showDialog("Error", err.message);
     }
   };
 

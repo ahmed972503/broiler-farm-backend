@@ -15,6 +15,7 @@ import {
   nextFlockDay,
   isoToFormattedDate,
 } from "../helpers";
+import { showDialog } from "../../../ui/AppDialog";
 
 export interface FeedStateSaveParams {
   feedInOutType: "NONE" | "IN" | "OUT";
@@ -161,7 +162,7 @@ export function useSaveHandlers({
     const available = sfOpen + inDelta;
 
     if (dayUsed < 0 || nightUsed < 0 || inOutBags < 0) {
-      Alert.alert(
+      showDialog(
         tx("Invalid Feed", "Ghalat Feed"),
         tx("Feed bags cannot be negative.", "Feed boriyan minus mein nahi ho sakti."),
       );
@@ -177,7 +178,7 @@ export function useSaveHandlers({
           `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpen} hai.`,
         ),
       });
-      Alert.alert(
+      showDialog(
         tx("Stock Short", "Stock Kam Hai"),
         tx(
           `Cannot OUT ${inOutBags} bags. SF Open is only ${sfOpen} bags.`,
@@ -196,7 +197,7 @@ export function useSaveHandlers({
           `Sirf ${available} boriyan maujood hain (SF Open ${sfOpen}). Aap ne ${used24h} use ki. Day/Night kam karein ya pehle Stock IN add karein.`,
         ),
       });
-      Alert.alert(
+      showDialog(
         tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
         tx(
           `Only ${available} bags available (SF Open ${sfOpen}${inDelta ? ` + IN/OUT ${inDelta}` : ""}). You entered ${used24h} bags used. Reduce day/night feed or add Stock IN first.`,
@@ -342,7 +343,7 @@ export function useSaveHandlers({
       ),
     });
 
-    Alert.alert(
+    showDialog(
       isUpdate
         ? tx("Updated (1 entry / day)", "Update (1 din = 1 entry)")
         : tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
@@ -487,7 +488,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       ),
     });
 
-    Alert.alert(
+    showDialog(
       isUpdate
         ? tx("Updated (1 entry / day)", "Update (1 din = 1 entry)")
         : tx("Chooza Calculation Saved!", "Chooza Hisab Mehfooz Ho Gaya!"),

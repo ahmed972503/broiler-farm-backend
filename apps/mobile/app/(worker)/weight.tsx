@@ -25,6 +25,7 @@ import {
   getTodayISO,
   isoToFormattedDate,
 } from "../../src/components/worker/today/helpers";
+import { showDialog } from "../../src/components/ui/AppDialog";
 
 export const STORAGE_KEY_MULTI_FLOCK_WEIGHTS = "@broiler_farm_multi_flock_weights_v2";
 
@@ -242,7 +243,7 @@ export default function WorkerWeightScreen() {
   // Save new weight sample for the active flock
   const handleSaveWeight = async () => {
     if (!selectedFlock) {
-      Alert.alert(
+      showDialog(
         tx("No Flock", "Koi Flock Nahi"),
         tx("No flock selected. Load an active batch first.", "Koi flock muntakhib nahi. Pehle active batch load karein."),
       );
@@ -254,7 +255,7 @@ export default function WorkerWeightScreen() {
     const weight = parseInt(avgWeightGrams, 10);
 
     if (!age || !size || !weight) {
-      Alert.alert(tx("Error", "Ghalti"), tx("Please fill in valid numbers", "Sahih numbers darj karein"));
+      showDialog(tx("Error", "Ghalti"), tx("Please fill in valid numbers", "Sahih numbers darj karein"));
       return;
     }
 

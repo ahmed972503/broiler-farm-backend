@@ -17,6 +17,7 @@ import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 // Fallback register records for Shed 1 (Cobb 500)
 const FALLBACK_REGISTER_ROWS: any[] = [];
@@ -208,14 +209,14 @@ export default function ShedDetailScreen() {
 
   const handleCall = () => {
     if (!workerPhone) {
-      Alert.alert(
+      showDialog(
         tx("Worker Info", "Worker Ki Maloomat"),
         `${tx("Worker", "Worker")}: ${workerName}\n${tx("Phone not registered", "Phone number darj nahi hai")}`
       );
       return;
     }
     Linking.openURL(`tel:${workerPhone.replace(/[^0-9+]/g, "")}`).catch(() => {
-      Alert.alert("Contact In-Charge", `Worker: ${workerName}\nPhone: ${workerPhone}`);
+      showDialog("Contact In-Charge", `Worker: ${workerName}\nPhone: ${workerPhone}`);
     });
   };
 
@@ -230,7 +231,7 @@ export default function ShedDetailScreen() {
           `Is shed par active flock chal raha hai (${batchNo}). Pehle flock harvest/close karein.`
         ),
       });
-      Alert.alert(
+      showDialog(
         tx("Cannot Delete Active Shed", "Active Shed Delete Nahi Ho Sakta"),
         tx(
           `This shed currently has an active flock (${batchNo}).\n\nUntil this flock is harvested or closed, this shed cannot be deleted.`,
@@ -260,7 +261,7 @@ export default function ShedDetailScreen() {
             `${shed?.name || "Shed"} kamyabi se delete ho gaya hai.`
           ),
         });
-        Alert.alert(
+        showDialog(
           tx("Success", "Kamyabi"),
           tx(
             `${shed?.name || "Shed"} has been deleted successfully.`,
@@ -275,7 +276,7 @@ export default function ShedDetailScreen() {
           title: tx("Delete Failed", "Delete Na Ho Saka"),
           message: res.error || "Failed to delete shed",
         });
-        Alert.alert(tx("Error", "Kharabi"), res.error || "Failed to delete shed");
+        showDialog(tx("Error", "Kharabi"), res.error || "Failed to delete shed");
       }
     } catch (err: any) {
       setDeleteError(err.message || "Network error while deleting shed");
@@ -284,7 +285,7 @@ export default function ShedDetailScreen() {
         title: tx("Delete Failed", "Delete Na Ho Saka"),
         message: err.message || "Failed to delete shed",
       });
-      Alert.alert(tx("Error", "Kharabi"), err.message || "Failed to delete shed");
+      showDialog(tx("Error", "Kharabi"), err.message || "Failed to delete shed");
     } finally {
       setDeletingShed(false);
     }

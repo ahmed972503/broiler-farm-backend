@@ -21,6 +21,7 @@ import {
   DEFAULT_SUPPLIERS,
   DEFAULT_BREEDS,
 } from "../../../src/services/farmCatalogService";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function CreateBatchScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
@@ -133,7 +134,7 @@ export default function CreateBatchScreen() {
         title: "Required Field",
         message: "Please select a shed for this batch.",
       });
-      Alert.alert("Required", "Please select a shed for this batch.");
+      showDialog("Required", "Please select a shed for this batch.");
       return;
     }
     if (!batchNumber.trim() || !supplier.trim()) {
@@ -142,7 +143,7 @@ export default function CreateBatchScreen() {
         title: "Required Fields",
         message: "Flock number and supplier name are required.",
       });
-      Alert.alert("Required", "Flock number and supplier name are required.");
+      showDialog("Required", "Flock number and supplier name are required.");
       return;
     }
 
@@ -168,7 +169,7 @@ export default function CreateBatchScreen() {
           title: "Flock Placed!",
           message: "New flock successfully placed! Vaccination schedule automatically seeded.",
         });
-        Alert.alert(
+        showDialog(
           "Success",
           "New flock successfully placed! Vaccination schedule automatically seeded.",
         );
@@ -180,7 +181,7 @@ export default function CreateBatchScreen() {
           title: "Placement Error",
           message: res.error || "Failed to place batch",
         });
-        Alert.alert("Error", res.error || "Failed to place batch");
+        showDialog("Error", res.error || "Failed to place batch");
       }
     } catch (err: any) {
       showToast({
@@ -188,7 +189,7 @@ export default function CreateBatchScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmitting(false);
     }

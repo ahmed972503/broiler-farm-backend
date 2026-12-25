@@ -1,6 +1,7 @@
 import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { invalidateApiCache } from "../../../../api/client";
+import { showDialog } from "../../../ui/AppDialog";
 
 export interface UseSaveHandlersProps {
   feedState: any;
@@ -38,7 +39,7 @@ export function useSaveHandlers({
         title: "Tafseel Darj Karein",
         message: "Party ka naam aur borian darj karein.",
       });
-      Alert.alert("Required", "Party ka naam aur borian darj karein.");
+      showDialog("Required", "Party ka naam aur borian darj karein.");
       return;
     }
 
@@ -110,7 +111,7 @@ export function useSaveHandlers({
         ),
       });
 
-      Alert.alert(
+      showDialog(
         tx("Saved!", "Mehfooz Ho Gaya!"),
         tx(
           `${numBags} bags recorded in ${feedState.transType === "in" ? "Feed In" : "Feed Out"}.`,
@@ -127,7 +128,7 @@ export function useSaveHandlers({
         title: "Save Failed",
         message: err.message || "Failed to save transaction",
       });
-      Alert.alert("Error", err.message || "Failed to save transaction");
+      showDialog("Error", err.message || "Failed to save transaction");
     } finally {
       feedState.setSubmitting(false);
     }
@@ -144,7 +145,7 @@ export function useSaveHandlers({
         title: tx("Enter Valid Amount", "Sahi Raqam Darj Karein"),
         message: tx("Amount must be greater than 0.", "Raqam 0 se zyada honi chahiye."),
       });
-      Alert.alert("Required", "Raqam (Rs.) darj karein.");
+      showDialog("Required", "Raqam (Rs.) darj karein.");
       return;
     }
 
@@ -271,7 +272,7 @@ export function useSaveHandlers({
         message: `Rs. ${numAmt.toLocaleString()} ${description}`,
       });
 
-      Alert.alert(
+      showDialog(
         tx("Saved!", "Mehfooz Ho Gaya!"),
         syncedToServer
           ? tx(
@@ -295,7 +296,7 @@ export function useSaveHandlers({
         title: "Save Failed",
         message: err.message || "Failed to save expense",
       });
-      Alert.alert("Error", err.message || "Failed to save expense");
+      showDialog("Error", err.message || "Failed to save expense");
     } finally {
       expenseState.setExpSubmitting(false);
     }

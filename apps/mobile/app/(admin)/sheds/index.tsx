@@ -15,6 +15,7 @@ import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function ShedsListScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -87,7 +88,7 @@ export default function ShedsListScreen() {
         title: "Required Field",
         message: "Shed name is required.",
       });
-      Alert.alert("Required", "Shed name is required");
+      showDialog("Required", "Shed name is required");
       return;
     }
 
@@ -116,7 +117,7 @@ export default function ShedsListScreen() {
           title: "Shed Created!",
           message: `${newShedName} has been created successfully.`,
         });
-        Alert.alert("Success", `${newShedName} has been created successfully!`);
+        showDialog("Success", `${newShedName} has been created successfully!`);
       } else {
         const errorDetail = res.details?.map((d: any) => `${d.path}: ${d.message}`).join(", ");
         const errorMsg = errorDetail || res.error || "Failed to create shed";
@@ -125,7 +126,7 @@ export default function ShedsListScreen() {
           title: "Error",
           message: errorMsg,
         });
-        Alert.alert("Error", errorMsg);
+        showDialog("Error", errorMsg);
       }
     } catch (err: any) {
       showToast({
@@ -133,7 +134,7 @@ export default function ShedsListScreen() {
         title: "Error",
         message: err.message || "Failed to create shed",
       });
-      Alert.alert("Error", err.message || "Failed to create shed");
+      showDialog("Error", err.message || "Failed to create shed");
     } finally {
       setSavingShed(false);
     }
@@ -180,14 +181,14 @@ export default function ShedsListScreen() {
           title: "Worker Assigned!",
           message: "Worker shed assignment updated successfully.",
         });
-        Alert.alert("Success", "Worker assigned successfully!");
+        showDialog("Success", "Worker assigned successfully!");
       } else {
         showToast({
           type: "error",
           title: "Assign Failed",
           message: res.error || "Failed to assign worker",
         });
-        Alert.alert("Error", res.error || "Failed to assign worker");
+        showDialog("Error", res.error || "Failed to assign worker");
       }
     } catch (err: any) {
       showToast({
@@ -195,7 +196,7 @@ export default function ShedsListScreen() {
         title: "Error",
         message: err.message || "Failed to assign worker",
       });
-      Alert.alert("Error", err.message || "Failed to assign worker");
+      showDialog("Error", err.message || "Failed to assign worker");
     } finally {
       setSavingAssign(false);
     }
@@ -213,7 +214,7 @@ export default function ShedsListScreen() {
           `Is shed par active flock chal raha hai (${batchNo}). Pehle flock harvest/close karein.`
         ),
       });
-      Alert.alert(
+      showDialog(
         tx("Cannot Delete Active Shed", "Active Shed Delete Nahi Ho Sakta"),
         tx(
           `This shed currently has an active flock (${batchNo}).\n\nUntil this flock is harvested or closed, this shed cannot be deleted.`,
@@ -251,7 +252,7 @@ export default function ShedsListScreen() {
             `${deletedName} kamyabi se delete ho gaya hai.`
           ),
         });
-        Alert.alert(
+        showDialog(
           tx("Success", "Kamyabi"),
           tx(
             `${deletedName} has been deleted successfully.`,
@@ -265,7 +266,7 @@ export default function ShedsListScreen() {
           title: tx("Delete Failed", "Delete Na Ho Saka"),
           message: res.error || "Failed to delete shed",
         });
-        Alert.alert(tx("Error", "Kharabi"), res.error || "Failed to delete shed");
+        showDialog(tx("Error", "Kharabi"), res.error || "Failed to delete shed");
       }
     } catch (err: any) {
       setDeleteError(err.message || "Network error while deleting shed");
@@ -274,7 +275,7 @@ export default function ShedsListScreen() {
         title: tx("Delete Failed", "Delete Na Ho Saka"),
         message: err.message || "Failed to delete shed",
       });
-      Alert.alert(tx("Error", "Kharabi"), err.message || "Failed to delete shed");
+      showDialog(tx("Error", "Kharabi"), err.message || "Failed to delete shed");
     } finally {
       setDeletingShed(false);
     }

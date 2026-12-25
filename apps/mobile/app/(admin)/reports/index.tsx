@@ -15,6 +15,7 @@ import { apiFetch, API_BASE_URL, getCachedApiData } from "../../../src/api/clien
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function ReportsScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -110,11 +111,11 @@ export default function ReportsScreen() {
             setReportData(res.data);
           }
         } else {
-          Alert.alert("Report Error", res.error || "Failed to load report");
+          showDialog("Report Error", res.error || "Failed to load report");
         }
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to load report");
+      showDialog("Error", err.message || "Failed to load report");
     } finally {
       setLoading(false);
     }
@@ -145,7 +146,7 @@ export default function ReportsScreen() {
       if (Platform.OS === "web") {
         window.open(url, "_blank");
       } else {
-        Alert.alert("CSV Export", `Downloading file from:\n${url}`);
+        showDialog("CSV Export", `Downloading file from:\n${url}`);
       }
       showToast({
         type: "info",
@@ -158,7 +159,7 @@ export default function ReportsScreen() {
         title: "Export Notice",
         message: "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
       });
-      Alert.alert(
+      showDialog(
         "Export",
         "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
       );
@@ -207,7 +208,7 @@ export default function ReportsScreen() {
         title: "Empty CSV",
         message: "Please paste CSV rows into the text area first.",
       });
-      Alert.alert("Error", "Please paste CSV rows into the text area first.");
+      showDialog("Error", "Please paste CSV rows into the text area first.");
       return;
     }
     const batch =
@@ -222,7 +223,7 @@ export default function ReportsScreen() {
         title: "Select Flock",
         message: "Pick a flock above before importing CSV history.",
       });
-      Alert.alert("Select Flock", "Pick a flock above before importing CSV history.");
+      showDialog("Select Flock", "Pick a flock above before importing CSV history.");
       return;
     }
     const rows = parseRegisterCsv(csvText);
@@ -261,7 +262,7 @@ export default function ReportsScreen() {
           title: "Import Complete!",
           message: `Processed ${rows.length} rows. Saved ${successCount} records.`,
         });
-        Alert.alert(
+        showDialog(
           "Import Complete",
           `Processed ${rows.length} rows. Saved ${successCount} records.`,
         );
@@ -271,7 +272,7 @@ export default function ReportsScreen() {
           title: "Import Failed",
           message: res.error || "Unable to import CSV",
         });
-        Alert.alert("Import Failed", res.error || "Unable to import CSV");
+        showDialog("Import Failed", res.error || "Unable to import CSV");
       }
     } catch (err: any) {
       showToast({
@@ -279,7 +280,7 @@ export default function ReportsScreen() {
         title: "Import Error",
         message: err.message,
       });
-      Alert.alert("Import Error", err.message);
+      showDialog("Import Error", err.message);
     } finally {
       setImporting(false);
     }
@@ -434,7 +435,7 @@ export default function ReportsScreen() {
             variant="secondary"
             size="sm"
             onPress={() =>
-              Alert.alert(
+              showDialog(
                 "PDF Export",
                 "Register table formatted in notebook column order ready for printing.",
               )

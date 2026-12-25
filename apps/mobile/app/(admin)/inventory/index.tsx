@@ -12,6 +12,7 @@ import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function InventoryScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -64,7 +65,7 @@ export default function InventoryScreen() {
         title: "Required Field",
         message: "Item name is required.",
       });
-      Alert.alert("Required", "Item name is required.");
+      showDialog("Required", "Item name is required.");
       return;
     }
 
@@ -88,7 +89,7 @@ export default function InventoryScreen() {
           title: "Item Added",
           message: `${name} has been added to inventory.`,
         });
-        Alert.alert("Success", "Inventory item added.");
+        showDialog("Success", "Inventory item added.");
         setShowAddForm(false);
         setName("");
         loadItems();
@@ -99,7 +100,7 @@ export default function InventoryScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmitting(false);
     }

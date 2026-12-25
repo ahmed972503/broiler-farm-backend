@@ -6,6 +6,7 @@ import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useNotifications } from "../../../src/hooks/useNotifications";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function SettingsScreen() {
   const { colors, typography, spacing, mode } = useTheme();
@@ -108,7 +109,7 @@ export default function SettingsScreen() {
           title: "Settings Saved",
           message: "Farm profile and alert thresholds updated.",
         });
-        Alert.alert(
+        showDialog(
           "Settings Saved",
           "Farm profile and alert thresholds updated.",
         );
@@ -118,7 +119,7 @@ export default function SettingsScreen() {
           title: "Save Failed",
           message: res.error || "Failed to update settings",
         });
-        Alert.alert("Error", res.error || "Failed to update settings");
+        showDialog("Error", res.error || "Failed to update settings");
       }
     } catch (err: any) {
       showToast({
@@ -126,7 +127,7 @@ export default function SettingsScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSaving(false);
     }

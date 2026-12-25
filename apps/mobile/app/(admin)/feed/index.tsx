@@ -23,6 +23,7 @@ import {
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function FeedManagementScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
@@ -192,7 +193,7 @@ export default function FeedManagementScreen() {
             `${bags} borian ${purchaseFeedType} feed stock mein shamil kar di gayin.`
           ),
         });
-        Alert.alert(
+        showDialog(
           tx("Feed Purchase Recorded", "Khorak Ki Khareedari Darj Ho Gayi"),
           tx(
             `${bags} bags of ${purchaseFeedType} feed added to warehouse stock and expense logged.`,
@@ -222,7 +223,7 @@ export default function FeedManagementScreen() {
           title: tx("Purchase Error", "Khareedari Error"),
           message: res.error || tx("Failed to record purchase", "Purchase save nahi ho saki"),
         });
-        Alert.alert("Error", res.error || "Failed to record purchase");
+        showDialog("Error", res.error || "Failed to record purchase");
       }
     } catch (err: any) {
       setStocks(prevStocks);
@@ -232,7 +233,7 @@ export default function FeedManagementScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmittingPurchase(false);
     }
@@ -256,7 +257,7 @@ export default function FeedManagementScreen() {
           "Muntakhib shed mein koi active flock mojood nahi hai. Pehle flock place karein."
         ),
       });
-      Alert.alert(
+      showDialog(
         tx("No Active Flock", "Koi Active Flock Nahi"),
         tx("Selected shed has no active flock.", "Muntakhib shed mein koi active flock nahi hai.")
       );
@@ -286,7 +287,7 @@ export default function FeedManagementScreen() {
           `Warehouse mein sirf ${availableBags} bags (${issueFeedType}) mojood hain. Pehle feed purchase karein phir shed ko transfer hogi.`
         ),
       });
-      Alert.alert(
+      showDialog(
         tx("Insufficient Stock", "Khorak Ka Stock Kam Hai"),
         tx(
           `Warehouse currently only has ${availableBags} bags of ${issueFeedType} feed, but you are transferring ${requestedBags} bags.\n\nPlease record a feed purchase delivery first before dispatching feed to sheds.`,
@@ -342,7 +343,7 @@ export default function FeedManagementScreen() {
             `${requestedBags} borian ${selectedShed.name} ko bhej di gayin.`
           ),
         });
-        Alert.alert(
+        showDialog(
           tx("Feed Dispatched", "Khorak Transfer Ho Gayi"),
           tx(
             `${requestedBags} bags of ${issueFeedType} feed transferred to ${selectedShed.name} and deducted from warehouse stock.`,
@@ -370,7 +371,7 @@ export default function FeedManagementScreen() {
           title: tx("Transfer Failed", "Feed Transfer Fail"),
           message: res.error || tx("Failed to issue feed", "Feed transfer nahi ho saki"),
         });
-        Alert.alert("Error", res.error || "Failed to issue feed");
+        showDialog("Error", res.error || "Failed to issue feed");
       }
     } catch (err: any) {
       setStocks(prevStocksIssue);
@@ -379,7 +380,7 @@ export default function FeedManagementScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setSubmittingIssue(false);
     }

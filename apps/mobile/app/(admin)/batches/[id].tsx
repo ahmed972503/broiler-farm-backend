@@ -27,6 +27,7 @@ import {
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function BatchDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -100,7 +101,7 @@ export default function BatchDetailScreen() {
 
   const handleSaveEditBatch = async () => {
     if (!editBatchNumber.trim()) {
-      Alert.alert(
+      showDialog(
         "Error",
         tx("Please enter batch number", "Flock number darj karein"),
       );
@@ -108,7 +109,7 @@ export default function BatchDetailScreen() {
     }
     const chicks = parseInt(editChicksPlaced, 10);
     if (isNaN(chicks) || chicks <= 0) {
-      Alert.alert(
+      showDialog(
         "Error",
         tx("Please enter valid chicks count", "Choozon ki sahi tadaad darj karein"),
       );
@@ -116,7 +117,7 @@ export default function BatchDetailScreen() {
     }
     const rate = parseFloat(editChickRate);
     if (isNaN(rate) || rate < 0) {
-      Alert.alert(
+      showDialog(
         "Error",
         tx("Please enter valid chick rate", "Choozay ka rate sahi darj karein"),
       );
@@ -147,7 +148,7 @@ export default function BatchDetailScreen() {
             "Flock ki maloomat tabdeel ho chuki hain",
           ),
         });
-        Alert.alert(
+        showDialog(
           tx("Success", "Kamyabi"),
           tx(
             "Flock details updated successfully!",
@@ -157,10 +158,10 @@ export default function BatchDetailScreen() {
         setBatch(res.data);
         setShowEditModal(false);
       } else {
-        Alert.alert("Error", res.error || "Failed to update flock");
+        showDialog("Error", res.error || "Failed to update flock");
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to update flock");
+      showDialog("Error", err.message || "Failed to update flock");
     } finally {
       setSavingEdit(false);
     }
@@ -185,7 +186,7 @@ export default function BatchDetailScreen() {
           title: "Batch Closed!",
           message: "Final FCR, production costs, and net profit calculated.",
         });
-        Alert.alert(
+        showDialog(
           "Batch Closed!",
           "Final FCR, production costs, and net profit calculated.",
         );
@@ -197,7 +198,7 @@ export default function BatchDetailScreen() {
           title: "Close Error",
           message: res.error || "Failed to close batch",
         });
-        Alert.alert("Error", res.error || "Failed to close batch");
+        showDialog("Error", res.error || "Failed to close batch");
       }
     } catch (err: any) {
       showToast({
@@ -205,7 +206,7 @@ export default function BatchDetailScreen() {
         title: "Error",
         message: err.message,
       });
-      Alert.alert("Error", err.message);
+      showDialog("Error", err.message);
     } finally {
       setClosing(false);
     }

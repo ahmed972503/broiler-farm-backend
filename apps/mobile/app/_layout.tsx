@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useAuthStore } from "../src/store/useAuthStore";
 import { useTheme } from "../src/theme";
-import { GlobalToastContainer } from "../src/components/ui";
+import { GlobalToastContainer, GlobalDialogContainer } from "../src/components/ui";
 import { useNotifications } from "../src/hooks/useNotifications";
 import "../src/i18n"; // Initialize i18n
 
@@ -218,6 +218,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <RootNavigation />
         <GlobalToastContainer />
+        <GlobalDialogContainer />
       </QueryClientProvider>
     </SafeAreaProvider>
   );

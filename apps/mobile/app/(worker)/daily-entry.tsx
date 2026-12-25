@@ -33,6 +33,7 @@ import {
   latestFeedStockBags,
   nextFlockDay,
 } from "../../src/components/worker/today/helpers";
+import { showDialog } from "../../src/components/ui/AppDialog";
 
 /** Prefer a real number (including 0); only show dash when missing. */
 function numOrDash(value: unknown): number | "—" {
@@ -580,7 +581,7 @@ export default function DailyEntryScreen() {
         title: "Shed Assigned Nahi",
         message: "Worker has no assigned shed.",
       });
-      Alert.alert("Error", "Worker has no assigned shed.");
+      showDialog("Error", "Worker has no assigned shed.");
       return;
     }
 
@@ -682,7 +683,7 @@ export default function DailyEntryScreen() {
       setShowEntryCard(false);
 
       try {
-        Alert.alert(
+        showDialog(
           isUpdate
             ? tx("Updated", "Update Ho Gaya")
             : tx("Saved", "Mehfooz Ho Gaya!"),
@@ -701,7 +702,7 @@ export default function DailyEntryScreen() {
         message: err.message || "Failed to save daily entry",
       });
       try {
-        Alert.alert("Error", err.message || "Failed to save entry");
+        showDialog("Error", err.message || "Failed to save entry");
       } catch {
         // Alert unavailable in some Jest/web hosts
       }

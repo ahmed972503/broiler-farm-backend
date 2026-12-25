@@ -9,3 +9,4 @@ export * from "./Toast";
 export * from "./DatePickerModal";
 export * from "./FormModal";
 export * from "./LoadingScreen";
+export * from "./AppDialog";
