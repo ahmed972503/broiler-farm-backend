@@ -63,5 +63,8 @@
     "mongodb-memory-server-core": {
       "tslib": "^2.6.3"
     }
+  },
+  "engines": {
+    "node": "20.x"
   }
 }
