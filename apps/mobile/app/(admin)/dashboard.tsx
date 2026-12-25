@@ -59,6 +59,10 @@ export default function AdminDashboardScreen() {
   const [showAddBrand, setShowAddBrand] = useState(false);
   const [newBrandName, setNewBrandName] = useState("");
   const [newBrandCategory, setNewBrandCategory] = useState<string>("Grower");
+  // Settings toggle: hide/unhide Feed Brands Management section (default visible)
+  const [showFeedBrandManagement, setShowFeedBrandManagement] = useState(
+    getCachedApiData("/api/settings")?.showFeedBrandManagement ?? true,
+  );
 
   // Suppliers & Breeds State (Admin manages suppliers and breeds for the farm)
   const [suppliers, setSuppliers] = useState<SupplierItem[]>(DEFAULT_SUPPLIERS);
@@ -112,11 +116,21 @@ export default function AdminDashboardScreen() {
     // background via cache subscription. Pull-to-refresh forces fresh.
     loadDashboard(false);
     loadFeedBrands();
+    apiFetch("/api/settings").then((res) => {
+      if (res.success && res.data?.showFeedBrandManagement !== undefined) {
+        setShowFeedBrandManagement(res.data.showFeedBrandManagement);
+      }
+    }).catch(() => {});
+    const unsubSettings = subscribeToApiCache("/api/settings", (data) => {
+      if (data?.showFeedBrandManagement !== undefined) {
+        setShowFeedBrandManagement(data.showFeedBrandManagement);
+      }
+    });
     loadFarmCatalog();
     const unsub = subscribeToApiCache("/api/dashboard", (data) => {
       if (data) setDashboardData(data);
     });
-    return unsub;
+    return () => { unsub(); unsubSettings(); };
   }, []);
 
   const handleAddBrand = async () => {
@@ -722,6 +736,7 @@ export default function AdminDashboardScreen() {
       {/* ========================================================================= */}
       {/* FARM FEED BRANDS MANAGEMENT (ADMIN CONFIGURES BRANDS FOR WORKERS) */}
       {/* ========================================================================= */}
+      {showFeedBrandManagement && (
       <View style={{ marginTop: spacing.xl, marginBottom: spacing.md }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
           <View>
@@ -823,6 +838,7 @@ export default function AdminDashboardScreen() {
           ))}
         </View>
       </View>
+      )}
 
       {/* ========================================================================= */}
       {/* FARM CATALOG: HATCHERIES / SUPPLIERS & BROILER BREEDS MANAGEMENT */}

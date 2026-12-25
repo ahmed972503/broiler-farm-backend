@@ -492,6 +492,7 @@ export const UpdateFarmSettingsSchema = z.object({
     })
     .optional(),
   batchScope: z.enum(["per_shed", "multi_shed"]).optional(),
+  showFeedBrandManagement: z.boolean().optional(),
   alertThresholds: z
     .object({
       mortalitySpikePercentDaily: z.number().positive().optional(),

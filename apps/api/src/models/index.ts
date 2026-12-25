@@ -1056,6 +1056,7 @@ export interface IFarmSettings extends Document {
     label: string;
   };
   batchScope: "per_shed" | "multi_shed";
+  showFeedBrandManagement: boolean;
   alertThresholds: {
     mortalitySpikePercentDaily: number;
     mortalitySpikePercent3Day: number;
@@ -1087,6 +1088,7 @@ const FarmSettingsSchema = new Schema<IFarmSettings>(
       enum: ["per_shed", "multi_shed"],
       default: "per_shed",
     },
+    showFeedBrandManagement: { type: Boolean, default: true },
     alertThresholds: {
       mortalitySpikePercentDaily: { type: Number, default: 1.0 },
       mortalitySpikePercent3Day: { type: Number, default: 2.0 },

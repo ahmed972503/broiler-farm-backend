@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, ScrollView, StyleSheet, Alert } from "react-native";
+import { View, Text, ScrollView, StyleSheet, Alert, Switch } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, Button, Input, showToast, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
@@ -44,6 +44,11 @@ export default function SettingsScreen() {
     cached?.alertThresholds?.paymentOverdueDays?.toString() || "14"
   );
 
+  const [showFeedBrandManagement, setShowFeedBrandManagement] = useState(
+    cached?.showFeedBrandManagement ?? true,
+  );
+  const [savingBrandToggle, setSavingBrandToggle] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [showSettingsForm, setShowSettingsForm] = useState(false);
 
@@ -63,6 +68,8 @@ export default function SettingsScreen() {
         if (d.customDailyColumnEnabled !== undefined)
           setCustomColumnEnabled(d.customDailyColumnEnabled);
         if (d.batchScope) setBatchScope(d.batchScope);
+        if (d.showFeedBrandManagement !== undefined)
+          setShowFeedBrandManagement(d.showFeedBrandManagement);
 
         if (d.alertThresholds) {
           const t = d.alertThresholds;
@@ -79,6 +86,34 @@ export default function SettingsScreen() {
     fetchSettings();
   }, []);
 
+  const handleToggleFeedBrandManagement = async (value: boolean) => {
+    setShowFeedBrandManagement(value);
+    setSavingBrandToggle(true);
+    try {
+      const res = await apiFetch("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({ showFeedBrandManagement: value }),
+      });
+      if (res.success) {
+        showToast({
+          type: "success",
+          title: tx("Settings Saved", "Settings Mehfooz Ho Gayi"),
+          message: value
+            ? tx("Feed Brand Management is now visible.", "Feed Brand Management ab nazar aayega.")
+            : tx("Feed Brand Management is now hidden.", "Feed Brand Management ab chhupa diya gaya hai."),
+        });
+      } else {
+        setShowFeedBrandManagement(!value);
+        showDialog("Error", res.error || "Failed to update settings");
+      }
+    } catch (err: any) {
+      setShowFeedBrandManagement(!value);
+      showDialog("Error", err.message);
+    } finally {
+      setSavingBrandToggle(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -93,6 +128,7 @@ export default function SettingsScreen() {
           customDailyColumnLabel: customColumnLabel.trim() || "E.S",
           customDailyColumnEnabled: customColumnEnabled,
           batchScope: batchScope,
+          showFeedBrandManagement: showFeedBrandManagement,
           alertThresholds: {
             mortalitySpikePercentDaily: parseFloat(mortalitySpike) || 0.8,
             lowFeedStockBags: parseInt(lowFeedBags, 10) || 20,
@@ -242,6 +278,40 @@ export default function SettingsScreen() {
 
         <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 4 }}>
           {tx("Active Scheduled Reminders: ", "Active Scheduled Reminders: ")}<Text style={{ fontWeight: "bold", color: colors.text }}>{scheduledCount}</Text>
+        </Text>
+      </Card>
+
+      {/* UI Display Settings */}
+      <Card elevated style={{ marginBottom: spacing.md }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+          <Ionicons name="eye-outline" size={22} color={colors.primary} style={{ marginRight: 8 }} />
+          <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "700" }}>
+            {tx("UI Display Settings", "UI Display Settings")}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600" }}>
+              {tx("Show Feed Brand Management", "Feed Brand Management Dikhayein")}
+            </Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+              {tx(
+                "Hide or show the Feed Brands Management section on the Admin Dashboard. Brand data and feed purchase brand selection keep working.",
+                "Admin Dashboard par Feed Brands Management section chhupayein ya dikhayein. Brand data aur feed khareed mein brand selection chalta rahega."
+              )}
+            </Text>
+          </View>
+          <Switch
+            value={showFeedBrandManagement}
+            onValueChange={handleToggleFeedBrandManagement}
+            disabled={savingBrandToggle}
+            trackColor={{ false: colors.border, true: colors.primary }}
+          />
+        </View>
+        <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 8 }}>
+          {showFeedBrandManagement
+            ? tx("Status: Visible on Dashboard", "Status: Dashboard par nazar aa raha hai")
+            : tx("Status: Hidden from Dashboard", "Status: Dashboard se chhupa hua hai")}
         </Text>
       </Card>
 
