@@ -23,7 +23,14 @@ export class SettingsController {
         settings = await FarmSettings.create(req.body);
       } else {
         const previousState = settings.toObject();
-        Object.assign(settings, req.body);
+        const { alertThresholds, ...rest } = req.body || {};
+        Object.assign(settings, rest);
+        if (alertThresholds) {
+          settings.alertThresholds = {
+            ...(settings.alertThresholds as any),
+            ...alertThresholds,
+          } as any;
+        }
         await settings.save();
 
         await logAuditEvent({

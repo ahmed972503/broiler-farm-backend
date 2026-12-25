@@ -976,6 +976,7 @@ export interface IAlert extends Document {
   shedId?: string;
   shedNumber?: number;
   batchId?: string;
+  entityId?: string;
   isResolved: boolean;
   resolvedAt?: Date;
   resolvedBy?: string;
@@ -1010,6 +1011,7 @@ const AlertSchema = new Schema<IAlert>({
   shedId: { type: Schema.Types.ObjectId, ref: "Shed" },
   shedNumber: { type: Number },
   batchId: { type: Schema.Types.ObjectId, ref: "Batch" },
+  entityId: { type: String },
   isResolved: { type: Boolean, default: false, index: true },
   resolvedAt: { type: Date },
   resolvedBy: { type: Schema.Types.ObjectId, ref: "User" },

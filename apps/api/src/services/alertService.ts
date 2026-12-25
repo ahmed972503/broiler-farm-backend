@@ -22,11 +22,13 @@ export class AlertService {
     shedId?: string;
     shedNumber?: number;
     batchId?: string;
+    entityId?: string;
   }): Promise<void> {
     const existing = await Alert.findOne({
       type: params.type,
-      batchId: params.batchId,
-      shedId: params.shedId,
+      ...(params.entityId
+        ? { entityId: params.entityId }
+        : { batchId: params.batchId, shedId: params.shedId }),
       isResolved: false,
     });
 
@@ -60,7 +62,7 @@ export class AlertService {
         paymentOverdueDays: 14,
       },
     };
-    const thresholds = (settings as any).alertThresholds || {
+    const thresholds = {
       mortalitySpikePercentDaily: 1.0,
       weeklyMortalityAlertPercent: 3.0,
       stockShortageAlert: true,
@@ -68,6 +70,7 @@ export class AlertService {
       lowFeedStockBags: 20,
       medicineExpiryWarningDays: 30,
       paymentOverdueDays: 14,
+      ...((settings as any).alertThresholds || {}),
     };
     const todayStr = new Date().toISOString().split("T")[0];
 
@@ -79,10 +82,12 @@ export class AlertService {
       const shed = batch.shedId as any;
 
       // Check today's daily record
-      const todayRecord = await DailyRecord.findOne({
-        batchId: batch._id,
-        date: todayStr,
-      });
+      const shedIdStr = ((batch.shedId as any)?._id || (batch.shedId as any)?.id || batch.shedId || "").toString();
+      const todayRecord =
+        (await DailyRecord.findOne({ batchId: batch._id, date: todayStr })) ||
+        (shedIdStr
+          ? await DailyRecord.findOne({ shedId: shedIdStr, date: todayStr })
+          : null);
 
       if (!todayRecord) {
         // Raise warning if missed entry
@@ -120,6 +125,11 @@ export class AlertService {
             shedNumber: shed?.shedNumber,
             batchId: batch._id as any,
           });
+        } else {
+          await Alert.updateMany(
+            { type: "mortality_spike", batchId: batch._id, isResolved: false },
+            { isResolved: true, resolvedAt: new Date() },
+          );
         }
 
         // B. Check Weekly Mortality Alert (cumulative in past 7 days)
@@ -221,17 +231,26 @@ export class AlertService {
       });
     }
 
-    // 3. Check Low Feed Stock
-    const lowFeeds = await FeedStock.find({
-      $expr: { $lte: ["$currentBags", "$reorderThresholdBags"] },
-    });
-    for (const feed of lowFeeds) {
+    // 3. Check Low Feed Stock (single stock: total bags vs farm threshold)
+    const allFeedStocks = await FeedStock.find({});
+    const totalFeedBags = allFeedStocks.reduce(
+      (sum, f) => sum + (Number(f.currentBags) || 0),
+      0,
+    );
+    const lowFeedThreshold = Number(thresholds.lowFeedStockBags) || 20;
+    if (totalFeedBags <= lowFeedThreshold) {
       await this.raiseAlert({
         type: "low_feed_stock",
-        severity: feed.currentBags <= 5 ? "critical" : "warning",
+        severity: totalFeedBags <= 5 ? "critical" : "warning",
         title: `Low Feed Stock`,
-        message: `Feed stock is down to ${feed.currentBags} bags (Reorder threshold: ${feed.reorderThresholdBags} bags). Order fresh shipment.`,
+        message: `Feed stock is down to ${totalFeedBags} bags (Warning level: ${lowFeedThreshold} bags). Order fresh shipment.`,
+        entityId: "feed-stock",
       });
+    } else {
+      await Alert.updateMany(
+        { type: "low_feed_stock", isResolved: false },
+        { isResolved: true, resolvedAt: new Date() },
+      );
     }
 
     // 4. Check Medicine Expiry
@@ -245,7 +264,10 @@ export class AlertService {
       category: "medicine",
       expiryDate: { $ne: null, $lte: expiryCutoffStr },
     });
+    const activeMedIds = new Set<string>();
     for (const med of expiringMeds) {
+      if ((Number(med.quantity) || 0) <= 0) continue;
+      activeMedIds.add(String((med as any)._id || (med as any).id));
       const isExpired = med.expiryDate! < todayStr;
       await this.raiseAlert({
         type: "medicine_near_expiry",
@@ -254,7 +276,13 @@ export class AlertService {
           ? `Medicine Expired: ${med.name}`
           : `Medicine Near Expiry: ${med.name}`,
         message: `${med.name} (${med.quantity} ${med.unit}) ${isExpired ? "has expired" : "expires"} on ${med.expiryDate}. Safe disposal or prompt usage required.`,
+        entityId: String((med as any)._id || (med as any).id),
       });
+    }
+    for (const stale of await Alert.find({ type: "medicine_near_expiry", isResolved: false })) {
+      if (!activeMedIds.has(String((stale as any).entityId || ""))) {
+        stale.isResolved = true; stale.resolvedAt = new Date(); await stale.save();
+      }
     }
 
     // 5. Check Overdue Buyer Receivables
@@ -268,14 +296,23 @@ export class AlertService {
       paymentStatus: { $ne: "paid" },
       date: { $lte: overdueCutoffStr },
     });
+    const activeSaleIds = new Set<string>();
     for (const sale of overdueSales) {
+      if ((Number(sale.balanceAmount) || 0) <= 0) continue;
+      activeSaleIds.add(String((sale as any)._id || (sale as any).id));
       await this.raiseAlert({
         type: "pending_payment",
         severity: "warning",
         title: `Payment Overdue: ${sale.buyerName}`,
         message: `${sale.buyerName} has an outstanding balance of PKR ${sale.balanceAmount.toLocaleString()} for sale on ${sale.date}.`,
         batchId: sale.batchId,
+        entityId: String((sale as any)._id || (sale as any).id),
       });
+    }
+    for (const stale of await Alert.find({ type: "pending_payment", isResolved: false })) {
+      if (!activeSaleIds.has(String((stale as any).entityId || ""))) {
+        stale.isResolved = true; stale.resolvedAt = new Date(); await stale.save();
+      }
     }
   }
 }
