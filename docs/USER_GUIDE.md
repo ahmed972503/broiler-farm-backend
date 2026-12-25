@@ -51,15 +51,12 @@ Paper register ke 16 columns ko mobile screen par aasan aur tez tareeqay se desi
 - **Reported Closing Stock**: Aaj sham ko ginti ke baad shed mein bachi hui borian.
 - **Shortage Alert (⚠️ Khurak Ki Kami)**: Agar ginti ki bachi hui borian hisab se kam hon, to fauran surkh rang ka alert aayega ke itni borian gayab ya kam hain.
 
-#### Step 5: Paper Register Khas Column ("E.S")
 
-- Agar farm munshi register mein "E.S" column likhta hai, to yahan number darj karein. Yeh number kisi formula ko kharab nahi karega.
-
-#### Step 6: Mahol (Bichauna)
+#### Step 5: Mahol (Bichauna)
 
 - Bichauna (Khushk, Mamool, Geela).
 
-#### Step 7: Mehfooz Karein (Save Daily Entry)
+#### Step 6: Mehfooz Karein (Save Daily Entry)
 
 - **"✓ Mehfooz Karein (Darj Karein)"** button dabayein.
 - Fauran sabz card aayega: **"✓ Mehfooz Ho Gaya! (Bila Internet Phone Mein Safe Hai)"**.
@@ -108,11 +105,11 @@ Farm owner ya manager ke liye mukammal command center aur paper-notebook registe
 
 ---
 
-### 1. Rozana Ka 16-Column Paper Register View
+### 1. Rozana Ka 15-Column Paper Register View
 
 - **Menu**: `Reports -> Daily Register (Paper)`
 - Laptop aur tablet par paper notebook ke exact columns mein horizontal scrollable table nazar aati hai:
-  - _Date, Day #, Op Feed, Feed Day, Feed Night, 24h Feed, Cum Feed, Cls Feed, Op Birds, Mort Day, Mort Night, 24h Mort, Cum Mort, Cls Birds, E.S, Feed Remarks_.
+  - _Date, Day #, Op Feed, Feed Day, Feed Night, 24h Feed, Cum Feed, Cls Feed, Op Birds, Mort Day, Mort Night, 24h Mort, Cum Mort, Cls Birds, Feed Remarks_.
 - **Download CSV**: Kisi bhi waqt Excel ya notebook mein print karne ke liye CSV download karein.
 
 ---

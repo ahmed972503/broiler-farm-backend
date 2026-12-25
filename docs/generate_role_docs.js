@@ -181,7 +181,7 @@ async function writeWorkerDoc() {
           bullet("Sirf assigned shed — doosri shed ka data API/UI dono pe block."),
           bullet("Closed flock pe nayi daily entry API reject karti hai."),
           bullet("Purani (past) date ki entry create hone pe lock ho sakti hai; worker locked row edit nahi kar sakta (admin unlock kare)."),
-          bullet("Closing birds formula: Opening − 24h mortality (E.S. birds count se minus nahi)."),
+          bullet("Closing birds formula: Opening − 24h mortality (culls birds count se minus nahi)."),
 
           h1("3. Use Case — Login & Session"),
           h3("Worker kya kare"),
@@ -209,7 +209,7 @@ async function writeWorkerDoc() {
 
           h1("5. Use Case — Today — Chooza (Birds / Mortality)"),
           h3("Actions"),
-          bullet("Mortality Day + Night, E.S. column, reasons."),
+          bullet("Mortality Day + Night, culls, reasons."),
           bullet("Starting / surviving birds track."),
           bullet("Edit / delete chooza rows."),
           bullet("Chooza PDF export."),
@@ -228,8 +228,8 @@ async function writeWorkerDoc() {
           h1("7. Use Case — Daily Entry (Rozana Register)"),
           h3("Actions"),
           bullet("Paper-register style aaj ki row: day/night feed, day/night mortality + causes, culls."),
-          bullet("Opening birds, opening/closing feed stock, remarks, E.S., notes."),
-          bullet("Save → offline queue + 16-column register table update."),
+          bullet("Opening birds, opening/closing feed stock, remarks, notes."),
+          bullet("Save → offline queue + 15-column register table update."),
           bullet("Horizontal register table dekhna (read-only history view on this screen)."),
           h3("Constraints"),
           bullet("UI date picker nahi — aaj ki entry."),

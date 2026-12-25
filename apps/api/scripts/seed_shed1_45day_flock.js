@@ -105,7 +105,6 @@ function buildRows() {
       mortalityNightShift: mort.night,
       culls: 0,
       liftedBirds: 0,
-      customColumnES: es || null,
       feedRemarks:
         received > 0
           ? `Admin feed issue +${received} bags`

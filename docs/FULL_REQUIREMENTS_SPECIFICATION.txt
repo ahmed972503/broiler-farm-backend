@@ -94,7 +94,7 @@ REQ-FEED-W-06 — MUST: Table full width on desktop/web.
 REQ-FEED-W-07 — MUST: Edit/delete row; edit also cannot create negative SF CLOSE.
 REQ-FEED-W-08 — SHOULD: Export Feed PDF.
 5.3 Chooza / Mortality
-REQ-CHO-01 — MUST: Starting birds, day/night mortality, culls/E.S., reason, surviving = start − 24h mort (E.S. not deducted from close).
+REQ-CHO-01 — MUST: Starting birds, day/night mortality, culls, reason, surviving = start − 24h mort (culls not deducted from close).
 REQ-CHO-02 — MUST: 1 calendar day = 1 chooza entry.
 REQ-CHO-03 — MUST: Flock Chooza Ledger Day 1 → current day; starting birds on Day 1 = chicksPlaced.
 REQ-CHO-04 — MUST: Rows cannot show another flock’s placement (reject opening > chicksPlaced).
@@ -105,8 +105,8 @@ REQ-DOC-01 — MUST: Add/edit/delete doctor contacts; call action.
 REQ-DOC-02 — MUST: Add/edit/delete medicine guide entries; search.
 REQ-DOC-03 — SHOULD: Medical PDF export.
 6. Worker — Daily Entry (Rozana Register)
-REQ-DR-01 — MUST: Paper-register style row: day/night feed, mortality, culls, stocks, remarks, E.S.
-REQ-DR-02 — MUST: Save offline-first; merge to 16-column register view.
+REQ-DR-01 — MUST: Paper-register style row: day/night feed, mortality, culls, stocks, remarks.
+REQ-DR-02 — MUST: Save offline-first; merge to 15-column register view.
 REQ-DR-03 — MUST: Past dates lock for worker; admin unlock required to edit.
 REQ-DR-04 — MUST: Closed batch rejects new daily records.
 REQ-DR-05 — MUST: Worker list filtered to assigned shed only.

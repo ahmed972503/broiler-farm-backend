@@ -473,9 +473,6 @@ export class ReportService {
       date: 1,
       ageInDays: 1,
     });
-    const settings = await FarmSettings.findOne();
-    const esLabel = settings?.customDailyColumn?.label || "E.S";
-
     const rows = dailyRecords.map((r) => ({
       date: r.date,
       dayNumber: r.ageInDays ?? r.dayNumber ?? 0,
@@ -491,7 +488,6 @@ export class ReportService {
       totalMortality24h: r.mortality24h || r.mortalityCount || 0,
       cumulativeMortality: r.cumulativeMortality ?? 0,
       closingBirds: r.closingBirds ?? 0,
-      esColumnValue: r.customColumnES ?? null,
       feedRemarks: r.feedRemarks || "",
     }));
 
@@ -511,7 +507,6 @@ export class ReportService {
       breed: batch.breed,
       placementDate: batch.placementDate,
       shedName: (batch.shedId as any)?.name || "Shed",
-      customDailyColumnLabel: esLabel,
       rows,
     };
   }
@@ -520,12 +515,10 @@ export class ReportService {
    * Exports Daily Register in the EXACT column order of the farm's paper register:
    * Date, Day number, opening feed stock (bags), feed used DAY shift, feed used NIGHT shift,
    * 24h feed total, cumulative feed, closing feed stock, opening birds, mortality DAY shift,
-   * mortality NIGHT shift, 24h mortality, cumulative mortality, closing birds, E.S, Feed In/Out remarks
+   * mortality NIGHT shift, 24h mortality, cumulative mortality, closing birds, Feed In/Out remarks
    */
   static async exportDailyRegisterCSV(batchId: string): Promise<string> {
     const report = await this.getDailyRegisterReport(batchId);
-    const esLabel = report.customDailyColumnLabel || "E.S";
-
     const rows = report.rows.map((r) => ({
       Date: r.date,
       "Day number": r.dayNumber,
@@ -541,7 +534,6 @@ export class ReportService {
       "24h mortality": r.totalMortality24h,
       "Cumulative mortality": r.cumulativeMortality,
       "Closing birds": r.closingBirds,
-      [esLabel]: r.esColumnValue ?? "",
       "Feed In/Out remarks": r.feedRemarks || "",
     }));
 
@@ -596,8 +588,6 @@ export class ReportService {
   static async generateDailyRegisterHTML(batchId: string): Promise<string> {
     const batch = await Batch.findById(batchId).populate("shedId");
     const records = await DailyRecord.find({ batchId }).sort({ date: 1 });
-    const settings = await FarmSettings.findOne();
-    const esLabel = settings?.customDailyColumn?.label || "E.S";
 
     return `<!DOCTYPE html>
 <html>
@@ -634,7 +624,6 @@ export class ReportService {
         <th>24h Mort</th>
         <th>Cum. Mort</th>
         <th>Closing Birds</th>
-        <th>${esLabel}</th>
         <th class="text-left">Feed Remarks</th>
       </tr>
     </thead>
@@ -656,7 +645,6 @@ export class ReportService {
         <td><strong>${r.mortality24h || r.mortalityCount || 0}</strong></td>
         <td>${r.cumulativeMortality ?? 0}</td>
         <td><strong>${r.closingBirds ?? ""}</strong></td>
-        <td>${r.customColumnES ?? ""}</td>
         <td class="text-left">${r.feedRemarks || ""}</td>
       </tr>`,
         )

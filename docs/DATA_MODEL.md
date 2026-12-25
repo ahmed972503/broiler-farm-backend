@@ -85,8 +85,6 @@ erDiagram
   - `mortalityCount`: `Number` (24h Total = DAY + NIGHT)
   - `culls`: `Number` (Weak/culled birds)
   - `closingBirds`: `Number` (Calculated remaining)
-- **Paper Register Custom Column**:
-  - `customColumnES`: `Number | null` (Admin-configurable column, excluded from automated formulas until assigned)
 - **Environment**:
   - `litterCondition`: `'dry' | 'normal' | 'wet'`
   - `notes`: `String`
@@ -146,8 +144,6 @@ erDiagram
 - `location`: `String`
 - `phone`: `String`
 - `defaultFeedBagWeightKg`: `Number` (default: 50.0)
-- `customDailyColumnLabel`: `String` (default: "E.S")
-- `customDailyColumnEnabled`: `Boolean` (default: true)
 - `batchScope`: `'multi_shed' | 'per_shed'` (default: "multi_shed")
 - `alertThresholds`:
   - `mortalitySpikePercentDaily`: `Number` (default: 1.0%)

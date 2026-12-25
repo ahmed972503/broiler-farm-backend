@@ -206,7 +206,7 @@ describe("Offline-First Sync Engine Integration Tests", () => {
             mortalityDayCause: "Heat stress",
             openingFeedStockBags: 50,
             feedReceivedBags: 10,
-            customColumnES: 15,
+            culls: 15,
             notes: "Morning shift normal",
           },
           clientTimestamp: "2026-03-15T12:00:00.000Z",
@@ -263,7 +263,7 @@ describe("Offline-First Sync Engine Integration Tests", () => {
     expect(record?.feedUsedDayShiftBags).toBe(6);
     expect(record?.mortalityDayShift).toBe(5);
     expect(record?.mortalityDayCause).toBe("Heat stress");
-    expect(record?.customColumnES).toBe(15);
+    expect(record?.culls).toBe(15);
     // Night values merged
     expect(record?.feedUsedNightShiftBags).toBe(8);
     expect(record?.mortalityNightShift).toBe(4);

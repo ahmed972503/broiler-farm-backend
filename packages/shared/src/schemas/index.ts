@@ -139,8 +139,6 @@ export const CreateDailyRecordSchema = z.object({
   mortalityCause: z.string().optional(),
   culls: z.number().int().min(0, "Culls cannot be negative").default(0),
   liftedBirds: z.number().int().min(0).default(0),
-  // Unconfirmed paper column "E.S"
-  customColumnES: z.number().optional().nullable(),
   feedType: z
     .enum(["feed", "starter", "grower", "finisher"])
     .default("feed")
@@ -441,7 +439,6 @@ export const HistoricalRegisterRowSchema = z.object({
   mortalityNightShift: z.number().int().min(0).default(0),
   culls: z.number().int().min(0).default(0),
   liftedBirds: z.number().int().min(0).default(0),
-  customColumnES: z.number().optional().nullable(),
   feedRemarks: z.string().optional(),
 });
 export type HistoricalRegisterRowInput = z.infer<
@@ -485,12 +482,6 @@ export const UpdateFarmSettingsSchema = z.object({
   defaultFeedBagWeightKg: z.number().positive().optional(),
   currency: z.string().default("PKR"),
   defaultLanguage: z.enum(["en", "ur"]).optional(),
-  customDailyColumn: z
-    .object({
-      enabled: z.boolean(),
-      label: z.string().min(1),
-    })
-    .optional(),
   batchScope: z.enum(["per_shed", "multi_shed"]).optional(),
   showFeedBrandManagement: z.boolean().optional(),
   showHatcheriesBreedsCatalog: z.boolean().optional(),

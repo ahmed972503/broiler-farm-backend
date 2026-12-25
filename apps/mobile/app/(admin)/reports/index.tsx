@@ -192,8 +192,7 @@ export default function ReportsScreen() {
         mortalityDayShift: n(cols[7]),
         mortalityNightShift: n(cols[8]),
         // cols[9] closingBirds is computed server-side
-        customColumnES: cols[10] !== undefined && cols[10] !== "" ? n(cols[10]) : null,
-        feedRemarks: cols[11] || undefined,
+        feedRemarks: cols[10] || undefined,
         culls: 0,
         liftedBirds: 0,
       });
@@ -665,8 +664,7 @@ export default function ReportsScreen() {
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
               Batch: {reportData.batchNumber} • Chicks:{" "}
-              {reportData.chicksPlaced} • Custom Column:{" "}
-              {reportData.customDailyColumnLabel || "E.S"}
+              {reportData.chicksPlaced}
             </Text>
           </View>
 
@@ -747,14 +745,6 @@ export default function ReportsScreen() {
                   style={[styles.colHeader, { width: 75, color: colors.white }]}
                 >
                   Cls Birds
-                </Text>
-                <Text
-                  style={[
-                    styles.colHeader,
-                    { width: 55, color: "#fef08a", fontWeight: "800" },
-                  ]}
-                >
-                  {reportData.customDailyColumnLabel || "E.S"}
                 </Text>
                 <Text
                   style={[
@@ -849,16 +839,6 @@ export default function ReportsScreen() {
                     style={[styles.colCell, { width: 75, fontWeight: "700" }]}
                   >
                     {r.closingBirds?.toLocaleString()}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.colCell,
-                      { width: 55, fontStyle: "italic", fontWeight: "600" },
-                    ]}
-                  >
-                    {r.esColumnValue !== undefined && r.esColumnValue !== null
-                      ? r.esColumnValue
-                      : "-"}
                   </Text>
                   <Text
                     style={[styles.colCell, { width: 140, fontSize: 10 }]}
@@ -979,14 +959,15 @@ export default function ReportsScreen() {
           >
             Load past register rows into the database. Columns expected: Date,
             Day, OpenFeed, FeedDay, FeedNight, CloseFeed, OpenBirds, MortDay,
-            MortNight, CloseBirds, ES, Remarks.
+            MortNight, CloseBirds, Remarks.
           </Text>
 
           <TextInput
             testID="csv-import-input"
             multiline
             numberOfLines={8}
-            placeholder={`date,dayNumber,openingFeedStockBags,feedUsedDayBags,feedUsedNightBags,closingFeedStockBags,openingBirds,mortalityDay,mortalityNight,closingBirds,esColumnValue\n2026-03-01,1,100,5,4,91,19888,10,12,19866,0`}
+            placeholder={`date,dayNumber,openingFeedStockBags,feedUsedDayBags,feedUsedNightBags,closingFeedStockBags,openingBirds,mortalityDay,mortalityNight,closingBirds,feedRemarks
+2026-03-01,1,100,5,4,91,19888,10,12,19866,`}
             value={csvText}
             onChangeText={setCsvText}
             style={[

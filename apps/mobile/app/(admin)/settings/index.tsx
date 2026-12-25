@@ -24,8 +24,6 @@ export default function SettingsScreen() {
   const [bagWeight, setBagWeight] = useState(cached?.defaultFeedBagWeightKg?.toString() || "50.0");
 
   // Paper Register & Architecture Customizations
-  const [customColumnLabel, setCustomColumnLabel] = useState(cached?.customDailyColumnLabel || "E.S");
-  const [customColumnEnabled, setCustomColumnEnabled] = useState(cached?.customDailyColumnEnabled ?? true);
   const [batchScope, setBatchScope] = useState<"multi_shed" | "per_shed">(
     cached?.batchScope || "multi_shed",
   );
@@ -67,10 +65,6 @@ export default function SettingsScreen() {
         if (d.phone) setPhone(d.phone);
         if (d.defaultFeedBagWeightKg)
           setBagWeight(d.defaultFeedBagWeightKg.toString());
-        if (d.customDailyColumnLabel)
-          setCustomColumnLabel(d.customDailyColumnLabel);
-        if (d.customDailyColumnEnabled !== undefined)
-          setCustomColumnEnabled(d.customDailyColumnEnabled);
         if (d.batchScope) setBatchScope(d.batchScope);
         if (d.showFeedBrandManagement !== undefined)
           setShowFeedBrandManagement(d.showFeedBrandManagement);
@@ -159,8 +153,6 @@ export default function SettingsScreen() {
           location: location.trim(),
           phone: phone.trim(),
           defaultFeedBagWeightKg: parseFloat(bagWeight) || 50,
-          customDailyColumnLabel: customColumnLabel.trim() || "E.S",
-          customDailyColumnEnabled: customColumnEnabled,
           batchScope: batchScope,
           showFeedBrandManagement: showFeedBrandManagement,
           showHatcheriesBreedsCatalog: showHatcheriesBreedsCatalog,
@@ -402,10 +394,6 @@ export default function SettingsScreen() {
               : tx("Per-Shed Batches (Isolated)", "Har Shed Ka Alag Flock"),
           ],
           [
-            tx("Custom Daily Column Header", "Register Ka Izafi Column"),
-            `${customColumnLabel} (${customColumnEnabled ? tx("Enabled", "Chalu Hai") : tx("Disabled", "Band Hai")})`,
-          ],
-          [
             tx("Daily Mortality Spike Trigger (%)", "Rozana Mortality Spike Trigger (%)"),
             `${mortalitySpike}%`,
           ],
@@ -531,31 +519,6 @@ export default function SettingsScreen() {
           />
         </View>
 
-        <Input
-          label={tx("Custom Daily Column Header", "Register Ka Izafi Column")}
-          value={customColumnLabel}
-          onChangeText={setCustomColumnLabel}
-          helperText={tx("Default 'E.S' column from paper register. Excluded from automated formulas until assigned.", "Register ka 'E.S' column. Formula se alag rehta hai jab tak mutayyan na ho.")}
-        />
-
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginTop: 4,
-          }}
-        >
-          <Text style={{ color: colors.text, fontSize: 14 }}>
-            {tx("Enable Custom Daily Column in Register:", "Register Mein Izafi Column Chalu Karein:")}
-          </Text>
-          <Button
-            title={customColumnEnabled ? tx("Enabled", "Chalu Hai") : tx("Disabled", "Band Hai")}
-            variant={customColumnEnabled ? "secondary" : "outline"}
-            size="sm"
-            onPress={() => setCustomColumnEnabled(!customColumnEnabled)}
-          />
-        </View>
       </Card>
 
       {/* Automated Alert Thresholds */}

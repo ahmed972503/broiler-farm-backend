@@ -129,7 +129,6 @@ jest.mock("../api/client", () => ({
         data: {
           batchNumber: "B2026-01",
           chicksPlaced: 19888,
-          customDailyColumnLabel: "E.S",
           rows: [
             {
               date: "2026-03-01",
@@ -146,7 +145,6 @@ jest.mock("../api/client", () => ({
               totalMortality24h: 18,
               cumulativeMortality: 18,
               closingBirds: 19870,
-              esColumnValue: 5,
               feedRemarks: "Initial Star Feed delivered",
             },
           ],
@@ -256,7 +254,7 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
       });
     });
 
-    it("renders Daily Register table matching the 16 paper notebook columns including custom E.S", async () => {
+    it("renders Daily Register table matching the paper notebook columns", async () => {
       const { getByTestId, getByText } = render(<ReportsScreen />);
 
       // Switch to Daily Register tab
@@ -280,7 +278,6 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
         expect(getByText("24h Mort")).toBeTruthy();
         expect(getByText("Cum Mort")).toBeTruthy();
         expect(getByText("Cls Birds")).toBeTruthy();
-        expect(getByText("E.S")).toBeTruthy(); // Custom daily column
         expect(getByText("Feed Remarks")).toBeTruthy();
 
         // Row values

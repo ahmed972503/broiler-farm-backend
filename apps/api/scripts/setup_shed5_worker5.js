@@ -48,7 +48,6 @@ function buildRows(placement, chicks, days) {
       mortalityNightShift: mortNight,
       culls: 0,
       liftedBirds: 0,
-      customColumnES: null,
       feedRemarks: received ? `+${received}` : "-",
     });
     birds = Math.max(0, birds - mort24);

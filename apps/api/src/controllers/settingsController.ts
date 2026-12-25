@@ -18,12 +18,18 @@ export class SettingsController {
 
   static async updateSettings(req: AuthRequest, res: Response): Promise<void> {
     try {
+      const {
+        customDailyColumn: _legacyCustomDailyColumn,
+        customDailyColumnLabel: _legacyCustomDailyColumnLabel,
+        customDailyColumnEnabled: _legacyCustomDailyColumnEnabled,
+        ...settingsBody
+      } = req.body || {};
       let settings = await FarmSettings.findOne();
       if (!settings) {
-        settings = await FarmSettings.create(req.body);
+        settings = await FarmSettings.create(settingsBody);
       } else {
         const previousState = settings.toObject();
-        const { alertThresholds, ...rest } = req.body || {};
+        const { alertThresholds, ...rest } = settingsBody;
         Object.assign(settings, rest);
         if (alertThresholds) {
           settings.alertThresholds = {

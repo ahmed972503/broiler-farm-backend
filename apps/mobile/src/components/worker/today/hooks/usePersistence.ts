@@ -377,12 +377,8 @@ export function usePersistence({
                 mortDay,
                 mortNight,
                 totalMort24h: mort24,
-                es:
-                  r.culls != null && r.culls !== ""
-                    ? r.culls
-                    : r.customColumnES != null && r.customColumnES !== ""
-                      ? r.customColumnES
-                      : "-",
+                culls:
+                  r.culls != null && r.culls !== "" ? r.culls : "-",
                 deathReason:
                   r.mortalityDayCause || r.deathReason || "Normal",
                 remainingBirds: close,

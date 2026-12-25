@@ -293,7 +293,7 @@ export class SyncService {
         String(b.updatedAt || b.clientUpdatedAt || "").localeCompare(String(a.updatedAt || a.clientUpdatedAt || "")));
       record = sameDay[0];
       for (const dup of sameDay.slice(1)) {
-        for (const f of ["mortalityDayShift","mortalityNightShift","feedUsedDayShiftBags","feedUsedNightShiftBags","liftedBirds","customColumnES"]) {
+        for (const f of ["mortalityDayShift","mortalityNightShift","feedUsedDayShiftBags","feedUsedNightShiftBags","liftedBirds"]) {
           record[f] = Math.max(Number(record[f]) || 0, Number(dup[f]) || 0);
         }
         await DailyRecord.findByIdAndDelete(dup._id || dup.id);
@@ -377,12 +377,15 @@ export class SyncService {
               ) + 1,
             );
 
-      // Water/temperature tracking was removed entirely; strip those
-      // legacy keys so old app versions cannot re-write them into JSONB.
+      // Water/temperature tracking and the register E.S column were
+      // removed entirely; strip those legacy keys so old app versions
+      // cannot re-write them into JSONB.
       const {
         waterLiters: _legacyWaterLiters,
         minTemp: _legacyMinTemp,
         maxTemp: _legacyMaxTemp,
+        customColumnES: _legacyCustomColumnES,
+        esColumnValue: _legacyEsColumnValue,
         entrySection: _entrySection,
         ...dailyPayload
       } = payload;
@@ -408,8 +411,6 @@ export class SyncService {
         mortalityCount: summary.mortality24h,
         openingBirds: summary.openingBirds ?? payload.openingBirds,
         closingBirds: summary.closingBirds,
-        customColumnES:
-          payload.customColumnES !== undefined ? payload.customColumnES : null,
         // Per-section lock: first save of a section locks it for the day.
         choozaLockedAt:
           payload.entrySection === "chooza" ||
@@ -430,7 +431,7 @@ export class SyncService {
         !!record.choozaLockedAt ||
         (Number(record.mortalityDayShift) || 0) > 0 ||
         (Number(record.mortalityNightShift) || 0) > 0 ||
-        (record.customColumnES !== null && record.customColumnES !== undefined);
+        (Number(record.culls) || 0) > 0;
       const feedDayLocked =
         !!record.feedDayLockedAt || (Number(record.feedUsedDayShiftBags) || 0) > 0;
       const feedNightLocked =
@@ -543,8 +544,8 @@ export class SyncService {
       if (payload.mortalityNightCause)
         record.mortalityNightCause = payload.mortalityNightCause;
       if (payload.feedRemarks) record.feedRemarks = payload.feedRemarks;
-      if (!choozaLocked && isChoozaSave && payload.customColumnES !== undefined)
-        record.customColumnES = payload.customColumnES;
+      if (!choozaLocked && isChoozaSave && payload.culls !== undefined)
+        record.culls = payload.culls;
       if (!choozaLocked && isChoozaSave && payload.deathReason)
         record.deathReason = payload.deathReason;
       // Lock sections saved by this sync (first save wins).

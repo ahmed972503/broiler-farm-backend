@@ -35,7 +35,7 @@ describe("Worker Daily Entry Screen Component Tests", () => {
     expect(getByTestId("feed-day-input")).toBeTruthy();
     expect(getByTestId("feed-night-input")).toBeTruthy();
     expect(getByTestId("feed-closing-input")).toBeTruthy();
-    expect(getByTestId("custom-column-es-input")).toBeTruthy();
+    expect(getByTestId("culls-input")).toBeTruthy();
     expect(getByTestId("submit-daily-entry-btn")).toBeTruthy();
 
     if (WORKER_SHIFT_TIME_ENABLED) {
@@ -72,14 +72,14 @@ describe("Worker Daily Entry Screen Component Tests", () => {
     expect(getByText(/Stock Ki Kami/i)).toBeTruthy();
   });
 
-  it("submits DAILY_RECORD offline with E.S. separate from culls (REQ-CHO-01)", async () => {
+  it("submits DAILY_RECORD offline with culls", async () => {
     const enqueueSpy = jest.spyOn(OfflineStore, "enqueueMutation");
 
     const { getByTestId, getByText } = render(<DailyEntryScreen />);
 
     fireEvent.changeText(getByTestId("feed-day-input"), "4");
     fireEvent.changeText(getByTestId("feed-night-input"), "0");
-    fireEvent.changeText(getByTestId("custom-column-es-input"), "12");
+    fireEvent.changeText(getByTestId("culls-input"), "12");
 
     fireEvent.press(getByTestId("submit-daily-entry-btn"));
 
@@ -90,8 +90,7 @@ describe("Worker Daily Entry Screen Component Tests", () => {
         expect.objectContaining({
           shift: WORKER_SHIFT_TIME_ENABLED ? "day" : "full",
           feedUsedDayShiftBags: 4,
-          customColumnES: 12,
-          culls: 0,
+          culls: 12,
         }),
       );
       expect(getByTestId("saved-offline-banner")).toBeTruthy();

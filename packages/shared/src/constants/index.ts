@@ -125,11 +125,6 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
   paymentOverdueDays: 14, // Pending balance overdue warning
 };
 
-export const DEFAULT_CUSTOM_DAILY_COLUMN = {
-  enabled: true,
-  label: "E.S", // Unconfirmed column in farm's paper register
-};
-
 export const DEFAULT_FARM_SETTINGS: FarmSettings = {
   farmName: "Al-Barakah Broiler Farm",
   location: "Okara / Faisalabad Road, Punjab, Pakistan",
@@ -139,7 +134,6 @@ export const DEFAULT_FARM_SETTINGS: FarmSettings = {
   defaultFeedBagWeightKg: DEFAULT_FEED_BAG_WEIGHT_KG,
   currency: "PKR",
   defaultLanguage: "ur",
-  customDailyColumn: DEFAULT_CUSTOM_DAILY_COLUMN,
   batchScope: "per_shed",
   alertThresholds: DEFAULT_ALERT_THRESHOLDS,
 };

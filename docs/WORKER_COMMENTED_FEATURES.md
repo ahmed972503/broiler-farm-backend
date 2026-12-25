@@ -98,10 +98,3 @@ File: `apps/mobile/app/(worker)/kharcha.tsx`
 
 ---
 
-## Register Col “E.S” (not commented — explanation)
-
-On the paper flock register, **E.S** is a custom notebook column (farm default label). In code it is stored as `customColumnES` / `es` / `esColumnValue`.
-
-Meaning used in this app: **kaat / discards** (birds removed that are not counted the same as normal day/night mortality) — see comment in `apps/mobile/src/components/worker/today/types.ts` (`es: // 'E.S' (Kaat / Discards)`).
-
-Admin Settings can rename the label (`customDailyColumnLabel`); it stays out of auto formulas until assigned. It is **not** starter/grower/finisher and **not** stock in/out.

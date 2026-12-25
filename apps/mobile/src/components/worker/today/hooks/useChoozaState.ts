@@ -26,7 +26,7 @@ export function useChoozaState({ choozaLog }: UseChoozaStateParams) {
   );
   const [choozaMortDay, setChoozaMortDay] = useState("");
   const [choozaMortNight, setChoozaMortNight] = useState("");
-  const [choozaEs, setChoozaEs] = useState("");
+  const [choozaCulls, setChoozaCulls] = useState("");
   const [choozaDeathReason, setChoozaDeathReason] = useState("Normal");
   const [showReasonDropdown, setShowReasonDropdown] = useState(false);
   const [isCustomReason, setIsCustomReason] = useState(false);
@@ -80,8 +80,8 @@ export function useChoozaState({ choozaLog }: UseChoozaStateParams) {
     setChoozaMortDay,
     choozaMortNight,
     setChoozaMortNight,
-    choozaEs,
-    setChoozaEs,
+    choozaCulls,
+    setChoozaCulls,
     choozaDeathReason,
     setChoozaDeathReason,
     showReasonDropdown,

@@ -42,19 +42,8 @@ function numOrDash(value: unknown): number | "—" {
   return Number.isFinite(n) ? n : "—";
 }
 
-/** E.S / culls for bird math — never double-count culls + customColumnES. */
-function esForBirds(r: any): number {
-  const culls = Number(r.culls);
-  const esCol = Number(r.customColumnES ?? r.esColumnValue ?? r.es);
-  const cullsOk = Number.isFinite(culls) && culls > 0 ? culls : 0;
-  const esOk = Number.isFinite(esCol) && esCol > 0 ? esCol : 0;
-  // Same notebook column conceptually — take the larger single value, not sum
-  return Math.max(cullsOk, esOk);
-}
-
 /**
  * Close Birds = Open Birds − 24h Mort only.
- * E.S is shown in its own column — do NOT subtract from Close Birds.
  */
 function computeCloseBirds(birdsOpen: number, mort24h: number): number {
   return Math.max(0, birdsOpen - mort24h);
@@ -80,7 +69,6 @@ function mapDailyToRegisterRow(r: any, idx = 0) {
   const mort24h = Number(
     r.mortality24h ?? r.mortalityCount ?? r.mort24h ?? mortDay + mortNight,
   );
-  const esNum = esForBirds(r);
   const iso = String(r.date || "").slice(0, 10);
   let dateLabel = iso;
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
@@ -104,17 +92,16 @@ function mapDailyToRegisterRow(r: any, idx = 0) {
   let birdsOpen = numOrDash(r.openingBirds ?? r.birdsOpen);
   let birdsClose = numOrDash(r.closingBirds ?? r.birdsClose);
 
-  // Prefer Open → Close. If only Close known, back into Open (mort only — E.S not in formula).
+  // Prefer Open → Close. If only Close known, back into Open (mort only).
   if (birdsOpen === "—" && birdsClose !== "—") {
     birdsOpen = Math.max(0, Number(birdsClose) + mort24h);
   }
-  // Always force Close = Open − 24h Mort (E.S stays in its own column)
+  // Always force Close = Open - 24h Mort
   if (typeof birdsOpen === "number") {
     birdsClose = computeCloseBirds(birdsOpen, mort24h);
   }
 
   const dayNum = Number(r.ageInDays ?? r.dayNumber ?? r.day ?? 0);
-  const esVal = esNum > 0 ? esNum : "—";
 
   return {
     id: String(r.id || r._id || `${iso}-${idx}`),
@@ -136,7 +123,6 @@ function mapDailyToRegisterRow(r: any, idx = 0) {
     mort24h,
     totalMort: Number(r.cumulativeMortality ?? r.totalMort ?? mort24h),
     birdsClose,
-    es: esVal,
   };
 }
 
@@ -300,9 +286,6 @@ export default function DailyEntryScreen() {
 
     loadOpeningStock();
   }, [shedId]);
-
-  // Paper column "E.S"
-  const [customColumnES, setCustomColumnES] = useState("");
 
   // Live register table rows (saved entries — not hardcoded sample)
   const [registerRows, setRegisterRows] = useState<any[]>([]);
@@ -542,9 +525,8 @@ export default function DailyEntryScreen() {
         ? numMortNight
         : numMortDay + numMortNight;
   const numCulls = parseInt(culls, 10) || 0;
-  const numEsCol = customColumnES !== "" ? parseFloat(customColumnES) || 0 : 0;
   const numOpeningBirds = parseInt(openingBirds, 10) || 0;
-  // Close = Open − 24h Mort only (E.S / culls not deducted from surviving KPI — REQ-CHO-01)
+  // Close = Open - 24h Mort only (culls not deducted)
   const numClosingBirds = computeCloseBirds(numOpeningBirds, totalMort24h);
 
   // Stock Reconciliation
@@ -614,11 +596,10 @@ export default function DailyEntryScreen() {
       mortalityNightCause: mortNightCause.trim(),
       mortalityCount: totalMort24h,
       mortality24h: totalMort24h,
-      // Keep culls and E.S. as separate columns; surviving KPI does not deduct E.S. (REQ-CHO-01)
+      // Culls are recorded but not deducted from surviving birds
       culls: numCulls,
       openingBirds: numOpeningBirds,
       closingBirds: numClosingBirds,
-      customColumnES: numEsCol > 0 ? numEsCol : null,
       feedType,
       litterCondition: litter,
       notes: notes.trim(),
@@ -1288,18 +1269,6 @@ export default function DailyEntryScreen() {
               onChangeText={setFeedRemarks}
             />
 
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  testID="custom-column-es-input"
-                  label={tx("Register Col 'E.S'", "Register Column 'E.S'")}
-                  placeholder="0"
-                  value={customColumnES}
-                  onChangeText={setCustomColumnES}
-                  keyboardType="numeric"
-                />
-              </View>
-            </View>
 
             <Input
               testID="daily-notes-input"
@@ -1328,7 +1297,7 @@ export default function DailyEntryScreen() {
       </FormModal>
 
       {/* ========================================================================= */}
-      {/* 16-COLUMN DIGITAL ROZANA REGISTER (EXACT NOTEBOOK VIEW FROM PHOTOS 1 & 5) */}
+      {/* 15-COLUMN DIGITAL ROZANA REGISTER (EXACT NOTEBOOK VIEW FROM PHOTOS 1 & 5) */}
       {/* ========================================================================= */}
       <View style={styles.registerSheetContainer}>
         <View style={styles.sheetHeaderBanner}>
@@ -1415,9 +1384,6 @@ export default function DailyEntryScreen() {
 
               <View style={[styles.cellHeader, { width: 85 }]}>
                 <Text style={styles.headerTextLight}>{tx("Close Birds", "Baqi Chooza")}</Text>
-              </View>
-              <View style={[styles.cellHeader, { width: 60 }]}>
-                <Text style={styles.headerTextLight}>{tx("E.S", "E.S")}</Text>
               </View>
             </View>
 
@@ -1541,9 +1507,6 @@ export default function DailyEntryScreen() {
 
                   <View style={[styles.cell, { width: 85, borderColor: colors.border }]}>
                     <Text style={[styles.cellTextBold, { color: colors.text }]}>{row.birdsClose}</Text>
-                  </View>
-                  <View style={[styles.cell, { width: 60, borderColor: colors.border }]}>
-                    <Text style={[styles.cellText, { color: colors.textSecondary }]}>{row.es}</Text>
                   </View>
                 </View>
               );

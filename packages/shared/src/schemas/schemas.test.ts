@@ -280,13 +280,9 @@ describe("Zod Schemas Validation Tests", () => {
     expect(validSync.success).toBe(true);
   });
 
-  it("validates UpdateFarmSettingsSchema with customDailyColumn and batchScope", () => {
+  it("validates UpdateFarmSettingsSchema with batchScope", () => {
     const validSettings = UpdateFarmSettingsSchema.safeParse({
       farmName: "Bismillah Poultry Farm",
-      customDailyColumn: {
-        enabled: true,
-        label: "E.S",
-      },
       batchScope: "per_shed",
       alertThresholds: {
         mortalitySpikePercentDaily: 1.0,
@@ -299,7 +295,7 @@ describe("Zod Schemas Validation Tests", () => {
     expect(validSettings.success).toBe(true);
   });
 
-  it("validates Day/Night shift fields and Custom Daily Column on Daily Record Schema", () => {
+  it("validates Day/Night shift fields on Daily Record Schema", () => {
     const validShiftRecord = CreateDailyRecordSchema.safeParse({
       batchId: "batch-1",
       shedId: "shed-1",
@@ -318,7 +314,6 @@ describe("Zod Schemas Validation Tests", () => {
       mortalityNightCause: "Crushed / Weak",
       culls: 2,
       liftedBirds: 0,
-      customColumnES: 12.5,
       feedType: "starter",
       litterCondition: "normal",
       shift: "full",
@@ -414,7 +409,6 @@ describe("Zod Schemas Validation Tests", () => {
           openingBirds: 19888,
           mortalityDayShift: 10,
           mortalityNightShift: 12,
-          customColumnES: 5,
           feedRemarks: "First day placement Star Starter",
         },
         {
@@ -427,7 +421,6 @@ describe("Zod Schemas Validation Tests", () => {
           openingBirds: 19866,
           mortalityDayShift: 8,
           mortalityNightShift: 9,
-          customColumnES: 5,
         },
       ],
     });

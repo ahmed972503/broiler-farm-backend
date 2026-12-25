@@ -58,8 +58,7 @@ The farm maintains a 45-day paper register with 16 columns:
 12. 24h Mortality Total (count = DAY + NIGHT)
 13. Cumulative Mortality
 14. Closing Birds
-15. Custom Column ("E.S")
-16. Feed In/Out Remarks (text notes, e.g. "5 bags Star Feed borrowed from Shed 2")
+15. Feed In/Out Remarks (text notes, e.g. "5 bags Star Feed borrowed from Shed 2")
 
 ### 2.2 Day and Night Shift Merging Without Overwrite
 
@@ -109,17 +108,6 @@ The system explicitly decouples and clearly labels both metrics:
   - Configurable **Batch Scope** in Admin Settings:
     - `multi_shed` (default): Single farm-wide flock allocated across multiple sheds.
     - `per_shed`: Independent batch per shed.
-
-### 4.2 "E.S" Column (Assumption B)
-
-- **Status**: The paper register includes a small numeric column labelled "E.S", whose operational meaning is unconfirmed.
-- **Architectural Solution**:
-  - Admin-configurable optional numeric column:
-    - Default label: `"E.S"` (editable by admin).
-    - Status: Enable/disable toggle in Settings.
-    - Stored per day and per shed.
-    - Rendered in daily registers, CSV exports, and PDF printouts.
-    - **Excluded from all formulas** (mortality, feed, FCR, P&L) until the admin explicitly assigns an operational meaning.
 
 ---
 

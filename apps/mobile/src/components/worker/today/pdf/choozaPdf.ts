@@ -33,7 +33,7 @@ export function exportChoozaPdfHtml(
         <td style="color:#dc2626;">${c.mortDay}</td>
         <td style="color:#dc2626;">${c.mortNight}</td>
         <td style="color:#b91c1c; font-weight:bold;">${c.totalMort24h}</td>
-        <td>${c.es || "-"}</td>
+        <td>${c.culls || "-"}</td>
         <td style="font-size:10px; color:#475569;">${c.deathReason || "Normal"}</td>
         <td style="color:#059669; font-weight:bold;">${c.remainingBirds.toLocaleString()} Birds</td>
       </tr>`

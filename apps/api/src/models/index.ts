@@ -203,7 +203,6 @@ export interface IDailyRecord extends Document {
   closingBirds: number;
   culls: number;
   liftedBirds?: number;
-  customColumnES?: number | null;
   feedType: FeedType;
   litterCondition: LitterCondition;
   notes?: string;
@@ -259,7 +258,6 @@ const DailyRecordSchema = new Schema<IDailyRecord>(
     closingBirds: { type: Number, default: 0, min: 0 },
     culls: { type: Number, required: true, min: 0, default: 0 },
     liftedBirds: { type: Number, default: 0, min: 0 },
-    customColumnES: { type: Number, default: null },
     feedType: {
       type: String,
       enum: ["feed", "starter", "grower", "finisher"],
@@ -1053,10 +1051,6 @@ export interface IFarmSettings extends Document {
   defaultFeedBagWeightKg: number;
   currency: string;
   defaultLanguage: "en" | "ur";
-  customDailyColumn: {
-    enabled: boolean;
-    label: string;
-  };
   batchScope: "per_shed" | "multi_shed";
   showFeedBrandManagement: boolean;
   showHatcheriesBreedsCatalog: boolean;
@@ -1082,10 +1076,6 @@ const FarmSettingsSchema = new Schema<IFarmSettings>(
     defaultFeedBagWeightKg: { type: Number, default: 50.0 },
     currency: { type: String, default: "PKR" },
     defaultLanguage: { type: String, enum: ["en", "ur"], default: "ur" },
-    customDailyColumn: {
-      enabled: { type: Boolean, default: true },
-      label: { type: String, default: "E.S" },
-    },
     batchScope: {
       type: String,
       enum: ["per_shed", "multi_shed"],

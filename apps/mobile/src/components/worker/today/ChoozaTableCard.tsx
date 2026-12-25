@@ -161,7 +161,7 @@ export function ChoozaTableCard({
                   </View>
                 </View>
                 <Text style={[styles.tdCell, { width: w[iCulls], fontWeight: "700", color: colors.text }]}>
-                  {row.es === "-" || row.es === "" || row.es == null ? "0" : row.es}
+                  {row.culls === "-" || row.culls === "" || row.culls == null ? "0" : row.culls}
                 </Text>
                 <Text style={[styles.tdCell, { width: w[iReason], textAlign: "left", paddingLeft: 8, fontSize: 11, color: colors.textSecondary }]}>
                   {row.deathReason}

@@ -210,8 +210,6 @@ export class DailyRecordController {
           if (req.body.mortalityNightCause)
             existing.mortalityNightCause = req.body.mortalityNightCause;
           if (req.body.feedRemarks) existing.feedRemarks = req.body.feedRemarks;
-          if (req.body.customColumnES !== undefined)
-            existing.customColumnES = req.body.customColumnES;
 
           await existing.save();
 
@@ -313,8 +311,13 @@ export class DailyRecordController {
       const isPastDate = req.body.date < todayStr;
       const isLocked = isPastDate && req.user?.role !== "admin";
 
+      const {
+        customColumnES: _legacyCustomColumnES,
+        esColumnValue: _legacyEsColumnValue,
+        ...dailyBody
+      } = req.body;
       const record = await DailyRecord.create({
-        ...req.body,
+        ...dailyBody,
         ageInDays,
         openingBirds,
         feedUsedDayShiftBags: feedDay,
@@ -335,10 +338,6 @@ export class DailyRecordController {
         mortalityCount: summary.mortality24h,
         cumulativeMortality: summary.cumulativeMortality,
         closingBirds: summary.closingBirds,
-        customColumnES:
-          req.body.customColumnES !== undefined
-            ? req.body.customColumnES
-            : null,
         isLocked,
         createdBy: req.user!._id,
       });
@@ -657,8 +656,6 @@ export class DailyRecordController {
               closingBirds: currentBirds,
               culls: row.culls || 0,
               liftedBirds: row.liftedBirds || 0,
-              customColumnES:
-                row.customColumnES !== undefined ? row.customColumnES : null,
               createdBy: req.user!._id,
               isLocked: true, // past historical imports lock automatically
             },

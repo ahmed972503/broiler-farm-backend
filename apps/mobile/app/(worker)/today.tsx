@@ -252,8 +252,8 @@ export default function UserDashboardScreen() {
     setChoozaMortDay,
     choozaMortNight,
     setChoozaMortNight,
-    choozaEs,
-    setChoozaEs,
+    choozaCulls,
+    setChoozaCulls,
     choozaDeathReason,
     setChoozaDeathReason,
     showReasonDropdown,
@@ -455,8 +455,8 @@ export default function UserDashboardScreen() {
     setEditChoozaMortDay,
     editChoozaMortNight,
     setEditChoozaMortNight,
-    editChoozaEs,
-    setEditChoozaEs,
+    editChoozaCulls,
+    setEditChoozaCulls,
     editChoozaReason,
     setEditChoozaReason,
     showEditReasonList,
@@ -953,8 +953,8 @@ export default function UserDashboardScreen() {
           startingBirds={`${syncedLiveBirds}`}
           onChangeStartingBirds={setChoozaStartingBirds}
           lastSurvivingBirds={syncedLiveBirds}
-          es={choozaEs}
-          onChangeEs={setChoozaEs}
+          culls={choozaCulls}
+          onChangeCulls={setChoozaCulls}
           mortDay={choozaMortDay}
           onChangeMortDay={setChoozaMortDay}
           mortNight={choozaMortNight}
@@ -1091,7 +1091,7 @@ export default function UserDashboardScreen() {
         placed={editChoozaPlaced}
         mortDay={editChoozaMortDay}
         mortNight={editChoozaMortNight}
-        es={editChoozaEs}
+        culls={editChoozaCulls}
         reason={editChoozaReason}
         showReasonList={showEditReasonList}
         onChangeDate={(iso, formatted) => {
@@ -1103,7 +1103,7 @@ export default function UserDashboardScreen() {
         onChangePlaced={setEditChoozaPlaced}
         onChangeMortDay={setEditChoozaMortDay}
         onChangeMortNight={setEditChoozaMortNight}
-        onChangeEs={setEditChoozaEs}
+        onChangeCulls={setEditChoozaCulls}
         onChangeReason={setEditChoozaReason}
         onToggleReasonList={() => setShowEditReasonList(!showEditReasonList)}
       />

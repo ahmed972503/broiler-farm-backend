@@ -19,7 +19,7 @@ Phase 1–3 plus **Phase 4 final verification** are in place. Core data path rem
 
 **Phase 3 (2026-12-17 — see [PHASE_3_UI_E2E_OFFLINE_SYNC_AUDIT.md](./PHASE_3_UI_E2E_OFFLINE_SYNC_AUDIT.md)):**
 - Production write policy **BLOCK_WRITES**; device UI E2E **BLOCKED** (no `adb`/emulator).
-- Code fixes: CHO-01 daily-entry culls≠E.S.; weight `WEIGHT_RECORD` enqueue; theme hydrate; sync 401 refresh; mobile Jest **39/39**.
+- Code fixes: CHO-01 daily-entry culls recorded separately; weight `WEIGHT_RECORD` enqueue; theme hydrate; sync 401 refresh; mobile Jest **39/39**.
 - Offline airplane scenarios **not** device-proven.
 
 **Active database:** app `DATABASE_URL` host = **Supabase pooler** `aws-0-ap-southeast-2.pooler.supabase.com` / db `postgres`. Local `.neon` metadata lists project `small-wind-66044746` branch label `production` but is **not** the active connection string.
@@ -150,7 +150,7 @@ Residual blockers for full **READY**: Android device UI + airplane offline; expl
 | REQ-FEED-W-06 | PARTIAL | UI-BLOCKED | Desktop full-width table; responsive not executed |
 | REQ-FEED-W-07 | PARTIAL | CODE-REVIEW | Edit/delete SF rules in shared; UI not tested |
 | REQ-FEED-W-08 | PARTIAL | CODE-REVIEW | Feed PDF SHOULD; not executed |
-| REQ-CHO-01 | PARTIAL | UNIT-TEST+FIXED-RETEST | Phase 3: daily-entry sends culls≠E.S.; surviving = open−mort; device UI still BLOCKED |
+| REQ-CHO-01 | PARTIAL | UNIT-TEST+FIXED-RETEST | Phase 3: daily-entry sends culls recorded separately; surviving = open−mort; device UI still BLOCKED |
 | REQ-CHO-02 | PARTIAL | CODE-REVIEW | One chooza row per day; UI not verified |
 | REQ-CHO-03 | PASS | LIVE-DB | Day 1: opening 5500, close 5496, mort 4 |
 | REQ-CHO-04 | PASS | CODE-REVIEW | Reject opening > chicksPlaced |
@@ -377,7 +377,7 @@ Statuses reflect **this audit run** (API/code/unit where noted). **UI-BLOCKED** 
 | Layer | Behavior |
 |-------|----------|
 | Shared `closingBirds` | opening − mortality − **culls** − lifted (per types) |
-| Mobile surviving KPI (documented risk) | May show **start − 24h mortality only**; E.S./culls handling may differ from closing |
+| Mobile surviving KPI (documented risk) | May show **start − 24h mortality only**; culls handling may differ from closing |
 
 **Status:** **PARTIAL** — do **not** claim CHO-01 fully aligned UI↔shared without dedicated UI test.
 
@@ -482,7 +482,7 @@ Bird totals and shed cards use **through-today** daily rows and prefer **latest 
 | **Medium** | ~~36 future-dated S1 daily rows~~ — **DELETED** after approval (post-verify OK); other batches still have **90** future-dated rows (out of this P0 scope; **not** modified in Phase 3) |
 | **Medium** | ~~Weight AsyncStorage-only~~ — **PARTIAL fix**: `WEIGHT_RECORD` enqueue added; **DB persistence still unproven** |
 | **Medium** | ~~PUT daily-records/:id shed boundary~~ — **RESOLVED** (middleware + controller defense-in-depth) |
-| **Medium** | ~~CHO-01 daily-entry E.S.→culls~~ — **FIXED** in Phase 3 for daily-entry/today handlers; shared cull helpers unchanged |
+| **Medium** | ~~CHO-01 daily-entry culls mapping~~ — **FIXED** in Phase 3 for daily-entry/today handlers; shared cull helpers unchanged |
 | **Low** | Empty seed constants still exported |
 | **Process** | Full mobile UI E2E **BLOCKED** (no adb); shared coverage threshold <85%; mobile Jest now **39/39** |
 | **Config** | `WORKER_SHIFT_TIME_ENABLED=false` hides shift-time UI |
@@ -661,7 +661,7 @@ REQ-LED-01 = **PARTIAL** (flag **true**; UI/offline not fully exercised).
 
 | Fix | Detail |
 |-----|--------|
-| CHO-01 | `daily-entry` payload: culls separate from `customColumnES` |
+| CHO-01 | `daily-entry` payload: culls recorded in `culls` |
 | Weight sync | `WEIGHT_RECORD` enqueue + background sync (DB proof still open) |
 | Theme | Persist + `hydrateTheme` on app launch |
 | Sync auth | 401 → refresh → retry before failing queue |

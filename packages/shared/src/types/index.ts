@@ -117,8 +117,6 @@ export interface DailyRecord {
   closingBirds: number; // openingBirds - 24h mortality - lifted (culls not deducted)
   culls: number;
   liftedBirds?: number; // Birds lifted today (if partial catching)
-  // Custom Daily Column ("E.S" unconfirmed paper column)
-  customColumnES?: number;
   // Feed specs
   feedType: FeedType;
   litterCondition: LitterCondition;
@@ -552,11 +550,6 @@ export interface AlertThresholds {
   paymentOverdueDays: number;
 }
 
-export interface CustomDailyColumnConfig {
-  enabled: boolean;
-  label: string; // default "E.S"
-}
-
 export interface FarmSettings {
   farmName: string;
   location: string;
@@ -566,7 +559,6 @@ export interface FarmSettings {
   defaultFeedBagWeightKg: number;
   currency: string;
   defaultLanguage: "en" | "ur";
-  customDailyColumn: CustomDailyColumnConfig;
   batchScope: "per_shed" | "multi_shed";
   alertThresholds: AlertThresholds;
 }

@@ -22,7 +22,7 @@
 | Sync code paths improved | Daily `DAILY_RECORD` batchId; weight `WEIGHT_RECORD` enqueue; sync 401 refresh; theme hydrate |
 | Security (API RBAC) | **PASS** live 200/403/403/200; Jest **32/32** |
 | Production writes this phase | **None** (`PHASE3_WRITE_POLICY=BLOCK_WRITES`) |
-| Bugs fixed (safe scope) | CHO-01 daily-entry culls≠E.S.; weight enqueue; theme persist; sync 401; test isolation |
+| Bugs fixed (safe scope) | CHO-01 daily-entry culls recorded separately; weight enqueue; theme persist; sync 401; test isolation |
 | Bugs remaining | Device offline proof; worker expense OfflineStore; other-batch 90 futures; shared coverage &lt;85% |
 
 ---
@@ -139,15 +139,15 @@ All **BLOCKED** on device (write policy + no emulator). Unit coverage:
 
 ## Phase H — Business logic / CHO-01
 
-**REQ-CHO-01:** surviving = start − 24h mortality; **E.S. not deducted from close**.
+**REQ-CHO-01:** surviving = start − 24h mortality; **culls not deducted from close**.
 
 | Surface | Behavior after Phase 3 |
 |---------|------------------------|
-| `daily-entry` payload | `culls` = culls field; `customColumnES` = E.S.; closing via `computeCloseBirds(open, mort)` |
-| Today chooza `saveHandlers` | `culls: 0`, `customColumnES` from E.S. |
+| `daily-entry` payload | `culls` = culls field; culls recorded in `culls`; closing via `computeCloseBirds(open, mort)` |
+| Today chooza `saveHandlers` | `culls` from culls input |
 | Shared formulas | still support culls in remaining-birds helpers for true culls |
 
-Jest daily-entry asserts `customColumnES: 12`, `culls: 0`.
+Jest daily-entry asserts `culls: 12`.
 
 ---
 
@@ -176,7 +176,7 @@ Jest daily-entry asserts `customColumnES: 12`, `culls: 0`.
 
 | ID | Sev | Defect | Fix | Regression |
 |----|-----|--------|-----|------------|
-| P3-01 | P1 | Daily entry mapped E.S. into `culls` | Separate culls / customColumnES | daily_entry.test |
+| P3-01 | P1 | Daily entry culls mapping | Separate culls field | daily_entry.test |
 | P3-02 | P2 | Weight samples never queued for sync | `enqueueMutation('WEIGHT_RECORD')` | code + syncService existing test |
 | P3-03 | P2 | Theme not hydrated on launch | `hydrateTheme` in root layout | code |
 | P3-04 | P2 | Sync 401 dropped pending without refresh | refresh then retry in `useSyncStore` | stores tests |

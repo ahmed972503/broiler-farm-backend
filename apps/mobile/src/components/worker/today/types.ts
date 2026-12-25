@@ -1,5 +1,5 @@
 // =========================================================================
-// TYPES (MATCHING THE 16-COLUMN PHYSICAL NOTEBOOK REGISTER)
+// TYPES (MATCHING THE PHYSICAL NOTEBOOK REGISTER)
 // =========================================================================
 
 export interface DailyRegisterRow {
@@ -19,7 +19,7 @@ export interface DailyRegisterRow {
   mort24h: number;         // 24 Hours Mortality Total
   totalMort: number;       // Total Mortality (Cumulative)
   birdsClose: number;      // S. BIRD (Surviving / Baqi Zinda Chooza)
-  es: string | number;     // 'E.S' (Kaat / Discards)
+  culls: string | number;     // Culls / discards (Kaat)
   catchingKg?: number;     // Catching Weight (kg)
   catchingAvgKg?: number;  // Catching Avg Weight (kg)
   catchingBirds?: number;  // Catching Chooza Sold
@@ -51,7 +51,7 @@ export interface ChoozaEntry {
   mortDay: number;
   mortNight: number;
   totalMort24h: number;
-  es?: string | number;
+  culls?: string | number;
   deathReason: string;
   remainingBirds: number;
   liftedBirds?: number;
@@ -191,8 +191,8 @@ export interface ChoozaFormCardProps {
   startingBirds: string;
   onChangeStartingBirds: (val: string) => void;
   lastSurvivingBirds?: number;
-  es: string;
-  onChangeEs: (val: string) => void;
+  culls: string;
+  onChangeCulls: (val: string) => void;
   mortDay: string;
   onChangeMortDay: (val: string) => void;
   mortNight: string;

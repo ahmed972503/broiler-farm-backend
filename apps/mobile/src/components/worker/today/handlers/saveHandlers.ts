@@ -47,7 +47,7 @@ export interface ChoozaStateSaveParams {
   numChoozaMortDay: number;
   numChoozaMortNight: number;
   numChoozaMort24h: number;
-  choozaEs: string;
+  choozaCulls: string;
   choozaDeathReason: string;
   numChoozaSurviving: number;
   choozaLog: ChoozaEntry[];
@@ -55,7 +55,7 @@ export interface ChoozaStateSaveParams {
   setChoozaDay: (val: string) => void;
   setChoozaMortDay: (val: string) => void;
   setChoozaMortNight: (val: string) => void;
-  setChoozaEs: (val: string) => void;
+  setChoozaCulls: (val: string) => void;
   setChoozaDeathReason: (val: string) => void;
   setIsCustomReason: (val: boolean) => void;
   setCustomReasonNote: (val: string) => void;
@@ -367,15 +367,15 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
     );
     const isUpdate = existingIdx >= 0;
     // Chooza lock: once saved that day, neither update nor new entry.
-    // (Row with mortality/ES data = chooza already saved; backend marker
+    // (Row with mortality/culls data = chooza already saved; backend marker
     // also locks zero-mortality saves even if this check passes.)
     const existingChooza = isUpdate ? choozaState.choozaLog[existingIdx] : null;
     if (
       existingChooza &&
       ((Number(existingChooza.totalMort24h) || 0) > 0 ||
-        (existingChooza.es !== undefined &&
-          existingChooza.es !== "-" &&
-          Number(existingChooza.es) > 0))
+        (existingChooza.culls !== undefined &&
+          existingChooza.culls !== "-" &&
+          Number(existingChooza.culls) > 0))
     ) {
       showToast({
         type: "warning",
@@ -410,7 +410,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       mortDay: choozaState.numChoozaMortDay,
       mortNight: choozaState.numChoozaMortNight,
       totalMort24h: choozaState.numChoozaMort24h,
-      es: choozaState.choozaEs.trim() || "-",
+      culls: choozaState.choozaCulls.trim() || "-",
       deathReason: choozaState.choozaDeathReason.trim() || "Normal",
       remainingBirds: choozaState.numChoozaSurviving,
     };
@@ -425,7 +425,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
     choozaState.setChoozaDay(`${newChooza.dayNumber}`);
     choozaState.setChoozaMortDay("");
     choozaState.setChoozaMortNight("");
-    choozaState.setChoozaEs("");
+    choozaState.setChoozaCulls("");
     choozaState.setChoozaDeathReason("Normal");
     choozaState.setIsCustomReason(false);
     choozaState.setCustomReasonNote("");
@@ -441,7 +441,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
 
     try {
       const cullsNum =
-        parseInt(String(newChooza.es).replace(/[^\d]/g, ""), 10) || 0;
+        parseInt(String(newChooza.culls).replace(/[^\d]/g, ""), 10) || 0;
       await OfflineStore.enqueueMutation(
         "DAILY_RECORD",
         "CREATE",
@@ -456,9 +456,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
           mortalityDayShift: newChooza.mortDay,
           mortalityNightShift: newChooza.mortNight,
           mortalityCount: newChooza.totalMort24h,
-          // E.S. is tracked separately; do not treat as culls (REQ-CHO-01)
-          customColumnES: cullsNum,
-          culls: 0,
+          culls: cullsNum,
           openingBirds: newChooza.chicksPlaced,
           closingBirds: newChooza.remainingBirds,
           deathReason: newChooza.deathReason,

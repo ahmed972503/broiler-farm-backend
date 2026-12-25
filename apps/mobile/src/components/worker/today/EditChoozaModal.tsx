@@ -27,7 +27,7 @@ export interface EditChoozaModalProps {
   placed: string;
   mortDay: string;
   mortNight: string;
-  es: string;
+  culls: string;
   reason: string;
   showReasonList: boolean;
   onChangeDate: (iso: string, formatted: string) => void;
@@ -35,7 +35,7 @@ export interface EditChoozaModalProps {
   onChangePlaced: (v: string) => void;
   onChangeMortDay: (v: string) => void;
   onChangeMortNight: (v: string) => void;
-  onChangeEs: (v: string) => void;
+  onChangeCulls: (v: string) => void;
   onChangeReason: (v: string) => void;
   onToggleReasonList: () => void;
 }
@@ -51,7 +51,7 @@ export function EditChoozaModal({
   placed,
   mortDay,
   mortNight,
-  es,
+  culls,
   reason,
   showReasonList,
   onChangeDate,
@@ -59,7 +59,7 @@ export function EditChoozaModal({
   onChangePlaced,
   onChangeMortDay,
   onChangeMortNight,
-  onChangeEs,
+  onChangeCulls,
   onChangeReason,
   onToggleReasonList,
 }: EditChoozaModalProps) {
@@ -132,8 +132,8 @@ export function EditChoozaModal({
               <View style={{ flex: 0.7 }}>
                 <FormField
                   label={tx("Culls", "Kaat")}
-                  value={es}
-                  onChangeText={onChangeEs}
+                  value={culls}
+                  onChangeText={onChangeCulls}
                   placeholder="0"
                   keyboardType="number-pad"
                 />

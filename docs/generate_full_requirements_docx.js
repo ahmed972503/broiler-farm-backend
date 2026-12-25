@@ -297,7 +297,7 @@ async function main() {
     req("REQ-FEED-W-08", "SHOULD: Export Feed PDF."),
 
     h2("5.3 Chooza / Mortality"),
-    req("REQ-CHO-01", "MUST: Starting birds, day/night mortality, culls/E.S., reason, surviving = start − 24h mort (E.S. not deducted from close)."),
+    req("REQ-CHO-01", "MUST: Starting birds, day/night mortality, culls, reason, surviving = start − 24h mort (culls not deducted from close)."),
     req("REQ-CHO-02", "MUST: 1 calendar day = 1 chooza entry."),
     req("REQ-CHO-03", "MUST: Flock Chooza Ledger Day 1 → current day; starting birds on Day 1 = chicksPlaced."),
     req("REQ-CHO-04", "MUST: Rows cannot show another flock’s placement (reject opening > chicksPlaced)."),
@@ -311,8 +311,8 @@ async function main() {
 
     // ========== 6. WORKER DAILY ==========
     h1("6. Worker — Daily Entry (Rozana Register)"),
-    req("REQ-DR-01", "MUST: Paper-register style row: day/night feed, mortality, culls, stocks, remarks, E.S."),
-    req("REQ-DR-02", "MUST: Save offline-first; merge to 16-column register view."),
+    req("REQ-DR-01", "MUST: Paper-register style row: day/night feed, mortality, culls, stocks, remarks."),
+    req("REQ-DR-02", "MUST: Save offline-first; merge to 15-column register view."),
     req("REQ-DR-03", "MUST: Past dates lock for worker; admin unlock required to edit."),
     req("REQ-DR-04", "MUST: Closed batch rejects new daily records."),
     req("REQ-DR-05", "MUST: Worker list filtered to assigned shed only."),

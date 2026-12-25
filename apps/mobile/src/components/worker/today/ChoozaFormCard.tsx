@@ -26,8 +26,8 @@ export function ChoozaFormCard({
   startingBirds,
   onChangeStartingBirds,
   lastSurvivingBirds,
-  es,
-  onChangeEs,
+  culls,
+  onChangeCulls,
   mortDay,
   onChangeMortDay,
   mortNight,
@@ -151,8 +151,8 @@ export function ChoozaFormCard({
             <View style={{ flex: 0.7, minWidth: 0 }}>
               <FormField
                 label={tx("CULLS / DISCARDS", "KAAT / DISCARDS")}
-                value={es}
-                onChangeText={onChangeEs}
+                value={culls}
+                onChangeText={onChangeCulls}
                 placeholder="0"
                 keyboardType="number-pad"
                 containerStyle={{ marginBottom: 0 }}

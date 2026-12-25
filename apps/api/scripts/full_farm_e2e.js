@@ -55,7 +55,6 @@ function buildRows({ placement, chicks, days }) {
       mortalityNightShift: mortNight,
       culls: 0,
       liftedBirds: 0,
-      customColumnES: day % 6 === 0 ? 1 : null,
       feedRemarks: received ? `+${received} bags issued` : "ok",
     });
     birds = closeBirds;

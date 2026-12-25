@@ -69,7 +69,7 @@ export function useEditHandlers({
   const [editChoozaPlaced, setEditChoozaPlaced] = useState("");
   const [editChoozaMortDay, setEditChoozaMortDay] = useState("");
   const [editChoozaMortNight, setEditChoozaMortNight] = useState("");
-  const [editChoozaEs, setEditChoozaEs] = useState("");
+  const [editChoozaCulls, setEditChoozaCulls] = useState("");
   const [editChoozaReason, setEditChoozaReason] = useState("Normal");
   const [showEditReasonList, setShowEditReasonList] = useState(false);
 
@@ -164,7 +164,7 @@ export function useEditHandlers({
     setEditChoozaPlaced(`${item.chicksPlaced}`);
     setEditChoozaMortDay(`${item.mortDay}`);
     setEditChoozaMortNight(`${item.mortNight}`);
-    setEditChoozaEs(item.es !== "-" ? `${item.es || ""}` : "");
+    setEditChoozaCulls(item.culls !== "-" ? `${item.culls || ""}` : "");
     setEditChoozaReason(item.deathReason || "Normal");
   };
 
@@ -186,7 +186,7 @@ export function useEditHandlers({
             mortDay,
             mortNight,
             totalMort24h,
-            es: editChoozaEs.trim() || "-",
+            culls: editChoozaCulls.trim() || "-",
             deathReason: editChoozaReason.trim() || "Normal",
             remainingBirds,
           }
@@ -372,8 +372,8 @@ export function useEditHandlers({
     setEditChoozaMortDay,
     editChoozaMortNight,
     setEditChoozaMortNight,
-    editChoozaEs,
-    setEditChoozaEs,
+    editChoozaCulls,
+    setEditChoozaCulls,
     editChoozaReason,
     setEditChoozaReason,
     showEditReasonList,

@@ -77,7 +77,6 @@ Protected routes require the `Authorization: Bearer <accessToken>` header.
     "mortalityNightShift": 0,
     "mortalityNightCause": "",
     "culls": 0,
-    "customColumnES": 12,
     "litterCondition": "dry"
   }
   ```
@@ -250,7 +249,7 @@ Protected routes require the `Authorization: Bearer <accessToken>` header.
 ### `GET /api/reports/daily-register/:batchId`
 
 - **Access**: Authenticated
-- **Returns**: 45-day daily sheet in the exact 16-column paper register order including custom "E.S" column.
+- **Returns**: 45-day daily sheet in the exact 15-column paper register order.
 
 ### `GET /api/reports/daily-register/csv?batchId=...`
 
@@ -267,7 +266,8 @@ Protected routes require the `Authorization: Bearer <accessToken>` header.
 - **Body**:
   ```json
   {
-    "csvText": "date,dayNumber,openingFeedStockBags,feedUsedDayBags,feedUsedNightBags,closingFeedStockBags,openingBirds,mortalityDay,mortalityNight,closingBirds,esColumnValue\n2026-03-01,1,100,4,4,92,19888,10,8,19870,5"
+    "csvText": "date,dayNumber,openingFeedStockBags,feedUsedDayBags,feedUsedNightBags,closingFeedStockBags,openingBirds,mortalityDay,mortalityNight,closingBirds,feedRemarks
+2026-03-01,1,100,4,4,92,19888,10,8,19870,"
   }
   ```
 - **Returns**: `{ "totalRows": 1, "importedRecords": 1, "errors": [] }`.

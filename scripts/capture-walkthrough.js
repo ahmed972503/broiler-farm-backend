@@ -197,11 +197,11 @@ async function run() {
     await delay(2500);
     await takeScreenshot("09_alerts_center.png", "Alerts Center: Mortality Spike (>=1.0%), Feed Shortage & Missing Shift Alerts");
 
-    // SCREEN 10: SETTINGS & CUSTOM COLUMN
-    console.log("Navigating to Farm Settings & E.S Custom Column Config...");
+    // SCREEN 10: SETTINGS
+    console.log("Navigating to Farm Settings...");
     await send("Page.navigate", { url: "http://localhost:8081/(admin)/settings" });
     await delay(2500);
-    await takeScreenshot("10_settings_and_custom_columns.png", "Farm Settings: Custom E.S Column Toggle, 50kg Bag Weight & Shed-level mode");
+    await takeScreenshot("10_settings.png", "Farm Settings: 50kg Bag Weight & Shed-level mode");
 
     // WORKER WORKFLOW: Switch to mobile viewport for Worker Screens
     console.log("Switching to Mobile Viewport (412 x 846) for Worker Experience...");
