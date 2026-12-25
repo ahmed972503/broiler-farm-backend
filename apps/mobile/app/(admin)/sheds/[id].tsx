@@ -88,12 +88,24 @@ export default function ShedDetailScreen() {
             latestRec?.feedClosingBags ??
             0,
         );
+        const serverRemaining =
+          currentShed?.activeBatch?.feedRemainingBags ??
+          currentShed?.currentBatch?.feedRemainingBags;
         setRemainingFeedBags(
-          Number.isFinite(closingFeed) ? Math.max(0, closingFeed) : 0,
+          serverRemaining != null
+            ? Math.max(0, Number(serverRemaining) || 0)
+            : Number.isFinite(closingFeed)
+              ? Math.max(0, closingFeed)
+              : 0,
         );
       } else {
         setDailyRecords([]);
-        setRemainingFeedBags(0);
+        const serverRemaining =
+          currentShed?.activeBatch?.feedRemainingBags ??
+          currentShed?.currentBatch?.feedRemainingBags;
+        setRemainingFeedBags(
+          serverRemaining != null ? Math.max(0, Number(serverRemaining) || 0) : 0,
+        );
       }
 
       // 3. Check Local Farm Register (only for Shed 1 offline testing if no server records)

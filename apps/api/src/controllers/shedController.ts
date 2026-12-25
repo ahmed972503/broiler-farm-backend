@@ -1,9 +1,9 @@
 import { Response } from "express";
-import { Shed, Batch, DailyRecord } from "../models";
+import { Shed, Batch, DailyRecord, FeedIssue } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { NeonShedRepository } from "../config/postgres";
-import { summarizeFlock } from "../utils/flockRecords";
+import { summarizeFlock, summarizeShedFeed } from "../utils/flockRecords";
 
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
@@ -24,7 +24,7 @@ export class ShedController {
         .filter(Boolean);
 
       const shedIds = neonSheds.map((s) => String(s.id || (s as any)._id || "")).filter(Boolean);
-      const [batches, allRecords, shedRecords] = await Promise.all([
+      const [batches, allRecords, shedRecords, allIssues] = await Promise.all([
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
           : Promise.resolve([]),
@@ -33,6 +33,9 @@ export class ShedController {
           : Promise.resolve([]),
         shedIds.length
           ? DailyRecord.find({ shedId: { $in: shedIds } })
+          : Promise.resolve([]),
+        shedIds.length
+          ? FeedIssue.find({ shedId: { $in: shedIds } })
           : Promise.resolve([]),
       ]);
 
@@ -96,6 +99,15 @@ export class ShedController {
             cumulativeMortality: totalMortality,
             hasEntryToday: !!todayRecord,
             todayFeedBags: todayRecord ? todayRecord.feedUsedBags : 0,
+            // Guardrail: issued bags are shed stock (shared formula).
+            feedRemainingBags: summarizeShedFeed(allIssues as any[], records, {
+              batchId: String(batch._id || batch.id),
+              shedId: String(shed.id || (shed as any)._id || ""),
+              placementDate: batch.placementDate,
+              chicksPlaced: batch.chicksPlaced,
+              ageInDays,
+              todayStr,
+            }).remainingBags,
           };
         }
 
@@ -154,12 +166,25 @@ export class ShedController {
             });
             const totalMortality = summary.totalMortality;
             const birdsRemaining = summary.liveBirds;
+            const feedIssues = await FeedIssue.find({ shedId: req.params.id });
+            const feedSummary = summarizeShedFeed(feedIssues as any[], records, {
+              batchId: String(batch._id || batch.id),
+              shedId: req.params.id,
+              placementDate: batch.placementDate,
+              chicksPlaced: batch.chicksPlaced,
+              ageInDays,
+              todayStr,
+            });
             const batchObj = typeof batch.toObject === "function" ? batch.toObject() : batch;
             activeBatch = {
               ...batchObj,
               ageInDays,
               birdsRemaining,
               cumulativeMortality: totalMortality,
+              feedRemainingBags: feedSummary.remainingBags,
+              feedIssuedBags: feedSummary.issuedBags,
+              feedUsedBags: feedSummary.usedBags,
+              feedLedger: feedSummary.ledger,
             };
           }
         }

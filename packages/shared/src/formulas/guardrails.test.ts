@@ -5,6 +5,7 @@ import {
   sumExpenses,
   summarizeSales,
   summarizeFeedStock,
+  summarizeShedFeed,
 } from "./index";
 
 /**
@@ -91,5 +92,54 @@ describe("guardrails: one formula, one source", () => {
         { currentBags: 5, currentKg: 250 },
       ]),
     ).toEqual({ currentBags: 15, currentKg: 750 });
+  });
+
+  it("shed feed: issued 20, used 0 => remaining 20 everywhere", () => {
+    const issues=[{id:"i1",batchId:"batch-02",shedId:"shed-1",date:"2026-12-21",bags:20}];
+    const recs=[{batchId:"batch-02",shedId:"shed-1",date:"2026-12-21",openingBirds:5000,feedUsedBags:0,closingFeedStockBags:0}];
+    const admin=summarizeShedFeed(issues,recs,window);
+    const worker=summarizeShedFeed(issues,[...recs].reverse(),window);
+    expect(admin.remainingBags).toBe(20);
+    expect(worker.remainingBags).toBe(20);
+    expect(admin.ledger[admin.ledger.length-1].sfClose).toBe(20);
+  });
+
+  it("shed feed: used X => remaining 20-X, stock-in not double counted", () => {
+    const issues=[{batchId:"batch-02",shedId:"shed-1",date:"2026-12-21",bags:20}];
+    const recs=[
+      {batchId:"batch-02",shedId:"shed-1",date:"2026-12-21",openingBirds:5000,feedReceivedBags:20,feedUsedDayShiftBags:2,feedUsedNightShiftBags:1},
+      {batchId:"batch-02",shedId:"shed-1",date:"2026-12-25",openingBirds:4980,feedUsedBags:2},
+    ];
+    const s=summarizeShedFeed(issues,recs,window);
+    expect(s.inboundBags).toBe(20);
+    expect(s.usedBags).toBe(5);
+    expect(s.remainingBags).toBe(15);
+    expect(s.ledger.map((r:any)=>r.sfClose)).toEqual([17,15]);
+  });
+
+  it("shed feed: other flock issue excluded, received-only still counts", () => {
+    const s=summarizeShedFeed(
+      [{batchId:"batch-01",shedId:"shed-1",date:"2026-12-20",bags:99}],
+      [{batchId:"batch-02",shedId:"shed-1",date:"2026-12-21",openingBirds:5000,feedReceivedBags:10,feedUsedBags:3}],
+      window,
+    );
+    expect(s.remainingBags).toBe(7);
+  });
+
+  it("shed feed: opening, transfer out, future/other-shed issues", () => {
+    const s=summarizeShedFeed(
+      [
+        {shedId:"shed-1",date:"2026-12-19",bags:50},
+        {batchId:"batch-02",shedId:"shed-9",date:"2026-12-21",bags:50},
+        {batchId:"batch-02",shedId:"shed-1",date:"2026-12-26",bags:50},
+        {batchId:"batch-02",shedId:"shed-1",date:"2026-12-22",bags:10},
+      ],
+      [{batchId:"batch-02",shedId:"shed-1",date:"2026-12-22",openingBirds:5000,feedUsedBags:4,feedTransferredOutBags:1}],
+      window, 5,
+    );
+    expect(s.issuedBags).toBe(10);
+    expect(s.remainingBags).toBe(10);
+    expect(summarizeShedFeed([],[],window).remainingBags).toBe(0);
+    expect(summarizeShedFeed(null as any,null as any).ledger).toEqual([]);
   });
 });

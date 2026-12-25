@@ -69,11 +69,12 @@ export function useFeedState({
   const totalFeedNightAll = feedLog.reduce((acc, f) => acc + f.feedNight, 0);
   const totalFeed24hAll = feedLog.reduce((acc, f) => acc + f.usedBags, 0);
   // Badge: latest feed-log close, else SF Open (synced from Daily Entry closing stock)
+  // SF Open is synced from server shared formula (issued - used);
+  // a stale daily closing of 0 must not hide issued bags.
   const currentFeedStock = Math.max(
     0,
-    feedLog[0]?.remainingBags !== undefined
-      ? Number(feedLog[0].remainingBags) || 0
-      : numFeedSfOpen,
+    Number(feedLog[0]?.remainingBags) || 0,
+    numFeedSfOpen,
   );
 
   return {

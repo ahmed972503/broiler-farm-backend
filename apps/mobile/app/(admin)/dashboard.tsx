@@ -251,6 +251,9 @@ export default function AdminDashboardScreen() {
   const feedStocks = Array.isArray(dashboardData?.feedStocks)
     ? dashboardData.feedStocks
     : [];
+  const shedFeedStocks = Array.isArray(dashboardData?.shedFeedStocks)
+    ? dashboardData.shedFeedStocks
+    : [];
 
   if (loading && !dashboardData) {
     return (
@@ -743,6 +746,14 @@ export default function AdminDashboardScreen() {
           );
         })}
       </View>
+
+      {shedFeedStocks.length > 0 && (
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 4 }}>
+          {shedFeedStocks
+            .map((x: any) => `${x.shedName}: ${x.remainingBags} bags`)
+            .join("  •  ")}
+        </Text>
+      )}
 
       {/* ========================================================================= */}
       {/* FARM FEED BRANDS MANAGEMENT (ADMIN CONFIGURES BRANDS FOR WORKERS) */}

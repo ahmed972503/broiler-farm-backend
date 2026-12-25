@@ -6,6 +6,7 @@ import {
   Alert,
   VaccinationTask,
   FeedStock,
+  FeedIssue,
   Expense,
   Sale,
   WeightRecord,
@@ -20,6 +21,7 @@ import {
   sumExpenses,
   summarizeSales,
   summarizeFeedStock,
+  summarizeShedFeed,
   recordMortality,
 } from "@broiler/shared";
 
@@ -65,6 +67,7 @@ export class DashboardController {
         activeBatches,
         allSales,
         trendRecords,
+        allFeedIssues,
       ] = await Promise.all([
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
@@ -100,6 +103,13 @@ export class DashboardController {
         Batch.find({ status: "active" }),
         Sale.find(),
         DailyRecord.find({ date: { $in: past7Dates } }),
+        sheds.length
+          ? FeedIssue.find({
+              shedId: {
+                $in: sheds.map((s: any) => String(s._id || s.id || "")).filter(Boolean),
+              },
+            })
+          : Promise.resolve([]),
       ]);
 
       const batchMap = new Map(
@@ -203,6 +213,18 @@ export class DashboardController {
             lastEntryTime: todayRecord
               ? (todayRecord.updatedAt || todayRecord.createdAt).toISOString()
               : undefined,
+            feedRemainingBags: summarizeShedFeed(
+              allFeedIssues as any[],
+              allRecords,
+              {
+                batchId: String(batch._id || batch.id),
+                shedId: String(shed._id || shed.id || ""),
+                placementDate: batch.placementDate,
+                chicksPlaced: batch.chicksPlaced,
+                ageInDays,
+                todayStr,
+              },
+            ).remainingBags,
             hasEntryToday: !!todayRecord,
             missingEntryWarning: !todayRecord,
           };
@@ -222,6 +244,11 @@ export class DashboardController {
       const feedStocks = [
         { feedType: "feed", ...summarizeFeedStock(rawFeedStocks as any[]) },
       ];
+      const shedFeedStocks = shedCards.map((c: any) => ({
+        shedId: c.shedId,
+        shedName: c.shedName,
+        remainingBags: c.currentBatch?.feedRemainingBags ?? 0,
+      }));
 
       // Financial Quick Summary (fetched in parallel above)
       // Expenses live in TWO places: admin Expense records AND daily
@@ -266,6 +293,7 @@ export class DashboardController {
           },
           pendingVaccinations,
           feedStocks,
+          shedFeedStocks,
           financials: {
             totalExpenses: roundTo(totalExpenses, 2),
             totalSalesRevenue: roundTo(totalSalesRevenue, 2),

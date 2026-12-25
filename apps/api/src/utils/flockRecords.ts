@@ -8,5 +8,6 @@ export {
   filterFlockRecords,
   recordMortality,
   summarizeFlock,
+  summarizeShedFeed,
 } from "@broiler/shared";
 export type { FlockRecordWindow, FlockSummary } from "@broiler/shared";

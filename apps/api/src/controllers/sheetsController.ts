@@ -18,6 +18,7 @@ import {
   buildKharchaRunningTotals,
   calculateMedicineSheetStock,
   roundTo,
+  summarizeShedFeed,
 } from "@broiler/shared";
 import { FeedController } from "./feedController";
 import { recalculateBuyerSaleBalances } from "./saleController";
@@ -628,12 +629,16 @@ export class SheetsController {
           (s: number, r: any) => s + (Number(r.out_bags) || 0),
           0,
         );
-        // Prefer warehouse issues; don't add daily "received" on top (same bags, double-count)
-        const inboundBags = issuedBags > 0 ? issuedBags : receivedOnShed;
-        const estimatedRemainingBags = roundTo(
-          inboundBags - usedBags - transferredOut,
-          1,
-        );
+        const estimatedRemainingBags = summarizeShedFeed(
+          issueRows.map((r: any) => ({ bags: r.bags })),
+          [
+            {
+              feedReceivedBags: receivedOnShed,
+              feedUsedBags: usedBags,
+              feedTransferredOutBags: transferredOut,
+            },
+          ],
+        ).remainingBags;
 
         const latest = latestRec.rows.find((r: any) => r.shed_id === shedId);
         const latestClosing =
@@ -821,10 +826,16 @@ export class SheetsController {
           usedBags: roundTo(usedBags, 1),
           receivedOnShed: roundTo(receivedOnShed, 1),
           transferredOut: roundTo(transferredOut, 1),
-          estimatedRemainingBags: roundTo(
-            issuedBags + receivedOnShed - usedBags - transferredOut,
-            1,
-          ),
+          estimatedRemainingBags: summarizeShedFeed(
+            issueRows.map((r: any) => ({ bags: r.bags })),
+            [
+              {
+                feedReceivedBags: receivedOnShed,
+                feedUsedBags: usedBags,
+                feedTransferredOutBags: transferredOut,
+              },
+            ],
+          ).remainingBags,
           latestClosingFeedStockBags:
             latest?.closing != null && latest.closing !== ""
               ? Number(latest.closing)

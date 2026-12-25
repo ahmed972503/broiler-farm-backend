@@ -89,10 +89,7 @@ export default function ShedFeedStockScreen() {
       ) : null}
 
       {rows.map((s) => {
-        const remaining =
-          s.latestClosingFeedStockBags != null
-            ? s.latestClosingFeedStockBags
-            : s.estimatedRemainingBags;
+        const remaining = s.estimatedRemainingBags;
         const low = Number(remaining) < 20;
         const types = Object.entries(s.byFeedType || {}) as [string, number][];
 

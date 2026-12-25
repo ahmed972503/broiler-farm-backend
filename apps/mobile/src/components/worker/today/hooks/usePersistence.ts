@@ -213,6 +213,19 @@ export function usePersistence({
         const shedRes = await apiFetch(`/api/sheds/${assignedShedId}`, { forceRefresh: true });
         const batch =
           shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+        // Guardrail: issued bags are shed stock. Server shared formula
+        // (summarizeShedFeed) is source of truth for Remaining + ledger
+        // chain; daily closing alone showed 0 with 20 issued bags.
+        const serverFeedRemaining =
+          batch?.feedRemainingBags != null
+            ? Math.max(0, Number(batch.feedRemainingBags) || 0)
+            : null;
+        const serverFeedLedger: any[] = Array.isArray(batch?.feedLedger)
+          ? batch.feedLedger
+          : [];
+        if (serverFeedRemaining != null) {
+          setFeedSfOpen(`${serverFeedRemaining}`);
+        }
         const chicksPlaced = Number(batch?.chicksPlaced) || 0;
         if (chicksPlaced > 0) {
           setInitialPlaced?.(chicksPlaced);
@@ -471,6 +484,7 @@ export function usePersistence({
         }
 
         const feedNeedsHydrate =
+          serverFeedLedger.length > 0 ||
           realFeedLocal.length === 0 ||
           isStaleFeedCache(realFeedLocal, placeISOHydrate) ||
           (placeISOHydrate &&
@@ -531,6 +545,19 @@ export function usePersistence({
             );
           // 1 calendar day = 1 feed row
           const feedDeduped = dedupeByDateKey(feedMapped);
+          if (serverFeedLedger.length > 0) {
+            const byDate = new Map(
+              serverFeedLedger.map((l: any) => [String(l.date).slice(0, 10), l]),
+            );
+            for (const row of feedDeduped) {
+              const l = byDate.get(toDateKey(row.date));
+              if (l) {
+                row.sfOpen = Number(l.sfOpen) || 0;
+                row.receivedBags = Number(l.stockInBags) || 0;
+                row.remainingBags = Number(l.sfClose) || 0;
+              }
+            }
+          }
           if (feedDeduped.length > 0) {
             setFeedLog(feedDeduped);
             await AsyncStorage.setItem(
@@ -560,10 +587,10 @@ export function usePersistence({
               placeISOHydrate,
               todayKey,
             );
-            const stockBags = Math.max(
-              0,
-              Number(latestStock ?? openBags) || 0,
-            );
+            const stockBags =
+              serverFeedRemaining != null
+                ? serverFeedRemaining
+                : Math.max(0, Number(latestStock ?? openBags) || 0);
             setFeedSfOpen(`${stockBags}`);
             await AsyncStorage.setItem(
               `@broiler_farm_daily_closing_stock_${assignedShedId}`,

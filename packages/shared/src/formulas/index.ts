@@ -982,3 +982,95 @@ export function summarizeFeedStock(stocks: any[] = []) {
     ),
   };
 }
+
+/**
+ * THE shed feed remaining. Admin-issued bags are shed stock the moment
+ * they are issued: remaining = opening + inbound - used - transferred
+ * out. Inbound is max(issued, daily stock-in), never their sum: the
+ * worker's daily "stock in" usually records the same bags admin
+ * issued, so adding both double-counts. Reading the latest daily
+ * closing alone showed 0 while 20 issued bags sat in the shed.
+ */
+export function summarizeShedFeed(
+  issues: any[] = [],
+  records: any[] = [],
+  w: FlockRecordWindow = {},
+  openingBags = 0,
+) {
+  const placeKey = w.placementDate ? String(w.placementDate).slice(0, 10) : "";
+  const issueRows = (issues || []).filter((i: any) => {
+    if (!i) return false;
+    const ib = idOf(i.batchId);
+    if (w.batchId && ib && ib !== String(w.batchId)) return false;
+    const is = idOf(i.shedId);
+    if (w.shedId && is && is !== String(w.shedId)) return false;
+    const d = String(i.date || "").slice(0, 10);
+    if (w.todayStr && d && d > w.todayStr) return false;
+    if (!ib && placeKey && d && d < placeKey) return false;
+    return true;
+  });
+  const rows = summarizeFlock(records || [], w).records;
+  const usedOf = (r: any) =>
+    Number(r?.feedUsedBags) ||
+    (Number(r?.feedUsedDayShiftBags) || 0) +
+      (Number(r?.feedUsedNightShiftBags) || 0);
+  const issuedBags = issueRows.reduce((s, i) => s + (Number(i.bags) || 0), 0);
+  const receivedBags = rows.reduce(
+    (s, r) => s + (Number(r.feedReceivedBags) || 0),
+    0,
+  );
+  const usedBags = rows.reduce((s, r) => s + usedOf(r), 0);
+  const transferredOutBags = rows.reduce(
+    (s, r) => s + (Number(r.feedTransferredOutBags) || 0),
+    0,
+  );
+  const inboundBags = Math.max(issuedBags, receivedBags);
+  const remainingBags = Math.max(
+    0,
+    (Number(openingBags) || 0) + inboundBags - usedBags - transferredOutBags,
+  );
+  // Ledger chain: stock-in lands on the date it was issued/recorded.
+  const dates = [
+    ...new Set([
+      ...issueRows.map((i: any) => String(i.date || "").slice(0, 10)),
+      ...rows.map((r: any) => String(r.date || "").slice(0, 10)),
+    ]),
+  ]
+    .filter(Boolean)
+    .sort();
+  let cumIssued = 0;
+  let cumReceived = 0;
+  let prevInbound = 0;
+  let close = Number(openingBags) || 0;
+  const ledger = dates.map((date) => {
+    cumIssued += issueRows
+      .filter((i: any) => String(i.date || "").slice(0, 10) === date)
+      .reduce((s: number, i: any) => s + (Number(i.bags) || 0), 0);
+    const rec = rows.find((r: any) => String(r.date || "").slice(0, 10) === date);
+    cumReceived += Number(rec?.feedReceivedBags) || 0;
+    const inbound = Math.max(cumIssued, cumReceived);
+    const stockInBags = inbound - prevInbound;
+    prevInbound = inbound;
+    const sfOpen = close;
+    const used = rec ? usedOf(rec) : 0;
+    const out = Number(rec?.feedTransferredOutBags) || 0;
+    close = Math.max(0, sfOpen + stockInBags - used - out);
+    return {
+      date,
+      sfOpen: roundTo(sfOpen, 2),
+      stockInBags: roundTo(stockInBags, 2),
+      usedBags: roundTo(used, 2),
+      transferredOutBags: roundTo(out, 2),
+      sfClose: roundTo(close, 2),
+    };
+  });
+  return {
+    issuedBags: roundTo(issuedBags, 2),
+    receivedBags: roundTo(receivedBags, 2),
+    inboundBags: roundTo(inboundBags, 2),
+    usedBags: roundTo(usedBags, 2),
+    transferredOutBags: roundTo(transferredOutBags, 2),
+    remainingBags: roundTo(remainingBags, 2),
+    ledger,
+  };
+}
