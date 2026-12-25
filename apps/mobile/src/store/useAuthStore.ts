@@ -27,6 +27,9 @@ interface AuthState {
   refreshToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** Refresh token rejected: queued data kept, user must log in once. */
+  sessionExpired: boolean;
+  setSessionExpired: (v: boolean) => void;
   setAuth: (
     user: AuthUser,
     token: string,
@@ -42,18 +45,23 @@ export const useAuthStore = create<AuthState>((set) => ({
   refreshToken: null,
   isAuthenticated: false,
   isLoading: true,
+  sessionExpired: false,
+  setSessionExpired: (v: boolean) => set({ sessionExpired: v }),
 
   setAuth: async (user: AuthUser, token: string, refreshToken: string) => {
     try {
-      await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-      await AsyncStorage.setItem(AUTH_TOKEN_KEY, token);
-      await AsyncStorage.setItem(AUTH_REFRESH_KEY, refreshToken);
+      await AsyncStorage.multiSet([
+        [AUTH_USER_KEY, JSON.stringify(user)],
+        [AUTH_TOKEN_KEY, token],
+        [AUTH_REFRESH_KEY, refreshToken],
+      ]);
       set({
         user,
         token,
         refreshToken,
         isAuthenticated: true,
         isLoading: false,
+        sessionExpired: false,
       });
     } catch (err) {
       console.error("Failed to save auth session", err);
@@ -61,6 +69,22 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
+    try {
+      const refresh = useAuthStore.getState().refreshToken;
+      const token = useAuthStore.getState().token;
+      if (refresh && token) {
+        const savedUrl = await AsyncStorage.getItem("@broiler_farm_api_url");
+        const base = (savedUrl || "https://broiler-farm-backend-3g4r-seven.vercel.app").replace(/\/$/, "");
+        await fetch(`${base}/api/auth/logout`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ refreshToken: refresh }),
+        }).catch(() => {});
+      }
+    } catch {}
     try {
       await AsyncStorage.removeItem(AUTH_USER_KEY);
       await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
@@ -72,6 +96,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         refreshToken: null,
         isAuthenticated: false,
         isLoading: false,
+        sessionExpired: false,
       });
     } catch (err) {
       console.error("Logout error", err);

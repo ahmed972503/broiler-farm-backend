@@ -243,6 +243,70 @@ export interface ApiFetchOptions extends RequestInit {
   skipCache?: boolean;
 }
 
+
+/**
+ * Serialized token refresh: concurrent 401s (screens + offline sync)
+ * share ONE refresh request instead of racing rotations against each
+ * other. Returns the new access token, or null when refresh is
+ * impossible (no token / server rejected it / network down).
+ * A rejected refresh token marks the session expired ONCE; queued
+ * offline data is kept and no logout loop is triggered.
+ */
+let refreshInFlight: Promise<string | null> | null = null;
+
+export function refreshSession(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const refreshToken =
+      useAuthStore.getState().refreshToken ||
+      (await AsyncStorage.getItem("@broiler_farm_auth_refresh"));
+    if (!refreshToken) return null;
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.data?.accessToken) {
+        const auth = useAuthStore.getState();
+        if (auth.user) {
+          await auth.setAuth(
+            auth.user,
+            data.data.accessToken,
+            data.data.refreshToken || refreshToken,
+          );
+        }
+        return data.data.accessToken as string;
+      }
+      if (res.status === 401 || res.status === 403) {
+        // Refresh token truly invalid/revoked: ask for one login,
+        // keep local/queued data intact.
+        useAuthStore.getState().setSessionExpired(true);
+      }
+      return null;
+    } catch {
+      // Network down: stay logged in, retry on next request/sync.
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+function accessTokenExpiringSoon(token: string | null): boolean {
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(
+      atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    );
+    return typeof payload.exp === "number" && payload.exp * 1000 < Date.now() + 60_000;
+  } catch {
+    return false;
+  }
+}
+
 async function executeNetworkFetch<T = any>(
   path: string,
   options: RequestInit,
@@ -253,42 +317,23 @@ async function executeNetworkFetch<T = any>(
 
   const res = await fetch(url, { ...options, headers });
 
-  // Handle token expiration / 401
+  // Handle token expiration / 401: one shared refresh, then retry once.
   if (
     res.status === 401 &&
     !path.includes("/auth/login") &&
     !path.includes("/auth/refresh")
   ) {
-    const refreshToken = useAuthStore.getState().refreshToken;
-    if (refreshToken) {
-      try {
-        const refreshRes = await fetch(`${baseUrl}/api/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refreshToken }),
-        });
-        const refreshData = await refreshRes.json();
-        if (refreshData.success && refreshData.data?.accessToken) {
-          // Server rotates the refresh token on every refresh: persist
-          // the new one, otherwise the stored token is already invalid
-          // and the next 401 (e.g. offline sync) cannot recover.
-          const auth = useAuthStore.getState();
-          if (auth.user) {
-            await auth.setAuth(
-              auth.user,
-              refreshData.data.accessToken,
-              refreshData.data.refreshToken || refreshToken,
-            );
-          }
-          headers.Authorization = `Bearer ${refreshData.data.accessToken}`;
-          // Retry original request with fresh token
-          const retryRes = await fetch(url, { ...options, headers });
-          const retryData = await retryRes.json();
-          return retryData;
-        }
-      } catch {
-        useAuthStore.getState().logout();
-      }
+    const nextAccess = await refreshSession();
+    if (nextAccess) {
+      headers.Authorization = `Bearer ${nextAccess}`;
+      const retryRes = await fetch(url, { ...options, headers });
+      return retryRes.json();
+    }
+    if (useAuthStore.getState().sessionExpired) {
+      return {
+        success: false,
+        error: "Session khatam ho gaya hai — ek dafa dobara login karein.",
+      };
     }
   }
 
@@ -360,6 +405,16 @@ export async function apiFetch<T = any>(
       // Return cached data immediately so UI switches instantaneously
       return { success: true, data: cached.data as T };
     }
+  }
+
+  // Proactive refresh so an expired access token never surfaces as 401
+  if (
+    token &&
+    accessTokenExpiringSoon(token) &&
+    !normPath.includes("/auth/")
+  ) {
+    const nextAccess = await refreshSession();
+    if (nextAccess) headers.Authorization = `Bearer ${nextAccess}`;
   }
 
   // 2. Network Fetch if not in cache or if a mutation

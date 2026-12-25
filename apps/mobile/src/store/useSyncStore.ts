@@ -1,8 +1,8 @@
 import { create } from "zustand";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { OfflineStore } from "../db/offlineStore";
 import { SyncPacket, SyncResponse, SyncItemResult } from "@broiler/shared";
 import { useAuthStore } from "./useAuthStore";
+import { refreshSession } from "../api/client";
 
 interface SyncState {
   isSyncing: boolean;
@@ -63,53 +63,28 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         body: JSON.stringify(packet),
       });
 
-      // One refresh retry on expired access token (mirrors apiFetch)
+      // One shared refresh retry on expired access token (mirrors apiFetch)
       if (res.status === 401) {
-        const refresh =
-          useAuthStore.getState().refreshToken ||
-          (await AsyncStorage.getItem("@broiler_farm_auth_refresh"));
-        if (refresh) {
-          const refreshRes = await fetch(`${apiBaseUrl}/api/auth/refresh`, {
+        const nextAccess = await refreshSession();
+        if (nextAccess) {
+          accessToken = nextAccess;
+          res = await fetch(`${apiBaseUrl}/api/sync`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refreshToken: refresh }),
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify(packet),
           });
-          if (refreshRes.ok) {
-            const refreshJson = await refreshRes.json();
-            const nextAccess =
-              refreshJson?.data?.accessToken || refreshJson?.accessToken;
-            const nextRefresh =
-              refreshJson?.data?.refreshToken || refreshJson?.refreshToken;
-            if (nextAccess) {
-              accessToken = nextAccess;
-              const auth = useAuthStore.getState();
-              if (auth.user) {
-                await auth.setAuth(
-                  auth.user,
-                  nextAccess,
-                  nextRefresh || refresh,
-                );
-              } else {
-                await AsyncStorage.setItem(
-                  "@broiler_farm_auth_token",
-                  nextAccess,
-                );
-              }
-              res = await fetch(`${apiBaseUrl}/api/sync`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${accessToken}`,
-                },
-                body: JSON.stringify(packet),
-              });
-            }
-          }
         }
       }
 
       if (!res.ok) {
-        throw new Error(`Sync failed with HTTP ${res.status}`);
+        throw new Error(
+          res.status === 401 && useAuthStore.getState().sessionExpired
+            ? "Session khatam — ek dafa dobara login karein, entry mehfooz hai"
+            : `Sync failed with HTTP ${res.status}`,
+        );
       }
 
       const data: SyncResponse = await res.json();

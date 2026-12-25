@@ -6,6 +6,14 @@ import { config } from "../config";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { NeonUserRepository } from "../config/postgres";
+import {
+  addSession,
+  rotateSession,
+  removeSession,
+} from "../services/refreshSessions";
+
+const refreshExpiryMs = () =>
+  Date.now() + Number(config.jwtRefreshExpiresIn) * 1000;
 
 export class AuthController {
   static async login(req: Request, res: Response): Promise<void> {
@@ -39,12 +47,15 @@ export class AuthController {
         );
 
         const refreshToken = jwt.sign(
-          { userId: neonUser.id },
+          { userId: neonUser.id, nonce: Date.now() + Math.random() },
           config.jwtRefreshSecret,
           { expiresIn: config.jwtRefreshExpiresIn as any }
         );
 
-        await NeonUserRepository.updateRefreshToken(neonUser.id, refreshToken);
+        await NeonUserRepository.updateRefreshToken(
+          neonUser.id,
+          addSession(neonUser.refreshToken, refreshToken, refreshExpiryMs()),
+        );
 
         res.json({
           success: true,
@@ -97,12 +108,12 @@ export class AuthController {
       );
 
       const refreshToken = jwt.sign(
-        { userId: user._id },
+        { userId: user._id, nonce: Date.now() + Math.random() },
         config.jwtRefreshSecret,
         { expiresIn: config.jwtRefreshExpiresIn as any }
       );
 
-      user.refreshToken = refreshToken;
+      user.refreshToken = addSession(user.refreshToken, refreshToken, refreshExpiryMs());
       await user.save();
 
       let shedInfo = null;
@@ -158,7 +169,7 @@ export class AuthController {
       // 1. Check Neon PostgreSQL
       const neonUser = await NeonUserRepository.findById(decoded.userId);
       if (neonUser) {
-        if (!neonUser.isActive || neonUser.refreshToken !== refreshToken) {
+        if (!neonUser.isActive) {
           res
             .status(401)
             .json({ success: false, error: "Invalid or revoked refresh token" });
@@ -177,7 +188,19 @@ export class AuthController {
           { expiresIn: config.jwtRefreshExpiresIn as any }
         );
 
-        await NeonUserRepository.updateRefreshToken(neonUser.id, newRefreshToken);
+        const rotated = rotateSession(
+          neonUser.refreshToken,
+          refreshToken,
+          newRefreshToken,
+          refreshExpiryMs(),
+        );
+        if (!rotated) {
+          res
+            .status(401)
+            .json({ success: false, error: "Invalid or revoked refresh token" });
+          return;
+        }
+        await NeonUserRepository.updateRefreshToken(neonUser.id, rotated);
 
         res.json({
           success: true,
@@ -191,7 +214,7 @@ export class AuthController {
 
       // 2. NeonModel query
       const user = await User.findById(decoded.userId);
-      if (!user || user.refreshToken !== refreshToken || !user.isActive) {
+      if (!user || !user.isActive) {
         res
           .status(401)
           .json({ success: false, error: "Invalid or revoked refresh token" });
@@ -210,7 +233,19 @@ export class AuthController {
         { expiresIn: config.jwtRefreshExpiresIn as any }
       );
 
-      user.refreshToken = newRefreshToken;
+      const rotatedFallback = rotateSession(
+        user.refreshToken,
+        refreshToken,
+        newRefreshToken,
+        refreshExpiryMs(),
+      );
+      if (!rotatedFallback) {
+        res
+          .status(401)
+          .json({ success: false, error: "Invalid or revoked refresh token" });
+        return;
+      }
+      user.refreshToken = rotatedFallback;
       await user.save();
 
       res.json({
@@ -229,11 +264,21 @@ export class AuthController {
     try {
       if (req.user) {
         const id = req.user.id || req.user._id;
+        const presented = (req.body && req.body.refreshToken) || null;
         if (id) {
-          await NeonUserRepository.updateRefreshToken(id.toString(), null);
+          const neonUser = await NeonUserRepository.findById(id.toString());
+          if (neonUser) {
+            await NeonUserRepository.updateRefreshToken(
+              id.toString(),
+              // No token supplied (old client): revoke all sessions.
+              presented ? removeSession(neonUser.refreshToken, presented) : null,
+            );
+          }
         }
         if (req.user.save) {
-          req.user.refreshToken = null;
+          req.user.refreshToken = presented
+            ? removeSession(req.user.refreshToken, presented)
+            : null;
           await req.user.save();
         }
       }
