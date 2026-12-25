@@ -54,6 +54,7 @@ export interface ChoozaEntry {
   es?: string | number;
   deathReason: string;
   remainingBirds: number;
+  liftedBirds?: number;
 }
 
 export interface DoctorContactItem {

@@ -205,7 +205,7 @@ export function usePersistence({
           setFeedSfOpen(dailyClose);
         }
 
-        const shedRes = await apiFetch(`/api/sheds/${assignedShedId}`);
+        const shedRes = await apiFetch(`/api/sheds/${assignedShedId}`, { forceRefresh: true });
         const batch =
           shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
         const chicksPlaced = Number(batch?.chicksPlaced) || 0;
@@ -275,10 +275,12 @@ export function usePersistence({
         if (activeBatchId) {
           setActiveBatchId?.(activeBatchId);
         }
-        const dailyUrl = activeBatchId
-          ? `/api/daily-records?batchId=${encodeURIComponent(activeBatchId)}`
-          : `/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`;
-        const dailyRes = await apiFetch(dailyUrl);
+        // Same source as Daily register (shedId) + forceRefresh: batchId
+        // query + stale SWR cache made Today ledger miss entries Daily
+        // showed (25-Dec chooza). Placement filter below keeps old-flock
+        // rows out.
+        const dailyUrl = `/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`;
+        const dailyRes = await apiFetch(dailyUrl, { forceRefresh: true });
         const rawDailyAll = Array.isArray(dailyRes?.data)
           ? dailyRes.data
           : Array.isArray(dailyRes?.data?.records)
@@ -291,10 +293,10 @@ export function usePersistence({
 
         const rawDaily = rawDailyAll.filter((r: any) => {
           if (!r || (r.date == null && r.openingBirds == null)) return false;
-          const rid = String(
-            r.batchId?.id || r.batchId?._id || r.batchId || "",
-          );
-          if (activeBatchId && rid && rid !== activeBatchId) return false;
+          // Do NOT drop on batchId mismatch: a record saved under a
+          // stale/null batchId still belongs to this shed's flock when
+          // dated on/after placement (checked next). Daily register
+          // shows it; Today ledger must too.
           const dateISO = String(r.date || "").slice(0, 10);
           if (placeISOChooza && dateISO && dateISO < placeISOChooza) {
             return false;
@@ -378,13 +380,44 @@ export function usePersistence({
                 deathReason:
                   r.mortalityDayCause || r.deathReason || "Normal",
                 remainingBirds: close,
+                liftedBirds: Number(r.liftedBirds) || 0,
               } as ChoozaEntry;
             })
             .sort((a: ChoozaEntry, b: ChoozaEntry) =>
               toDateKey(b.date).localeCompare(toDateKey(a.date)),
             );
+          // Merge locally-saved rows not yet on server (offline save)
+          try {
+            const localRaw = await AsyncStorage.getItem(STORAGE_KEY_CHOOZA);
+            const localRows = localRaw ? JSON.parse(localRaw) : [];
+            if (Array.isArray(localRows)) {
+              const serverKeys = new Set(mapped.map((m) => toDateKey(m.date)));
+              for (const row of localRows) {
+                const k = toDateKey(String(row?.date || ""));
+                if (!k || serverKeys.has(k)) continue;
+                if (placeISOChooza && k < placeISOChooza) continue;
+                if (chicksPlaced > 0 && Number(row?.chicksPlaced) > chicksPlaced) continue;
+                mapped.push(row as ChoozaEntry);
+              }
+            }
+          } catch { /* ignore */ }
+          // Recompute opening/remaining chain: placed - mortality -
+          // lifted (culls not deducted), so stale stored closingBirds
+          // cannot make live birds disagree with ledger totals.
+          if (chicksPlaced > 0) {
+            const asc = [...mapped].sort((a,b)=>toDateKey(a.date).localeCompare(toDateKey(b.date)));
+            let cumMort = 0; let cumLifted = 0;
+            for (const row of asc) {
+              row.chicksPlaced = Math.max(0, chicksPlaced - cumMort - cumLifted);
+              cumMort += Number(row.totalMort24h) || 0;
+              cumLifted += Number((row as any).liftedBirds) || 0;
+              row.remainingBirds = Math.max(0, chicksPlaced - cumMort - cumLifted);
+            }
+          }
           // 1 calendar day = 1 chooza row
-          const mappedDeduped = dedupeByDateKey(mapped);
+          const mappedDeduped = dedupeByDateKey(
+            [...mapped].sort((a,b)=>toDateKey(b.date).localeCompare(toDateKey(a.date))),
+          );
           if (mappedDeduped.length > 0) {
             const mapped = mappedDeduped;
             setChoozaLog(mapped);

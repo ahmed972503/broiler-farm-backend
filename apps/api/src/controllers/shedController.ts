@@ -22,12 +22,16 @@ export class ShedController {
         .map((s) => String(s.currentBatchId || ""))
         .filter(Boolean);
 
-      const [batches, allRecords] = await Promise.all([
+      const shedIds = neonSheds.map((s) => String(s.id || (s as any)._id || "")).filter(Boolean);
+      const [batches, allRecords, shedRecords] = await Promise.all([
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
           : Promise.resolve([]),
         batchIds.length
           ? DailyRecord.find({ batchId: { $in: batchIds } })
+          : Promise.resolve([]),
+        shedIds.length
+          ? DailyRecord.find({ shedId: { $in: shedIds } })
           : Promise.resolve([]),
       ]);
 
@@ -55,8 +59,17 @@ export class ShedController {
             ) + 1,
           );
 
-          const records =
+          const batchRecs =
             recordsByBatch.get(String(batch._id || batch.id)) || [];
+          const placeKey = String(batch.placementDate || "").slice(0, 10);
+          const byDate = new Map<string, any>();
+          for (const r of shedRecords as any[]) {
+            const rs = String(r.shedId?.id || r.shedId?._id || r.shedId || "");
+            const k = String(r.date || "").slice(0, 10);
+            if (rs === String(shed.id || (shed as any)._id || "") && k && (!placeKey || k >= placeKey)) byDate.set(k, r);
+          }
+          for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
+          const records = [...byDate.values()];
           // Only count through "today" so Day N matches Day-1→N ledger (ignore future seed rows)
           const throughToday = records.filter(
             (r: any) =>
@@ -126,7 +139,21 @@ export class ShedController {
                 (today.getTime() - placement.getTime()) / (1000 * 60 * 60 * 24),
               ) + 1,
             );
-            const records = await DailyRecord.find({ batchId: batch._id || batch.id });
+            const batchRecords = await DailyRecord.find({ batchId: batch._id || batch.id });
+            // Include shed records dated on/after placement even if
+            // saved under stale/null batchId — Daily register shows
+            // them, live birds must count them too.
+            const shedRecords = await DailyRecord.find({ shedId: req.params.id });
+            const placeKey = String(batch.placementDate || "").slice(0, 10);
+            const byDate = new Map<string, any>();
+            for (const r of shedRecords as any[]) {
+              const k = String(r.date || "").slice(0, 10);
+              if (k && (!placeKey || k >= placeKey)) byDate.set(k, r);
+            }
+            for (const r of batchRecords as any[]) {
+              byDate.set(String(r.date || "").slice(0, 10), r);
+            }
+            const records = [...byDate.values()];
             const todayStr = new Date().toISOString().slice(0, 10);
             // Day 1 → today only (same window worker Today ledger uses)
             const throughToday = records.filter(

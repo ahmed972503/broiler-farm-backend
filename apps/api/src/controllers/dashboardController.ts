@@ -50,6 +50,7 @@ export class DashboardController {
       const [
         batches,
         allDailyForBatches,
+        allDailyForSheds,
         allWeights,
         alerts,
         pendingVaccinations,
@@ -63,6 +64,13 @@ export class DashboardController {
           : Promise.resolve([]),
         batchIds.length
           ? DailyRecord.find({ batchId: { $in: batchIds } })
+          : Promise.resolve([]),
+        sheds.length
+          ? DailyRecord.find({
+              shedId: {
+                $in: sheds.map((s: any) => String(s._id || s.id || "")).filter(Boolean),
+              },
+            })
           : Promise.resolve([]),
         batchIds.length
           ? WeightRecord.find({ batchId: { $in: batchIds } }).sort({
@@ -120,7 +128,16 @@ export class DashboardController {
             ) + 1,
           );
 
-          const allRecords = recordsByBatch.get(String(batch._id || batch.id)) || [];
+          const batchRecs = recordsByBatch.get(String(batch._id || batch.id)) || [];
+          const placeKey = String(batch.placementDate || "").slice(0, 10);
+          const byDate = new Map<string, any>();
+          for (const r of allDailyForSheds as any[]) {
+            const rs = String(r.shedId?.id || r.shedId?._id || r.shedId || "");
+            const k = String(r.date || "").slice(0, 10);
+            if (rs === String(shed._id || shed.id || "") && k && (!placeKey || k >= placeKey)) byDate.set(k, r);
+          }
+          for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
+          const allRecords = [...byDate.values()];
           const throughToday = allRecords.filter(
             (r: any) =>
               String(r.date || "").slice(0, 10) <= todayStr &&
