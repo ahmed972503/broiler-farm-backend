@@ -22,6 +22,11 @@ import {
   FeedBrandItem,
 } from "../../../../services/feedBrandService";
 import { apiFetch } from "../../../../api/client";
+import {
+  isFlockRecord,
+  recordMortality,
+  calculateBirdsRemaining,
+} from "@broiler/shared";
 
 export interface UsePersistenceParams {
   assignedShedId: string;
@@ -291,27 +296,18 @@ export function usePersistence({
           ? String(batch.placementDate).slice(0, 10)
           : null;
 
-        const rawDaily = rawDailyAll.filter((r: any) => {
-          if (!r || (r.date == null && r.openingBirds == null)) return false;
-          // Do NOT drop on batchId mismatch: a record saved under a
-          // stale/null batchId still belongs to this shed's flock when
-          // dated on/after placement (checked next). Daily register
-          // shows it; Today ledger must too.
-          const dateISO = String(r.date || "").slice(0, 10);
-          if (placeISOChooza && dateISO && dateISO < placeISOChooza) {
-            return false;
-          }
-          // Drop wrong-flock rows (e.g. 8000 open on a 5500 placement)
-          const open = Number(r.openingBirds);
-          if (
-            chicksPlaced > 0 &&
-            Number.isFinite(open) &&
-            open > chicksPlaced
-          ) {
-            return false;
-          }
-          return true;
-        });
+        // Guardrail: shared flock-identity rule, same as admin.
+        const rawDaily = rawDailyAll.filter(
+          (r: any) =>
+            r &&
+            (r.date != null || r.openingBirds != null) &&
+            isFlockRecord(r, {
+              batchId: activeBatchId || undefined,
+              shedId: assignedShedId,
+              placementDate: placeISOChooza || undefined,
+              chicksPlaced,
+            }),
+        );
 
         // Wipe any stale local chooza that belongs to another flock (8000 vs 5500)
         try {
@@ -343,10 +339,7 @@ export function usePersistence({
               const dateISO = String(r.date || "").slice(0, 10);
               const mortDay = Number(r.mortalityDayShift) || 0;
               const mortNight = Number(r.mortalityNightShift) || 0;
-              const mort24 =
-                Number(r.mortality24h) ||
-                Number(r.mortalityCount) ||
-                mortDay + mortNight;
+              const mort24 = recordMortality(r);
               const open = Math.min(
                 chicksPlaced > 0 ? chicksPlaced : Number.MAX_SAFE_INTEGER,
                 Number(r.openingBirds) ||
@@ -408,10 +401,10 @@ export function usePersistence({
             const asc = [...mapped].sort((a,b)=>toDateKey(a.date).localeCompare(toDateKey(b.date)));
             let cumMort = 0; let cumLifted = 0;
             for (const row of asc) {
-              row.chicksPlaced = Math.max(0, chicksPlaced - cumMort - cumLifted);
+              row.chicksPlaced = calculateBirdsRemaining(chicksPlaced, cumMort, 0, cumLifted);
               cumMort += Number(row.totalMort24h) || 0;
               cumLifted += Number((row as any).liftedBirds) || 0;
-              row.remainingBirds = Math.max(0, chicksPlaced - cumMort - cumLifted);
+              row.remainingBirds = calculateBirdsRemaining(chicksPlaced, cumMort, 0, cumLifted);
             }
           }
           // 1 calendar day = 1 chooza row

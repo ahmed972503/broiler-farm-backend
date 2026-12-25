@@ -5,6 +5,8 @@ import {
   roundTo,
   calculateLiftingBirds,
   reconcileLiftingConsistency,
+  calculateBirdsRemaining,
+  recordMortality,
 } from "@broiler/shared";
 import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
@@ -288,7 +290,7 @@ export class SaleController {
         Sale.find({ batchId }),
       ]);
       const totalMortality = dailyRecords.reduce(
-        (sum, r) => sum + (r.mortality24h || r.mortalityCount || 0),
+        (sum, r) => sum + recordMortality(r),
         0,
       );
       const totalCulls = dailyRecords.reduce(
@@ -305,9 +307,11 @@ export class SaleController {
       // Same formula everywhere: placed - mortality - lifted,
       // culls not deducted. Stored closingBirds may predate the rule.
       void totalCulls;
-      const reportedRemaining = Math.max(
-        0,
-        batch.chicksPlaced - totalMortality - totalLifted,
+      const reportedRemaining = calculateBirdsRemaining(
+        batch.chicksPlaced,
+        totalMortality,
+        totalCulls,
+        totalLifted,
       );
 
       const reconciliation = reconcileLiftingConsistency(

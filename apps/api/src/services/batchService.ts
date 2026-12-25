@@ -7,6 +7,7 @@ import {
   VaccinationTemplate,
   VaccinationTask,
   IBatch,
+  DailyKharchaEntry,
 } from "../models";
 import {
   calculateBirdsRemaining,
@@ -17,6 +18,7 @@ import {
   calculateLivabilityPercent,
   calculateEPEF,
   roundTo,
+  sumExpenses,
   BatchCloseSummary,
 } from "@broiler/shared";
 import { logAuditEvent } from "./auditService";
@@ -232,7 +234,7 @@ export class BatchService {
     // 1. Gather all Daily Records
     const dailyRecords = filterFlockRecords(
       await DailyRecord.find({ batchId: batch._id }),
-      { placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+      { batchId: String(batch._id || (batch as any).id || ""), placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
     );
     const totalMortality =
       dailyRecords.reduce((sum, r) => sum + recordMortality(r), 0) +
@@ -270,7 +272,8 @@ export class BatchService {
           e.category !== "medicine",
       )
       .reduce((sum, e) => sum + e.amount, 0);
-    const totalBatchCost = expenses.reduce((sum, e) => sum + e.amount, 0);
+    const kharcha = await DailyKharchaEntry.find({ batchId: batch._id });
+    const totalBatchCost = sumExpenses(expenses as any[], kharcha as any[]);
 
     // 4. Calculate Final Age in Days
     const placementDate = new Date(batch.placementDate);

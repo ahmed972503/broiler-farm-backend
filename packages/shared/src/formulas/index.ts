@@ -766,3 +766,219 @@ export function calculateFeedPartyLedger(
 
   return result.sort((a, b) => a.partyName.localeCompare(b.partyName));
 }
+
+/* =====================================================================
+ * STRICT GUARDRAILS — one formula, one place (owner decision 2026-12-25)
+ * Every screen (admin, worker, dashboard, reports) MUST derive birds,
+ * mortality, expenses, sales and feed stock through these functions.
+ * Do not re-derive inline: that is how admin showed 4,940 while the
+ * worker showed 4,960, and dashboard expenses showed Rs 0.
+ * ===================================================================== */
+
+export interface FlockRecordWindow {
+  /** Strict flock identity: records carrying a different batchId never count. */
+  batchId?: string | null;
+  shedId?: string | null;
+  placementDate?: string | Date | null;
+  chicksPlaced?: number | null;
+  ageInDays?: number | null;
+  todayStr?: string;
+}
+
+const idOf = (v: any): string =>
+  String(v?.id || v?._id || v || "").trim();
+
+/**
+ * Which daily records belong to a flock. Identity first: a record with
+ * a batchId different from the flock's batchId is an old/other flock's
+ * entry and NEVER counts, whatever its date. Legacy records without a
+ * batchId fall back to placement-date / age / opening-birds checks
+ * (an openingBirds above this flock's placed count is an old flock row).
+ */
+export function isFlockRecord(r: any, w: FlockRecordWindow): boolean {
+  if (!r) return false;
+  const recBatch = idOf(r.batchId);
+  if (w.batchId && recBatch && recBatch !== String(w.batchId)) {
+    // A different batchId is an old/other flock UNLESS it is a legacy
+    // stale-id entry of THIS flock: dated on/after placement with an
+    // opening count this flock could actually have. (Sync now repoints
+    // entries to the active batch, so new entries are strict; the
+    // 25-Dec entry carried a stale id yet belongs to this flock,
+    // while the 20-Dec old-flock row opens above placed and is out.)
+    const dateKey0 = String(r.date || "").slice(0, 10);
+    const placeKey0 = w.placementDate
+      ? String(w.placementDate).slice(0, 10)
+      : "";
+    const placed0 = Number(w.chicksPlaced) || 0;
+    const opening0 = Number(r.openingBirds);
+    const staleIdCurrentFlock =
+      (!placeKey0 || !dateKey0 || dateKey0 >= placeKey0) &&
+      !(placed0 > 0 && Number.isFinite(opening0) && opening0 > placed0);
+    if (!staleIdCurrentFlock) return false;
+  }
+  const recShed = idOf(r.shedId);
+  if (w.shedId && recShed && recShed !== String(w.shedId)) return false;
+  const dateKey = String(r.date || "").slice(0, 10);
+  const placeKey = w.placementDate
+    ? String(w.placementDate).slice(0, 10)
+    : "";
+  if (placeKey && dateKey && dateKey < placeKey) return false;
+  if (w.todayStr && dateKey && dateKey > w.todayStr) return false;
+  if (
+    w.ageInDays != null &&
+    r.ageInDays != null &&
+    Number(r.ageInDays) > Number(w.ageInDays)
+  ) {
+    return false;
+  }
+  const placed = Number(w.chicksPlaced) || 0;
+  const opening = Number(r.openingBirds);
+  if (placed > 0 && Number.isFinite(opening) && opening > placed) {
+    return false;
+  }
+  return true;
+}
+
+export function filterFlockRecords<T>(records: T[], w: FlockRecordWindow): T[] {
+  return (records || []).filter((r) => isFlockRecord(r, w));
+}
+
+/**
+ * One day's mortality. mortalityCount and mortality24h are the SAME
+ * day+night total (sync/controller set both) — never add them, and
+ * never add day+night on top of a stored total.
+ */
+export function recordMortality(r: any): number {
+  const total = Number(r?.mortalityCount) || Number(r?.mortality24h) || 0;
+  if (total > 0) return total;
+  return (
+    (Number(r?.mortalityDayShift) || 0) +
+    (Number(r?.mortalityNightShift) || 0)
+  );
+}
+
+export interface FlockSummary {
+  records: any[];
+  totalMortality: number;
+  totalCulls: number;
+  totalLifted: number;
+  totalFeedKg: number;
+  liveBirds: number;
+}
+
+/**
+ * THE flock summary. One row per calendar day (duplicates merged by
+ * keeping the most complete row), old-flock rows excluded, live birds
+ * = placed - mortality - lifted (culls NOT deducted).
+ */
+export function summarizeFlock(
+  records: any[],
+  w: FlockRecordWindow,
+): FlockSummary {
+  const byDate = new Map<string, any>();
+  for (const r of filterFlockRecords(records || [], w)) {
+    const k = String(r.date || "").slice(0, 10) || idOf(r);
+    const prev = byDate.get(k);
+    if (!prev) {
+      byDate.set(k, r);
+      continue;
+    }
+    const score = (x: any) =>
+      recordMortality(x) +
+      (Number(x.feedUsedKg) || 0) +
+      (Number(x.liftedBirds) || 0);
+    const newer =
+      String(r.updatedAt || "") >= String(prev.updatedAt || "");
+    if (score(r) > score(prev) || (score(r) === score(prev) && newer)) {
+      byDate.set(k, r);
+    }
+  }
+  const rows = [...byDate.values()].sort((a, b) =>
+    String(a.date || "").localeCompare(String(b.date || "")),
+  );
+  const totalMortality = rows.reduce((s, r) => s + recordMortality(r), 0);
+  const totalCulls = rows.reduce((s, r) => s + (Number(r.culls) || 0), 0);
+  const totalLifted = rows.reduce(
+    (s, r) => s + (Number(r.liftedBirds) || 0),
+    0,
+  );
+  const totalFeedKg = rows.reduce(
+    (s, r) => s + (Number(r.feedUsedKg) || 0),
+    0,
+  );
+  return {
+    records: rows,
+    totalMortality,
+    totalCulls,
+    totalLifted,
+    totalFeedKg,
+    liveBirds: calculateBirdsRemaining(
+      Number(w.chicksPlaced) || 0,
+      totalMortality,
+      totalCulls,
+      totalLifted,
+    ),
+  };
+}
+
+/**
+ * THE expenses total. Expenses live in two stores (admin Expense +
+ * daily kharcha entries); every total MUST go through here so no
+ * screen counts only one store again. Dedupes by store+id.
+ */
+export function sumExpenses(
+  adminExpenses: any[] = [],
+  kharchaEntries: any[] = [],
+): number {
+  const seen = new Set<string>();
+  let total = 0;
+  const add = (rows: any[], store: string) => {
+    for (const e of rows || []) {
+      const id = idOf(e);
+      const key = id ? `${store}:${id}` : "";
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      const amt = Number(e?.amount);
+      if (Number.isFinite(amt)) total += amt;
+    }
+  };
+  add(adminExpenses, "expense");
+  add(kharchaEntries, "kharcha");
+  return roundTo(total, 2);
+}
+
+/** THE sales summary: revenue, cash received, receivables. */
+export function summarizeSales(sales: any[] = []) {
+  let revenue = 0;
+  let cashReceived = 0;
+  let receivables = 0;
+  for (const s of sales || []) {
+    const total = Number(s?.totalAmount) || 0;
+    const paid = Number(s?.amountPaid) || 0;
+    revenue += total;
+    cashReceived += paid;
+    receivables +=
+      s?.balanceAmount != null
+        ? Number(s.balanceAmount) || 0
+        : Math.max(0, total - paid);
+  }
+  return {
+    revenue: roundTo(revenue, 2),
+    cashReceived: roundTo(cashReceived, 2),
+    receivables: roundTo(receivables, 2),
+  };
+}
+
+/** THE feed stock: one single stock, bags + kg across stock rows. */
+export function summarizeFeedStock(stocks: any[] = []) {
+  return {
+    currentBags: roundTo(
+      (stocks || []).reduce((s, st) => s + (Number(st?.currentBags) || 0), 0),
+      2,
+    ),
+    currentKg: roundTo(
+      (stocks || []).reduce((s, st) => s + (Number(st?.currentKg) || 0), 0),
+      2,
+    ),
+  };
+}

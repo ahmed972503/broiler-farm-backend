@@ -11,6 +11,7 @@ import {
   StaffAdvance,
   WeightRecord,
   FarmSettings,
+  DailyKharchaEntry,
 } from "../models";
 import {
   calculateBirdsRemaining,
@@ -26,6 +27,7 @@ import {
   calculateLivabilityPercent,
   calculateEPEF,
   roundTo,
+  sumExpenses,
   calculateStaffWage,
   TARGET_WEIGHTS_BY_DAY,
   WeeklyFlockSummaryRow,
@@ -42,13 +44,14 @@ export class ReportService {
 
     const dailyRecords = filterFlockRecords(
       await DailyRecord.find({ batchId }).sort({ date: 1 }),
-      { placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+      { batchId: String(batch._id || (batch as any).id || ""), placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
     );
     const weightRecords = await WeightRecord.find({ batchId }).sort({
       ageInDays: 1,
     });
     const sales = await Sale.find({ batchId }).sort({ date: 1 });
     const expenses = await Expense.find({ batchId }).sort({ date: 1 });
+    const kharcha = await DailyKharchaEntry.find({ batchId });
 
     const totalMortality = dailyRecords.reduce((sum, r) => sum + recordMortality(r), 0);
     const totalCulls = dailyRecords.reduce((sum, r) => sum + r.culls, 0);
@@ -59,7 +62,7 @@ export class ReportService {
       0,
     );
     const totalSalesRevenue = sales.reduce((sum, s) => sum + s.totalAmount, 0);
-    const totalBatchCost = expenses.reduce((sum, e) => sum + e.amount, 0);
+    const totalBatchCost = sumExpenses(expenses as any[], kharcha as any[]);
 
     const birdsRemaining = calculateBirdsRemaining(
       batch.chicksPlaced,
@@ -145,7 +148,7 @@ export class ReportService {
     for (const batch of batches) {
       const records = filterFlockRecords(
         await DailyRecord.find({ batchId: batch._id }),
-        { placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
+        { batchId: String(batch._id || (batch as any).id || ""), placementDate: batch.placementDate, chicksPlaced: batch.chicksPlaced },
       );
       const weights = await WeightRecord.find({ batchId: batch._id })
         .sort({ ageInDays: -1 })

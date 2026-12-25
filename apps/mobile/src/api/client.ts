@@ -23,15 +23,38 @@ function normalizePath(p: string): string {
   return p.startsWith("/") ? p : `/${p}`;
 }
 
+/**
+ * Guardrail: an EMPTY dashboard/sheds payload is never trusted from
+ * cache. A stale empty response once stuck as "Rs 0 / 0 sheds" while
+ * real data existed; empty results must always re-fetch fresh.
+ */
+export function isEmptyGuardedPayload(path: string, data: any): boolean {
+  const norm = normalizePath(path);
+  if (!data) return true;
+  if (norm.startsWith("/api/dashboard")) {
+    return !Array.isArray(data.sheds) || data.sheds.length === 0;
+  }
+  if (norm === "/api/sheds") {
+    return !Array.isArray(data) || data.length === 0;
+  }
+  return false;
+}
+
 export function getCachedApiData<T = any>(path: string): T | null {
   const norm = normalizePath(path);
   const entry = memoryCache.get(norm);
   if (!entry) return null;
+  if (isEmptyGuardedPayload(norm, entry.data)) return null;
   return entry.data as T;
 }
 
 export function setCachedApiData(path: string, data: any) {
   const norm = normalizePath(path);
+  if (isEmptyGuardedPayload(norm, data)) {
+    memoryCache.delete(norm);
+    AsyncStorage.removeItem(`${CACHE_STORAGE_PREFIX}${norm}`).catch(() => {});
+    return;
+  }
   memoryCache.set(norm, { data, timestamp: Date.now() });
   try {
     AsyncStorage.setItem(
@@ -386,7 +409,7 @@ export async function apiFetch<T = any>(
   // 1. GET requests: Client-Side Cache & Stale-While-Revalidate
   if (isGet && !options.skipCache && !options.forceRefresh) {
     const cached = memoryCache.get(normPath);
-    if (cached) {
+    if (cached && !isEmptyGuardedPayload(normPath, cached.data)) {
       const isFresh = Date.now() - cached.timestamp < DEFAULT_STALE_TIME_MS;
       if (isFresh && !options.forceRefresh) {
         // Instant 0ms return from memory cache

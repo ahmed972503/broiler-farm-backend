@@ -1,0 +1,95 @@
+import {
+  summarizeFlock,
+  recordMortality,
+  isFlockRecord,
+  sumExpenses,
+  summarizeSales,
+  summarizeFeedStock,
+} from "./index";
+
+/**
+ * Strict guardrail invariants (2026-12-25). These encode the exact
+ * failures the owner caught: admin 4,940 vs worker 4,960, dashboard
+ * expenses Rs 0, old-flock entry counted in the new flock.
+ */
+describe("guardrails: one formula, one source", () => {
+  const window = {
+    batchId: "batch-02",
+    shedId: "shed-1",
+    placementDate: "2026-12-20",
+    chicksPlaced: 5000,
+    todayStr: "2026-12-25",
+  };
+  const records = [
+    // Old flock Day-1 row left in shed register: must NEVER count.
+    { id: "old", batchId: "batch-01", shedId: "shed-1", date: "2026-12-20", openingBirds: 5500, mortalityCount: 20, mortality24h: 20 },
+    { id: "d2", batchId: "batch-02", shedId: "shed-1", date: "2026-12-21", openingBirds: 5000, mortalityDayShift: 10, mortalityNightShift: 10, mortalityCount: 20, mortality24h: 20 },
+    // Stale batchId but this flock's entry (25-Dec): must count.
+    { id: "d6", batchId: "stale-id", shedId: "shed-1", date: "2026-12-25", openingBirds: 4980, mortalityDayShift: 10, mortalityNightShift: 10, mortalityCount: 20, mortality24h: 20 },
+  ];
+
+  it("admin birds = worker birds = 4,960 (old-flock excluded)", () => {
+    const admin = summarizeFlock(records, window);
+    const worker = summarizeFlock([...records].reverse(), window);
+    expect(admin.liveBirds).toBe(4960);
+    expect(worker.liveBirds).toBe(admin.liveBirds);
+    expect(admin.totalMortality).toBe(40);
+    expect(admin.records).toHaveLength(2);
+  });
+
+  it("ledger totals = live birds", () => {
+    const s = summarizeFlock(records, window);
+    expect(5000 - s.totalMortality - s.totalLifted).toBe(s.liveBirds);
+  });
+
+  it("mortality day+night never double counted", () => {
+    expect(recordMortality({ mortalityCount: 20, mortality24h: 20, mortalityDayShift: 10, mortalityNightShift: 10 })).toBe(20);
+    expect(recordMortality({ mortalityDayShift: 10, mortalityNightShift: 10 })).toBe(20);
+    expect(recordMortality({ mortality24h: 7 })).toBe(7);
+  });
+
+  it("culls are not deducted", () => {
+    const s = summarizeFlock(
+      [{ batchId: "batch-02", shedId: "shed-1", date: "2026-12-21", openingBirds: 5000, mortalityCount: 40, culls: 30, liftedBirds: 0 }],
+      window,
+    );
+    expect(s.liveBirds).toBe(4960);
+    expect(s.totalCulls).toBe(30);
+  });
+
+  it("strict flock identity: other flock / other shed excluded", () => {
+    expect(isFlockRecord({ batchId: "batch-01", shedId: "shed-1", date: "2026-12-19", openingBirds: 5500 }, window)).toBe(false);
+    expect(isFlockRecord({ batchId: "batch-02", shedId: "shed-9", date: "2026-12-21", openingBirds: 5000 }, window)).toBe(false);
+    expect(isFlockRecord({ batchId: "batch-02", shedId: "shed-1", date: "2026-12-21", openingBirds: 5000 }, window)).toBe(true);
+  });
+
+  it("duplicate same-day rows count once", () => {
+    const dup = [...records, { ...records[1], id: "d2-dup" }];
+    expect(summarizeFlock(dup, window).liveBirds).toBe(4960);
+  });
+
+  it("dashboard expenses = admin expenses + kharcha total", () => {
+    const admin = [{ id: "e1", amount: 1000 }, { id: "e2", amount: 500 }];
+    const kharcha = [{ id: "k1", amount: 250 }, { id: "k1", amount: 250 }];
+    expect(sumExpenses(admin, kharcha)).toBe(1750);
+    expect(sumExpenses([], kharcha)).toBe(250);
+    expect(sumExpenses(admin, [])).toBe(1500);
+  });
+
+  it("sales summary: revenue, cash, receivables agree", () => {
+    const s = summarizeSales([
+      { totalAmount: 1000, amountPaid: 400, balanceAmount: 600 },
+      { totalAmount: 500, amountPaid: 500 },
+    ]);
+    expect(s).toEqual({ revenue: 1500, cashReceived: 900, receivables: 600 });
+  });
+
+  it("feed is one single stock", () => {
+    expect(
+      summarizeFeedStock([
+        { currentBags: 10, currentKg: 500 },
+        { currentBags: 5, currentKg: 250 },
+      ]),
+    ).toEqual({ currentBags: 15, currentKg: 750 });
+  });
+});

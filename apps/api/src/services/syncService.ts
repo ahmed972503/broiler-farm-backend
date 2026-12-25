@@ -20,6 +20,8 @@ import {
   bagsToKg,
   calculateDailyRecordSummary,
   calculateLiftingBirds,
+  isFlockRecord,
+  recordMortality,
 } from "@broiler/shared";
 import { logAuditEvent } from "./auditService";
 
@@ -161,12 +163,26 @@ export class SyncService {
     return Number.isNaN(parsed.getTime()) ? raw.slice(0, 10) : parsed.toISOString().slice(0, 10);
   }
 
-  /** Worker entries belong to shed's active flock; re-point stale batchId. */
+  /**
+   * Worker entries belong to shed's active flock; re-point stale
+   * batchId. Guardrail: an entry that cannot belong to the active
+   * flock (dated before placement, or opening above placed — an
+   * old-flock entry) is NEVER relinked to the new flock.
+   */
   private static async resolveActiveBatch(payload: any): Promise<void> {
     if (!payload?.shedId) return;
-    const activeBatch = await Batch.findOne({ shedId: payload.shedId, status: "active" });
-    if (activeBatch) {
-      payload.batchId = String((activeBatch as any)._id || (activeBatch as any).id);
+    const activeBatch: any = await Batch.findOne({ shedId: payload.shedId, status: "active" });
+    if (!activeBatch) return;
+    const belongs = isFlockRecord(
+      { ...payload, date: SyncService.dateKey(payload.date) },
+      {
+        shedId: payload.shedId,
+        placementDate: activeBatch.placementDate,
+        chicksPlaced: activeBatch.chicksPlaced,
+      },
+    );
+    if (belongs) {
+      payload.batchId = String(activeBatch._id || activeBatch.id);
     }
   }
 
@@ -183,7 +199,7 @@ export class SyncService {
     if (prior) prevClosing = Number(prior.closingBirds) || null;
     for (const r of sorted) {
       if (prevClosing != null) r.openingBirds = prevClosing;
-      const mort = Number(r.mortality24h ?? r.mortalityCount) || 0;
+      const mort = recordMortality(r);
       const lifted = Number(r.liftedBirds) || 0;
       r.closingBirds = Math.max(0, (Number(r.openingBirds) || 0) - mort - lifted);
       r.remainingBirds = r.closingBirds;
@@ -209,8 +225,19 @@ export class SyncService {
         shedId: payload.shedId,
         status: "active",
       });
+      const belongsToActive =
+        activeBatch &&
+        isFlockRecord(
+          { ...payload, date: SyncService.dateKey(payload.date) },
+          {
+            shedId: payload.shedId,
+            placementDate: (activeBatch as any).placementDate,
+            chicksPlaced: (activeBatch as any).chicksPlaced,
+          },
+        );
       if (
         activeBatch &&
+        belongsToActive &&
         String((activeBatch as any)._id || (activeBatch as any).id) !==
           String(payload.batchId || "")
       ) {

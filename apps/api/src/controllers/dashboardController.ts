@@ -13,12 +13,15 @@ import {
 } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import {
-  calculateBirdsRemaining,
   calculateMortalityPercent,
   calculateFCR,
   roundTo,
+  summarizeFlock,
+  sumExpenses,
+  summarizeSales,
+  summarizeFeedStock,
+  recordMortality,
 } from "@broiler/shared";
-import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
 
 export class DashboardController {
   static async getAdminDashboard(
@@ -157,33 +160,19 @@ export class DashboardController {
           }
           for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
           const allRecords = [...byDate.values()];
-          const throughToday = filterFlockRecords(allRecords, {
+          // Guardrail: ONE shared flock summary (strict batch identity,
+          // old-flock rows excluded) — same numbers as worker ledger.
+          const summary = summarizeFlock(allRecords, {
+            batchId: String(batch._id || batch.id),
+            shedId: String(shed._id || shed.id || ""),
             placementDate: batch.placementDate,
             chicksPlaced: batch.chicksPlaced,
             ageInDays,
             todayStr,
           });
-          const cumulativeMortality = throughToday.reduce(
-            (sum, r) =>
-              sum + recordMortality(r),
-            0,
-          );
-          const cumulativeCulls = throughToday.reduce(
-            (sum, r) => sum + (r.culls || 0),
-            0,
-          );
-          const totalLifted = throughToday.reduce(
-            (sum: number, r: any) => sum + (Number(r.liftedBirds) || 0),
-            0,
-          );
-          // Same formula as worker: placed - mortality - lifted,
-          // culls not deducted.
-          const birdsRemaining = calculateBirdsRemaining(
-            batch.chicksPlaced,
-            cumulativeMortality,
-            cumulativeCulls,
-            totalLifted,
-          );
+          const throughToday = summary.records;
+          const cumulativeMortality = summary.totalMortality;
+          const birdsRemaining = summary.liveBirds;
           const mortalityPercent = calculateMortalityPercent(
             batch.chicksPlaced,
             cumulativeMortality,
@@ -195,10 +184,7 @@ export class DashboardController {
             String(batch._id || batch.id),
           );
 
-          const totalFeedConsumedKg = throughToday.reduce(
-            (sum, r) => sum + (r.feedUsedKg || 0),
-            0,
-          );
+          const totalFeedConsumedKg = summary.totalFeedKg;
           const latestWeightGrams = latestWeightRecord?.averageWeightGrams || 0;
           const liveWeightKg = (birdsRemaining * latestWeightGrams) / 1000;
           const fcrEstimate = calculateFCR(totalFeedConsumedKg, liveWeightKg);
@@ -234,49 +220,29 @@ export class DashboardController {
 
       // Feed Stock Status (fetched in parallel above)
       const feedStocks = [
-        {
-          feedType: "feed",
-          currentBags: rawFeedStocks.reduce(
-            (sum, st) => sum + (Number(st.currentBags) || 0),
-            0,
-          ),
-          currentKg: rawFeedStocks.reduce(
-            (sum, st) => sum + (Number(st.currentKg) || 0),
-            0,
-          ),
-        },
+        { feedType: "feed", ...summarizeFeedStock(rawFeedStocks as any[]) },
       ];
 
       // Financial Quick Summary (fetched in parallel above)
       // Expenses live in TWO places: admin Expense records AND daily
       // kharcha entries (worker/sheets). Dashboard must count both,
       // otherwise it shows Rs 0 while kharcha exists.
-      const totalExpenses =
-        allExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0) +
-        (allKharcha as any[]).reduce(
-          (sum, e) => sum + (Number(e.amount) || 0),
-          0,
-        );
+      const totalExpenses = sumExpenses(
+        allExpenses as any[],
+        allKharcha as any[],
+      );
 
-      const totalSalesRevenue = allSales.reduce(
-        (sum, s) => sum + (Number(s.totalAmount) || 0),
-        0,
-      );
-      const totalCashReceived = allSales.reduce(
-        (sum, s) => sum + (Number(s.amountPaid) || 0),
-        0,
-      );
-      const outstandingReceivables = allSales.reduce(
-        (sum, s) => sum + (Number(s.balanceAmount) || 0),
-        0,
-      );
+      const salesSummary = summarizeSales(allSales as any[]);
+      const totalSalesRevenue = salesSummary.revenue;
+      const totalCashReceived = salesSummary.cashReceived;
+      const outstandingReceivables = salesSummary.receivables;
       const netFarmProfit = roundTo(totalSalesRevenue - totalExpenses, 2);
 
       // 7-Day Trend Charts Data (fetched in parallel above)
       const trendData = past7Dates.map((date) => {
         const dayRecords = trendRecords.filter((r) => r.date === date);
         const mortalityCount = dayRecords.reduce(
-          (sum, r) => sum + r.mortalityCount,
+          (sum, r) => sum + recordMortality(r),
           0,
         );
         const feedUsedKg = dayRecords.reduce((sum, r) => sum + r.feedUsedKg, 0);

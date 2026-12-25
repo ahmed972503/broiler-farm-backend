@@ -3,7 +3,7 @@ import { Shed, Batch, DailyRecord } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { NeonShedRepository } from "../config/postgres";
-import { filterFlockRecords, recordMortality } from "../utils/flockRecords";
+import { summarizeFlock } from "../utils/flockRecords";
 
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
@@ -72,28 +72,17 @@ export class ShedController {
           for (const r of batchRecs) byDate.set(String(r.date || "").slice(0, 10), r);
           const records = [...byDate.values()];
           // Only count through "today" so Day N matches Day-1→N ledger (ignore future seed rows)
-          const throughToday = filterFlockRecords(records, {
+          const summary = summarizeFlock(records, {
+            batchId: String(batch._id || batch.id),
+            shedId: String(shed.id || (shed as any)._id || ""),
             placementDate: batch.placementDate,
             chicksPlaced: batch.chicksPlaced,
             ageInDays,
             todayStr,
           });
-          const totalMortality = throughToday.reduce(
-            (sum: number, r: any) =>
-              sum + recordMortality(r),
-            0,
-          );
-          const totalLifted = throughToday.reduce(
-            (sum: number, r: any) => sum + (Number(r.liftedBirds) || 0),
-            0,
-          );
-          // Same formula as worker: placed - mortality - lifted.
-          // Culls are not deducted, and stored closingBirds from before
-          // this rule may already have culls deducted, so compute here.
-          const birdsRemaining = Math.max(
-            0,
-            (batch.chicksPlaced || 0) - totalMortality - totalLifted,
-          );
+          const throughToday = summary.records;
+          const totalMortality = summary.totalMortality;
+          const birdsRemaining = summary.liveBirds;
           const todayRecord = throughToday.find(
             (r: any) => String(r.date || "").slice(0, 10) === todayStr,
           );
@@ -155,27 +144,16 @@ export class ShedController {
             const records = [...byDate.values()];
             const todayStr = new Date().toISOString().slice(0, 10);
             // Day 1 → today only (same window worker Today ledger uses)
-            const throughToday = filterFlockRecords(records, {
+            const summary = summarizeFlock(records, {
+              batchId: String(batch._id || batch.id),
+              shedId: req.params.id,
               placementDate: batch.placementDate,
               chicksPlaced: batch.chicksPlaced,
               ageInDays,
               todayStr,
             });
-            const totalMortality = throughToday.reduce(
-              (sum: number, r: any) =>
-                sum + recordMortality(r),
-              0,
-            );
-            const totalLifted = throughToday.reduce(
-              (sum: number, r: any) => sum + (Number(r.liftedBirds) || 0),
-              0,
-            );
-            // Same formula as worker: placed - mortality - lifted,
-            // culls not deducted (see list handler).
-            const birdsRemaining = Math.max(
-              0,
-              (batch.chicksPlaced || 0) - totalMortality - totalLifted,
-            );
+            const totalMortality = summary.totalMortality;
+            const birdsRemaining = summary.liveBirds;
             const batchObj = typeof batch.toObject === "function" ? batch.toObject() : batch;
             activeBatch = {
               ...batchObj,
