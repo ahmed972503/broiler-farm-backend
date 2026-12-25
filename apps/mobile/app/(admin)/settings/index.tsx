@@ -48,6 +48,10 @@ export default function SettingsScreen() {
     cached?.showFeedBrandManagement ?? true,
   );
   const [savingBrandToggle, setSavingBrandToggle] = useState(false);
+  const [showHatcheriesBreedsCatalog, setShowHatcheriesBreedsCatalog] = useState(
+    cached?.showHatcheriesBreedsCatalog ?? true,
+  );
+  const [savingCatalogToggle, setSavingCatalogToggle] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [showSettingsForm, setShowSettingsForm] = useState(false);
@@ -70,6 +74,8 @@ export default function SettingsScreen() {
         if (d.batchScope) setBatchScope(d.batchScope);
         if (d.showFeedBrandManagement !== undefined)
           setShowFeedBrandManagement(d.showFeedBrandManagement);
+        if (d.showHatcheriesBreedsCatalog !== undefined)
+          setShowHatcheriesBreedsCatalog(d.showHatcheriesBreedsCatalog);
 
         if (d.alertThresholds) {
           const t = d.alertThresholds;
@@ -114,6 +120,34 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleToggleHatcheriesBreedsCatalog = async (value: boolean) => {
+    setShowHatcheriesBreedsCatalog(value);
+    setSavingCatalogToggle(true);
+    try {
+      const res = await apiFetch("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({ showHatcheriesBreedsCatalog: value }),
+      });
+      if (res.success) {
+        showToast({
+          type: "success",
+          title: tx("Settings Saved", "Settings Mehfooz Ho Gayi"),
+          message: value
+            ? tx("Hatcheries & Breeds Catalog is now visible.", "Hatcheries & Breeds Catalog ab nazar aayega.")
+            : tx("Hatcheries & Breeds Catalog is now hidden.", "Hatcheries & Breeds Catalog ab chhupa diya gaya hai."),
+        });
+      } else {
+        setShowHatcheriesBreedsCatalog(!value);
+        showDialog("Error", res.error || "Failed to update settings");
+      }
+    } catch (err: any) {
+      setShowHatcheriesBreedsCatalog(!value);
+      showDialog("Error", err.message);
+    } finally {
+      setSavingCatalogToggle(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -129,6 +163,7 @@ export default function SettingsScreen() {
           customDailyColumnEnabled: customColumnEnabled,
           batchScope: batchScope,
           showFeedBrandManagement: showFeedBrandManagement,
+          showHatcheriesBreedsCatalog: showHatcheriesBreedsCatalog,
           alertThresholds: {
             mortalitySpikePercentDaily: parseFloat(mortalitySpike) || 0.8,
             lowFeedStockBags: parseInt(lowFeedBags, 10) || 20,
@@ -310,6 +345,30 @@ export default function SettingsScreen() {
         </View>
         <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 8 }}>
           {showFeedBrandManagement
+            ? tx("Status: Visible on Dashboard", "Status: Dashboard par nazar aa raha hai")
+            : tx("Status: Hidden from Dashboard", "Status: Dashboard se chhupa hua hai")}
+        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 16 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600" }}>
+              {tx("Show Hatcheries & Breeds Catalog", "Hatcheries & Breeds Catalog Dikhayein")}
+            </Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+              {tx(
+                "Hide or show the Hatcheries & Breeds Catalog section on the Admin Dashboard. Hatchery/breed data and flock form selection keep working.",
+                "Admin Dashboard par Hatcheries & Breeds Catalog section chhupayein ya dikhayein. Hatchery/breed data aur flock form mein selection chalta rahega."
+              )}
+            </Text>
+          </View>
+          <Switch
+            value={showHatcheriesBreedsCatalog}
+            onValueChange={handleToggleHatcheriesBreedsCatalog}
+            disabled={savingCatalogToggle}
+            trackColor={{ false: colors.border, true: colors.primary }}
+          />
+        </View>
+        <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 8 }}>
+          {showHatcheriesBreedsCatalog
             ? tx("Status: Visible on Dashboard", "Status: Dashboard par nazar aa raha hai")
             : tx("Status: Hidden from Dashboard", "Status: Dashboard se chhupa hua hai")}
         </Text>

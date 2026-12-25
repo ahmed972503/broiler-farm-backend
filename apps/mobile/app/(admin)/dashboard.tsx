@@ -63,6 +63,10 @@ export default function AdminDashboardScreen() {
   const [showFeedBrandManagement, setShowFeedBrandManagement] = useState(
     getCachedApiData("/api/settings")?.showFeedBrandManagement ?? true,
   );
+  // Settings toggle: hide/unhide Hatcheries & Breeds Catalog section (default visible)
+  const [showHatcheriesBreedsCatalog, setShowHatcheriesBreedsCatalog] = useState(
+    getCachedApiData("/api/settings")?.showHatcheriesBreedsCatalog ?? true,
+  );
 
   // Suppliers & Breeds State (Admin manages suppliers and breeds for the farm)
   const [suppliers, setSuppliers] = useState<SupplierItem[]>(DEFAULT_SUPPLIERS);
@@ -120,10 +124,16 @@ export default function AdminDashboardScreen() {
       if (res.success && res.data?.showFeedBrandManagement !== undefined) {
         setShowFeedBrandManagement(res.data.showFeedBrandManagement);
       }
+      if (res.success && res.data?.showHatcheriesBreedsCatalog !== undefined) {
+        setShowHatcheriesBreedsCatalog(res.data.showHatcheriesBreedsCatalog);
+      }
     }).catch(() => {});
     const unsubSettings = subscribeToApiCache("/api/settings", (data) => {
       if (data?.showFeedBrandManagement !== undefined) {
         setShowFeedBrandManagement(data.showFeedBrandManagement);
+      }
+      if (data?.showHatcheriesBreedsCatalog !== undefined) {
+        setShowHatcheriesBreedsCatalog(data.showHatcheriesBreedsCatalog);
       }
     });
     loadFarmCatalog();
@@ -843,6 +853,7 @@ export default function AdminDashboardScreen() {
       {/* ========================================================================= */}
       {/* FARM CATALOG: HATCHERIES / SUPPLIERS & BROILER BREEDS MANAGEMENT */}
       {/* ========================================================================= */}
+      {showHatcheriesBreedsCatalog && (
       <View style={{ marginTop: spacing.xl, marginBottom: spacing.xl }}>
         {/* Section Header */}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
@@ -1129,6 +1140,7 @@ export default function AdminDashboardScreen() {
           </View>
         )}
       </View>
+      )}
     </ScrollView>
   );
 }
