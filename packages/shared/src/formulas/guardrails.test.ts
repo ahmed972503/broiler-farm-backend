@@ -298,6 +298,42 @@ describe("guardrails: one formula, one source", () => {
       expect(row.sfClose).toBe(16);
     });
 
+    it("same dispatch returned by shed + batch queries counts once (Reports register Op 20 not 40)", () => {
+      // Reports daily register fetches issues by shedId AND by
+      // batchId and concatenates: each dispatch row (tagged with
+      // both) arrives twice. Live 2026-12-26: register Op 40 /
+      // Cls 36 vs Edit SF Open 20 / Dashboard remaining 16.
+      const doubled = [...issues3, ...issues3];
+      const [row] = overlayFeedStock([stored26], doubled, w3);
+      expect(row.openingFeedStockBags).toBe(20);
+      expect(row.closingFeedStockBags).toBe(16);
+      const summary = summarizeShedFeed(doubled, [stored26], w3);
+      expect(summary.issuedBags).toBe(20);
+      expect(summary.remainingBags).toBe(16);
+      expect(summary.remainingBags).toBe(row.closingFeedStockBags);
+      // Second shed/flock isolation under the same doubled input:
+      // Shed 2 COBB-03 issued 10, used 4 -> Op 10 / Cls 6, and
+      // Shed 3 bags never leak into it.
+      const w2 = {
+        batchId: "cobb-03", shedId: "shed-2",
+        placementDate: "2026-12-25", chicksPlaced: 5000,
+        todayStr: "2026-12-27",
+      };
+      const issues2 = [
+        { id: "j1", batchId: "cobb-03", shedId: "shed-2", date: "2026-12-25", bags: 10 },
+      ];
+      const stored2 = {
+        id: "r2", batchId: "cobb-03", shedId: "shed-2", date: "2026-12-26",
+        openingBirds: 5000, openingFeedStockBags: 0, closingFeedStockBags: 0,
+        feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2, feedReceivedBags: 0,
+      };
+      const [row2] = overlayFeedStock(
+        [stored2], [...issues2, ...issues2, ...doubled], w2,
+      );
+      expect(row2.openingFeedStockBags).toBe(10);
+      expect(row2.closingFeedStockBags).toBe(6);
+    });
+
     it("same-day dispatch lands as stock-in, opening stays previous close", () => {
       const day = feedStockForDate(
         [{ batchId: "cobb-04", shedId: "shed-3", date: "2026-12-26", bags: 20 }],

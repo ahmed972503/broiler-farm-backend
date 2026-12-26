@@ -988,9 +988,42 @@ export class ReportService {
         ? FeedIssue.find({ batchId: { $in: ctx.batchAliases } })
         : Promise.resolve([] as any[]),
     ]);
+    // The two queries overlap: a dispatch tagged with both shedId
+    // and batchId returns in BOTH lists, so concatenating them
+    // counted every bag twice (register Op 40 / Cls 36 vs Edit
+    // SF Open 20 / Dashboard 16, 2026-12-26). Merge by row id —
+    // one dispatch counts once — and normalize this flock's batch
+    // aliases to the canonical id so an alias-tagged dispatch is
+    // counted (once) instead of filtered out by the ledger window.
+    // Other-flock shed issues keep their batchId and stay excluded.
+    const batchAliasSet = new Set(
+      uniqIds([ctx.batchId, ...(ctx.batchAliases || [])]),
+    );
+    const seenIssueIds = new Set<string>();
+    const mergedIssues: any[] = [];
+    for (const issue of [
+      ...(issuesByShed as any[]),
+      ...(issuesByBatch as any[]),
+    ]) {
+      const issueId = String(issue?.id || issue?._id || "").trim();
+      if (issueId) {
+        if (seenIssueIds.has(issueId)) continue;
+        seenIssueIds.add(issueId);
+      }
+      const issueBatchId = idOf(issue?.batchId);
+      mergedIssues.push(
+        issueBatchId && batchAliasSet.has(issueBatchId)
+          ? {
+              ...issue,
+              batchId: ctx.batchId,
+              shedId: ctx.shedId || issue.shedId,
+            }
+          : issue,
+      );
+    }
     const authenticRecords = overlayFeedStock(
       ctx.records,
-      [...(issuesByShed as any[]), ...(issuesByBatch as any[])],
+      mergedIssues,
       {
         batchId: ctx.batchId,
         shedId: ctx.shedId || undefined,

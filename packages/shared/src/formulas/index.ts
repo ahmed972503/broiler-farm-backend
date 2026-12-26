@@ -1034,8 +1034,20 @@ export function summarizeShedFeed(
   openingBags = 0,
 ) {
   const placeKey = recordDateKey(w.placementDate);
+  // One dispatch row counts ONCE, however many queries returned it.
+  // Reports fetched issues by shedId AND by batchId and concatenated
+  // both lists: every dispatch (tagged with both) arrived twice and
+  // the register showed Op 40 / Cls 36 vs Dashboard 16 (2026-12-26).
+  // Dedupe by row id here so no caller can double-count again; rows
+  // without an id cannot be proven identical and are kept.
+  const seenIssueIds = new Set<string>();
   const issueRows = (issues || []).filter((i: any) => {
     if (!i) return false;
+    const issueId = String(i.id || i._id || "").trim();
+    if (issueId) {
+      if (seenIssueIds.has(issueId)) return false;
+      seenIssueIds.add(issueId);
+    }
     const ib = idOf(i.batchId);
     if (w.batchId && ib && ib !== String(w.batchId)) return false;
     const is = idOf(i.shedId);
