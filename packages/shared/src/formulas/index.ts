@@ -840,9 +840,15 @@ export function isFlockRecord(r: any, w: FlockRecordWindow): boolean {
     const placeKey0 = recordDateKey(w.placementDate);
     const placed0 = Number(w.chicksPlaced) || 0;
     const opening0 = Number(r.openingBirds);
+    // Opening above placed excludes only on/before placement day
+    // (old flock's placement-day row, e.g. 20-Dec opening 6000 on a
+    // 5000 flock). After placement it is a stale opening chain
+    // (5980/5960...) carried from the old flock; the row itself is
+    // this flock's and live birds are recomputed from placed.
     const staleIdCurrentFlock =
       (!placeKey0 || !dateKey0 || dateKey0 >= placeKey0) &&
-      !(placed0 > 0 && Number.isFinite(opening0) && opening0 > placed0);
+      !(placed0 > 0 && Number.isFinite(opening0) && opening0 > placed0 &&
+        (!placeKey0 || !dateKey0 || dateKey0 <= placeKey0));
     if (!staleIdCurrentFlock) return false;
   }
   const recShed = idOf(r.shedId);
@@ -857,7 +863,10 @@ export function isFlockRecord(r: any, w: FlockRecordWindow): boolean {
   // The placement..today date window above is the one scope.
   const placed = Number(w.chicksPlaced) || 0;
   const opening = Number(r.openingBirds);
-  if (placed > 0 && Number.isFinite(opening) && opening > placed) {
+  if (
+    placed > 0 && Number.isFinite(opening) && opening > placed &&
+    (!placeKey || !dateKey || dateKey <= placeKey)
+  ) {
     return false;
   }
   return true;

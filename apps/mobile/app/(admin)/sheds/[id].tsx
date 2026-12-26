@@ -18,7 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
-import { flockDayNumber, recordMortality } from "@broiler/shared";
+import { flockDayNumber, recordMortality, summarizeFlock } from "@broiler/shared";
 
 // Fallback register records for Shed 1 (Cobb 500)
 const FALLBACK_REGISTER_ROWS: any[] = [];
@@ -157,7 +157,28 @@ export default function ShedDetailScreen() {
 
   const activeBatch = shed?.activeBatch || shed?.currentBatch;
 
-  const displayRecords = dailyRecords.length > 0 ? dailyRecords : (isShed1 ? localRegister : []);
+  const rawRecords = dailyRecords.length > 0 ? dailyRecords : (isShed1 ? localRegister : []);
+  // Same flock scope + shared formula as dashboard/reports: old-flock
+  // placement-day row excluded, live recomputed from placed (stored
+  // closingBirds 5980 on a 5000 flock must never show).
+  const displayRecords = (() => {
+    if (!activeBatch) return rawRecords;
+    const summary = summarizeFlock(rawRecords, {
+      batchId: String(activeBatch.id || activeBatch._id || ""),
+      shedId: String(shed?.id || shed?._id || id || ""),
+      placementDate: activeBatch.placementDate,
+      chicksPlaced: activeBatch.chicksPlaced,
+      todayStr: new Date().toISOString().slice(0, 10),
+    });
+    let cumMort = 0;
+    let cumLifted = 0;
+    return summary.records.map((r: any) => {
+      cumMort += recordMortality(r);
+      cumLifted += Number(r.liftedBirds) || 0;
+      const live = Math.max(0, (Number(activeBatch.chicksPlaced) || 0) - cumMort - cumLifted);
+      return { ...r, closingBirds: live, liveBirds: live, cumulativeMortality: cumMort };
+    });
+  })();
   // dailyRecords are sorted Day 1 → today (ascending); latest = last row
   const latestRecord =
     displayRecords.length > 0

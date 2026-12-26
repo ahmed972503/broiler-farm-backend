@@ -121,11 +121,26 @@ export class DailyRecordController {
             chicksPlaced: batch.chicksPlaced,
             todayStr: farmTodayStr(),
           });
+          let cumMort = 0;
+          let cumLifted = 0;
           for (const r of summary.records) {
+            cumMort += recordMortality(r);
+            cumLifted += Number(r.liftedBirds) || 0;
             const key = String(r._id || r.id || `${r.batchId}_${r.date}`);
             if (!seen.has(key)) {
               seen.add(key);
-              scoped.push(r);
+              // Live recomputed from placed, never stored closingBirds
+              // (stale old-flock chain showed 5980 on a 5000 flock).
+              const live = Math.max(
+                0,
+                (Number(batch.chicksPlaced) || 0) - cumMort - cumLifted,
+              );
+              scoped.push({
+                ...(r.toObject ? r.toObject() : r),
+                closingBirds: live,
+                liveBirds: live,
+                cumulativeMortality: cumMort,
+              });
             }
           }
         }
