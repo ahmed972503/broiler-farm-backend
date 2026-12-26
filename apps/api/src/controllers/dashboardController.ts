@@ -208,6 +208,7 @@ export class DashboardController {
           currentBatchData = {
             batchId: String(batch._id || batch.id),
             batchNumber: batch.batchNumber,
+            status: batch.status,
             ageInDays,
             chicksPlaced: batch.chicksPlaced,
             birdsRemaining,
@@ -338,7 +339,9 @@ export class DashboardController {
       // one, even if the sweep has not run since placement/entry.
       const idOf = (v:any)=>String(v?.id||v?._id||v||"");
       const loggedCards = shedCards.filter((c:any)=>c.currentBatch?.hasEntryToday);
-      const missingCards = shedCards.filter((c:any)=>c.currentBatch && !c.currentBatch.hasEntryToday);
+      // Every active flock with no entry today — including Day 1
+      // sheds placed today — gets a missing-entry alert.
+      const missingCards = shedCards.filter((c:any)=>c.currentBatch && c.currentBatch.status==="active" && !c.currentBatch.hasEntryToday);
       const loggedBatchIds = new Set(loggedCards.map((c:any)=>String(c.currentBatch.batchId)));
       const loggedShedIds = new Set(loggedCards.map((c:any)=>String(c.shedId)));
       const loggedShedNumbers = new Set(loggedCards.map((c:any)=>Number(c.shedNumber)));
@@ -347,15 +350,31 @@ export class DashboardController {
         idOf(a.shedId)===String(c.shedId) ||
         (a.shedNumber!=null && Number(a.shedNumber)===Number(c.shedNumber));
       const staleAlertIds = (alerts as any[])
-        .filter((a:any)=>a.type==="missed_daily_entry" && (loggedBatchIds.has(idOf(a.batchId)) || loggedShedIds.has(idOf(a.shedId)) || (a.shedNumber!=null && loggedShedNumbers.has(Number(a.shedNumber)))))
+        .filter((a:any)=>
+          // Logged shed: daily-missing alert is stale.
+          (a.type==="missed_daily_entry" && (loggedBatchIds.has(idOf(a.batchId)) || loggedShedIds.has(idOf(a.shedId)) || (a.shedNumber!=null && loggedShedNumbers.has(Number(a.shedNumber))))) ||
+          // Missing shed: one alert only — the daily-missing alert
+          // covers the whole day, so a missed-shift alert for the
+          // same shed/day is a duplicate and is resolved.
+          (a.type==="missed_shift_entry" && missingCards.some((c:any)=>alertMatchesCard(a,c))))
         .map((a:any)=>String(a._id||a.id)).filter(Boolean);
       if (staleAlertIds.length) {
         await Alert.updateMany({ id: { $in: staleAlertIds } }, { isResolved: true, resolvedAt: new Date() }).catch(()=>{});
       }
       let liveAlerts = (alerts as any[]).filter((a:any)=>!staleAlertIds.includes(String(a._id||a.id)));
-      // Dedupe missed-entry alerts: one per missing shed.
+      // Dedupe missed-entry alerts: one per missing shed, and at
+      // most one missed-shift alert per shed (never alongside the
+      // daily-missing alert for the same shed/day).
       const seenMissing = new Set<string>();
+      const seenShift = new Set<string>();
       liveAlerts = liveAlerts.filter((a:any)=>{
+        if (a.type==="missed_shift_entry") {
+          if (missingCards.some((c:any)=>alertMatchesCard(a,c))) return false;
+          const key = idOf(a.shedId) || String(a.shedNumber ?? "") || idOf(a.batchId);
+          if (key && seenShift.has(key)) return false;
+          if (key) seenShift.add(key);
+          return true;
+        }
         if (a.type!=="missed_daily_entry") return true;
         const card = missingCards.find((c:any)=>alertMatchesCard(a,c));
         if (!card) return false; // flock no longer missing/active
@@ -381,7 +400,15 @@ export class DashboardController {
         }
         const fresh = await Alert.find({ isResolved: false }).sort({ severity: 1, createdAt: -1 }).catch(()=>liveAlerts);
         const seen2 = new Set<string>();
+        const seenShift2 = new Set<string>();
         liveAlerts = (fresh as any[]).filter((a:any)=>{
+          if (a.type==="missed_shift_entry") {
+            if (missingCards.some((c:any)=>alertMatchesCard(a,c))) return false;
+            const key = idOf(a.shedId) || String(a.shedNumber ?? "") || idOf(a.batchId);
+            if (key && seenShift2.has(key)) return false;
+            if (key) seenShift2.add(key);
+            return true;
+          }
           if (a.type!=="missed_daily_entry") return true;
           const card = missingCards.find((c:any)=>alertMatchesCard(a,c));
           if (!card || seen2.has(String(card.shedId))) return false;

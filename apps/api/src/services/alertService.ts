@@ -34,10 +34,17 @@ export class AlertService {
   }): Promise<void> {
     const existing = params.type === "missed_daily_entry"
       ? (await Alert.find({ type: params.type, isResolved: false })).find(
-          (a: any) =>
-            String(a.batchId?.id || a.batchId?._id || a.batchId || "") === String(params.batchId || "") ||
-            String(a.shedId?.id || a.shedId?._id || a.shedId || "") === String(params.shedId || "") ||
-            (a.shedNumber != null && params.shedNumber != null && Number(a.shedNumber) === Number(params.shedNumber)),
+          (a: any) => {
+            // Non-empty identity only: an alert with a blank id must
+            // never match (and block) another shed's missing alert.
+            const aBatch = String(a.batchId?.id || a.batchId?._id || a.batchId || "");
+            const aShed = String(a.shedId?.id || a.shedId?._id || a.shedId || "");
+            return (
+              (!!aBatch && !!params.batchId && aBatch === String(params.batchId)) ||
+              (!!aShed && !!params.shedId && aShed === String(params.shedId)) ||
+              (a.shedNumber != null && params.shedNumber != null && Number(a.shedNumber) === Number(params.shedNumber))
+            );
+          },
         )
       : await Alert.findOne({
           type: params.type,
@@ -115,7 +122,23 @@ export class AlertService {
       );
 
       if (!todayRecord) {
-        // Raise warning if missed entry
+        // One alert per shed/day: the daily-missing alert covers
+        // the whole day, so clear any missed-shift alert for the
+        // same flock instead of showing both.
+        await Alert.updateMany(
+          {
+            type: "missed_shift_entry",
+            isResolved: false,
+            $or: [
+              { batchId: batch._id },
+              ...(shedIdStr ? [{ shedId: shedIdStr }] : []),
+              ...(shed?.shedNumber != null ? [{ shedNumber: shed.shedNumber }] : []),
+            ],
+          },
+          { isResolved: true, resolvedAt: new Date() },
+        );
+        // Raise warning if missed entry (every active flock,
+        // including Day 1 sheds placed today)
         await this.raiseAlert({
           type: "missed_daily_entry",
           severity: "warning",
