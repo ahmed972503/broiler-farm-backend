@@ -272,6 +272,19 @@ export function useSaveHandlers({
       usedBags: used24h,
       remainingBags: sfClose,
       remarks,
+      transferredOutBags:
+        feedState.feedInOutType === "OUT" ? inOutBags : 0,
+      batchId: activeBatchId || undefined,
+      shedId: assignedShedId,
+      // Saved shift locks immediately (same rule as server markers).
+      feedDayLockedAt:
+        (dayLocked ? Number(existingFeed!.feedDay) : dayUsed) > 0
+          ? new Date().toISOString()
+          : null,
+      feedNightLockedAt:
+        (nightLocked ? Number(existingFeed!.feedNight) : nightUsed) > 0
+          ? new Date().toISOString()
+          : null,
     };
 
     // 1 din = 1 entry: replace same-date row, else prepend
@@ -413,6 +426,9 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       culls: choozaState.choozaCulls.trim() || "-",
       deathReason: choozaState.choozaDeathReason.trim() || "Normal",
       remainingBirds: choozaState.numChoozaSurviving,
+      batchId: activeBatchId || undefined,
+      shedId: assignedShedId,
+      choozaLockedAt: new Date().toISOString(),
     };
 
     // 1 din = 1 entry: replace same-date row

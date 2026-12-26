@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -18,7 +18,16 @@ import { Button, Input, Card, Badge, showToast, FormModal } from "../../src/comp
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
-import { bagsToKg } from "@broiler/shared";
+import {
+  bagsToKg,
+  calculateBirdsRemaining,
+  farmTodayStr,
+  filterFlockRecords,
+  flockDayNumber,
+  recordMortality,
+  summarizeFlock,
+} from "@broiler/shared";
+import type { FlockRecordWindow } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { MORTALITY_REASONS } from "./today";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
@@ -43,32 +52,65 @@ function numOrDash(value: unknown): number | "—" {
 }
 
 /**
- * Close Birds = Open Birds − 24h Mort only.
+ * Close Birds = Open Birds - 24h Mort - Lifted.
+ * Culls are recorded only and are NOT deducted (owner rule).
  */
-function computeCloseBirds(birdsOpen: number, mort24h: number): number {
-  return Math.max(0, birdsOpen - mort24h);
+function computeCloseBirds(
+  birdsOpen: number,
+  mort24h: number,
+  liftedBirds = 0,
+): number {
+  return Math.max(0, birdsOpen - mort24h - liftedBirds);
 }
 
-/** Map API / offline daily-record payload → paper register table row */
-function mapDailyToRegisterRow(r: any, idx = 0) {
+/** One day's used feed bags — same derivation summarizeShedFeed uses. */
+function feedUsedBagsOf(r: any): number {
+  return (
+    Number(r?.feedUsedBags ?? r?.feed24h) ||
+    (Number(r?.feedUsedDayShiftBags ?? r?.feedDay ?? r?.feedUsedDayBags) || 0) +
+      (Number(r?.feedUsedNightShiftBags ?? r?.feedNight ?? r?.feedUsedNightBags) || 0)
+  );
+}
+
+/** One day's mortality via the shared formula (never stored cumulatives). */
+function mortalityOf(r: any): number {
+  return (
+    recordMortality(r) ||
+    Number(r?.mort24h) ||
+    (Number(r?.mortDay ?? r?.mortalityDay) || 0) +
+      (Number(r?.mortNight ?? r?.mortalityNight) || 0)
+  );
+}
+
+interface RegisterDerived {
+  totalFeed: number;
+  totalMort: number;
+  birdsOpen: number | "—";
+  birdsClose: number | "—";
+  day: number | "—";
+  liftedBirds: number;
+  totalLifted: number;
+}
+
+/** Map API / offline daily-record payload -> paper register table row.
+ *  Cumulative/open/close values come from buildRegisterRows (recomputed
+ *  flock-scoped), never from stored cumulative/opening/closing fields. */
+function mapDailyToRegisterRow(r: any, idx = 0, derived?: RegisterDerived) {
   const feedDay = Number(
     r.feedUsedDayShiftBags ?? r.feedDay ?? r.feedUsedDayBags ?? 0,
   );
   const feedNight = Number(
     r.feedUsedNightShiftBags ?? r.feedNight ?? r.feedUsedNightBags ?? 0,
   );
-  const feed24h = Number(
-    r.feedUsedBags ?? r.feed24h ?? feedDay + feedNight,
-  );
+  const feed24h = feedUsedBagsOf(r);
   const mortDay = Number(
     r.mortalityDayShift ?? r.mortDay ?? r.mortalityDay ?? 0,
   );
   const mortNight = Number(
     r.mortalityNightShift ?? r.mortNight ?? r.mortalityNight ?? 0,
   );
-  const mort24h = Number(
-    r.mortality24h ?? r.mortalityCount ?? r.mort24h ?? mortDay + mortNight,
-  );
+  const mort24h = mortalityOf(r);
+  const liftedBirds = derived?.liftedBirds ?? (Number(r.liftedBirds) || 0);
   const iso = String(r.date || "").slice(0, 10);
   let dateLabel = iso;
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
@@ -89,40 +131,137 @@ function mapDailyToRegisterRow(r: any, idx = 0) {
         ? `-${r.feedTransferredOutBags} out`
         : "");
 
-  let birdsOpen = numOrDash(r.openingBirds ?? r.birdsOpen);
-  let birdsClose = numOrDash(r.closingBirds ?? r.birdsClose);
-
-  // Prefer Open → Close. If only Close known, back into Open (mort only).
-  if (birdsOpen === "—" && birdsClose !== "—") {
-    birdsOpen = Math.max(0, Number(birdsClose) + mort24h);
-  }
-  // Always force Close = Open - 24h Mort
-  if (typeof birdsOpen === "number") {
-    birdsClose = computeCloseBirds(birdsOpen, mort24h);
-  }
-
+  const birdsOpen = derived?.birdsOpen ?? numOrDash(r.openingBirds ?? r.birdsOpen);
+  const birdsClose =
+    derived?.birdsClose ??
+    (typeof birdsOpen === "number"
+      ? computeCloseBirds(birdsOpen, mort24h, liftedBirds)
+      : "—");
   const dayNum = Number(r.ageInDays ?? r.dayNumber ?? r.day ?? 0);
 
   return {
     id: String(r.id || r._id || `${iso}-${idx}`),
     date: dateLabel,
     rawDate: iso,
-    day: dayNum > 0 ? dayNum : "—",
+    day: derived?.day ?? (dayNum > 0 ? dayNum : "—"),
     sfOpen: Number(r.openingFeedStockBags ?? r.sfOpen ?? 0),
     feedDay,
     feedNight,
     feed24h,
-    totalFeed: Number(
-      r.cumulativeFeedBags ?? r.totalFeed ?? feed24h,
-    ),
+    totalFeed: derived?.totalFeed ?? feed24h,
     sfClose: Number(r.closingFeedStockBags ?? r.sfClose ?? 0),
     feedRemarks: remarks,
     birdsOpen,
     mortDay,
     mortNight,
     mort24h,
-    totalMort: Number(r.cumulativeMortality ?? r.totalMort ?? mort24h),
+    totalMort: derived?.totalMort ?? mort24h,
+    liftedBirds,
+    totalLifted: derived?.totalLifted ?? liftedBirds,
+    // Recorded for reference only; never deducted from birdsClose.
+    culls: Number(r.culls) || 0,
     birdsClose,
+  };
+}
+
+/**
+ * THE register rows: flock-scoped via filterFlockRecords + the shared
+ * summarizeFlock (one row per day, old-flock rows excluded). Total Feed /
+ * Total Mort are recomputed running sums (stored cumulativeFeedBags /
+ * cumulativeMortality are ignored, they can belong to an old flock), and
+ * remaining birds = placed - mortality - lifted (culls NOT deducted),
+ * so the latest Close Birds equals summarizeFlock's liveBirds.
+ * Newest first for display.
+ */
+function buildRegisterRows(records: any[], window: FlockRecordWindow) {
+  const scoped = filterFlockRecords(records || [], window);
+  const summary = summarizeFlock(scoped, window);
+  const placed = Number(window.chicksPlaced) || 0;
+
+  let cumFeed = 0;
+  let cumMort = 0;
+  let cumLiftedDaily = 0;
+  // Offline fallback when placed is unknown: chain from the first stored
+  // opening, still deducting mortality + lifted (never culls).
+  let runningOpen: number | null = null;
+
+  const asc = summary.records.map((r: any, idx: number) => {
+    const mort24h = mortalityOf(r);
+    const liftedBirds = Number(r.liftedBirds) || 0;
+    const birdsOpen: number | "—" =
+      placed > 0
+        ? calculateBirdsRemaining(placed, cumMort, 0, cumLiftedDaily)
+        : runningOpen ?? numOrDash(r.openingBirds ?? r.birdsOpen);
+
+    cumFeed += feedUsedBagsOf(r);
+    cumMort += mort24h;
+    cumLiftedDaily += liftedBirds;
+
+    const birdsClose: number | "—" =
+      placed > 0
+        ? calculateBirdsRemaining(placed, cumMort, 0, cumLiftedDaily)
+        : typeof birdsOpen === "number"
+          ? computeCloseBirds(birdsOpen, mort24h, liftedBirds)
+          : "—";
+    runningOpen = typeof birdsClose === "number" ? birdsClose : null;
+
+    const storedDay = Number(r.ageInDays ?? r.dayNumber ?? r.day ?? 0);
+    return mapDailyToRegisterRow(r, idx, {
+      totalFeed: Math.round(cumFeed * 100) / 100,
+      totalMort: cumMort,
+      birdsOpen,
+      birdsClose,
+      day:
+        flockDayNumber(window.placementDate, r.date) ??
+        (storedDay > 0 ? storedDay : "—"),
+      liftedBirds,
+      totalLifted: cumLiftedDaily,
+    });
+  });
+
+  // Sale lifting is admin-side (worker cannot read /api/sales); the shed
+  // payload's birdsRemaining already includes it, and the caller passes
+  // it in as salesLiftedBirds. Its date is unknown here, so reconcile
+  // the extra lifted birds on the latest row: latest Close Birds then
+  // equals the shared remaining = placed - mortality - lifted.
+  const salesExtra = summary.totalLifted - cumLiftedDaily;
+  if (placed > 0 && salesExtra > 0 && asc.length > 0) {
+    const latest = asc[asc.length - 1];
+    latest.liftedBirds += salesExtra;
+    latest.totalLifted = summary.totalLifted;
+    latest.birdsClose = summary.liveBirds;
+  }
+
+  return [...asc].reverse();
+}
+
+/**
+ * Flock window for the shared formulas, from the shed's active batch.
+ * Sale-lifted birds are derived from the batch payload (workers cannot
+ * read admin-only /api/sales): backend birdsRemaining already equals
+ * placed - cumulativeMortality - lifted, so lifted falls out of it.
+ */
+function flockWindowFromBatch(
+  batch: any,
+  shedId?: string,
+  currentBatchId?: string,
+): FlockRecordWindow {
+  const placed = Number(batch?.chicksPlaced) || 0;
+  const placement = String(batch?.placementDate || batch?.startDate || "").slice(0, 10);
+  const cumMort = Number(batch?.cumulativeMortality);
+  const remaining = Number(batch?.birdsRemaining);
+  const salesLiftedBirds =
+    placed > 0 && Number.isFinite(cumMort) && Number.isFinite(remaining)
+      ? Math.max(0, placed - cumMort - remaining)
+      : undefined;
+  return {
+    batchId: String(batch?._id || batch?.id || currentBatchId || "") || undefined,
+    shedId: shedId || undefined,
+    placementDate: /^\d{4}-\d{2}-\d{2}$/.test(placement) ? placement : undefined,
+    chicksPlaced: placed || undefined,
+    ageInDays: Number(batch?.ageInDays) || undefined,
+    todayStr: farmTodayStr(),
+    salesLiftedBirds,
   };
 }
 
@@ -289,6 +428,10 @@ export default function DailyEntryScreen() {
 
   // Live register table rows (saved entries — not hardcoded sample)
   const [registerRows, setRegisterRows] = useState<any[]>([]);
+  // Active-flock window + raw register source, kept in refs so the
+  // optimistic save rebuilds rows with the same flock scope/formula.
+  const flockWindowRef = useRef<FlockRecordWindow | null>(null);
+  const registerSourceRef = useRef<any[]>([]);
 
   // starter/grower/finisher UI disabled via WORKER_FEED_TYPE_SELECTOR_ENABLED
   const feedType = "feed";
@@ -323,6 +466,13 @@ export default function DailyEntryScreen() {
           ).slice(0, 10);
           if (/^\d{4}-\d{2}-\d{2}$/.test(place)) {
             setPlacementDateISO(place);
+          }
+          if (batch) {
+            flockWindowRef.current = flockWindowFromBatch(
+              batch,
+              sid,
+              res.data?.currentBatchId,
+            );
           }
         } catch {
           setBatchId("active-batch-offline");
@@ -367,24 +517,45 @@ export default function DailyEntryScreen() {
 
   const loadRegisterRows = async () => {
     try {
+      // Resolve the active-flock window first (SWR-cached shed payload
+      // answers instantly) so even cached rows are flock-scoped: old
+      // flock rows must never flash in this flock's register.
+      let window: FlockRecordWindow =
+        flockWindowRef.current || {
+          shedId: shedId || undefined,
+          todayStr: farmTodayStr(),
+        };
+      if (shedId) {
+        try {
+          const shedRes = await apiFetch(
+            `/api/sheds/${encodeURIComponent(shedId)}`,
+          );
+          const batch =
+            shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+          if (batch) {
+            window = flockWindowFromBatch(
+              batch,
+              shedId,
+              shedRes.data?.currentBatchId,
+            );
+            flockWindowRef.current = window;
+            if (window.batchId) setBatchId(window.batchId);
+            if (window.placementDate) {
+              setPlacementDateISO(String(window.placementDate));
+            }
+          }
+        } catch {
+          // offline — keep the last known window (or shed-only scope)
+        }
+      }
+
       const cached = await OfflineStore.getLocalCache("DAILY_RECORD");
       let rows: any[] = Array.isArray(cached) ? [...cached] : [];
 
-      // Show cached register rows immediately; server merge updates after
+      // Show cached register rows immediately; server merge updates after.
+      // buildRegisterRows flock-scopes + recomputes cumulatives/remaining.
       if (rows.length > 0) {
-        const cachedRows = rows
-          .filter(
-            (r) =>
-              !shedId ||
-              !r.shedId ||
-              String(r.shedId) === String(shedId) ||
-              String(r.shedId?._id || r.shedId?.id || "") === String(shedId),
-          )
-          .sort((a, b) =>
-            String(b.date || "").localeCompare(String(a.date || "")),
-          )
-          .map((r, i) => mapDailyToRegisterRow(r, i));
-        if (cachedRows.length > 0) setRegisterRows(cachedRows);
+        setRegisterRows(buildRegisterRows(rows, window));
       }
 
       // Merge server + local by date. Prefer local/offline when it is newer
@@ -427,65 +598,14 @@ export default function DailyEntryScreen() {
         }
       }
 
-      // Filter to this shed when shedId present on payload
-      if (shedId) {
-        rows = rows.filter(
-          (r) =>
-            !r.shedId ||
-            String(r.shedId) === String(shedId) ||
-            String(r.shedId?._id || r.shedId?.id || "") === String(shedId),
-        );
-      }
-
-      rows.sort((a, b) =>
-        String(b.date || "").localeCompare(String(a.date || "")),
-      );
-      let mapped = rows.map((r, i) => mapDailyToRegisterRow(r, i));
-
-      // Chain missing open birds oldest → newest; Close always recomputed from Open
-      const sharedLive = await AsyncStorage.getItem(
-        `@broiler_farm_live_birds_${shedId}`,
-      );
-      const sharedLiveNum = sharedLive ? parseInt(sharedLive, 10) : NaN;
-      const asc = [...mapped].sort((a, b) =>
-        String(a.rawDate || "").localeCompare(String(b.rawDate || "")),
-      );
-      let running: number | null = null;
-      for (const row of asc) {
-        const mort = Number(row.mort24h) || 0;
-        if (typeof row.birdsOpen === "number") {
-          running = row.birdsOpen;
-        } else if (running != null) {
-          row.birdsOpen = running;
-        }
-        if (typeof row.birdsOpen === "number") {
-          row.birdsClose = computeCloseBirds(row.birdsOpen, mort);
-          running = row.birdsClose;
-        }
-      }
-
-      // Latest row only: if Open still missing, seed from Today live-birds badge
-      const newest = asc[asc.length - 1];
-      if (
-        newest &&
-        newest.birdsOpen === "—" &&
-        Number.isFinite(sharedLiveNum) &&
-        sharedLiveNum > 0
-      ) {
-        const mort = Number(newest.mort24h) || 0;
-        // sharedLive is last Close → today's Open
-        newest.birdsOpen = sharedLiveNum;
-        newest.birdsClose = computeCloseBirds(sharedLiveNum, mort);
-      }
-
-      mapped = mapped.map((r) => {
-        const fixed = asc.find((a) => a.id === r.id);
-        return fixed || r;
-      });
-
+      // Flock scope + shared summarizeFlock inside buildRegisterRows:
+      // remaining = placed - mortality - lifted, culls not deducted,
+      // cumulatives recomputed (stored ones ignored).
+      registerSourceRef.current = rows;
+      const mapped = buildRegisterRows(rows, window);
       setRegisterRows(mapped);
 
-      // Keep form opening birds in sync with latest close / Today badge
+      // Keep form opening birds in sync with latest flock-scoped close
       const latest = mapped[0];
       if (latest && typeof latest.birdsClose === "number") {
         setOpeningBirds(String(latest.birdsClose));
@@ -493,8 +613,6 @@ export default function DailyEntryScreen() {
           `@broiler_farm_live_birds_${shedId}`,
           String(latest.birdsClose),
         );
-      } else if (Number.isFinite(sharedLiveNum) && sharedLiveNum > 0) {
-        setOpeningBirds(String(sharedLiveNum));
       }
     } catch (err) {
       console.warn("loadRegisterRows failed", err);
@@ -526,7 +644,7 @@ export default function DailyEntryScreen() {
         : numMortDay + numMortNight;
   const numCulls = parseInt(culls, 10) || 0;
   const numOpeningBirds = parseInt(openingBirds, 10) || 0;
-  // Close = Open - 24h Mort only (culls not deducted)
+  // Close = Open - 24h Mort - Lifted (no lifted input here; culls not deducted)
   const numClosingBirds = computeCloseBirds(numOpeningBirds, totalMort24h);
 
   // Stock Reconciliation
@@ -628,17 +746,26 @@ export default function DailyEntryScreen() {
       }
       setSavedOfflineNotice(true);
 
-      // Optimistic table update — show the saved row immediately
-      const optimistic = mapDailyToRegisterRow(
+      // Optimistic table update — rebuild through the same flock-scoped
+      // builder so cumulatives/remaining stay recomputed, not stored.
+      const optimisticSource = [
+        ...registerSourceRef.current.filter(
+          (r) => String(r.date || "").slice(0, 10) !== date,
+        ),
         { ...payload, id: recordId, _id: recordId },
-        0,
+      ];
+      registerSourceRef.current = optimisticSource;
+      setRegisterRows(
+        buildRegisterRows(
+          optimisticSource,
+          flockWindowRef.current || {
+            shedId: shedId || undefined,
+            batchId: batchId || undefined,
+            placementDate: placementDateISO || undefined,
+            todayStr: farmTodayStr(),
+          },
+        ),
       );
-      setRegisterRows((prev) => {
-        const rest = prev.filter(
-          (r) => String(r.rawDate || "").slice(0, 10) !== date,
-        );
-        return [optimistic, ...rest];
-      });
 
       // Then reconcile from cache/server (local wins for this date)
       await loadRegisterRows();

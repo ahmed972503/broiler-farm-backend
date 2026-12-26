@@ -13,7 +13,14 @@ import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Card, Badge, Input, showToast, FormModal } from "../../src/components/ui";
 import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
-import { compareWithTargetWeight } from "@broiler/shared";
+import {
+  compareWithTargetWeight,
+  summarizeFlock,
+  recordMortality,
+  calculateLivabilityPercent,
+  calculateWeeklyFlockSummaryRow,
+  calculateTrueFCR,
+} from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
@@ -71,6 +78,10 @@ export interface FlockProfile {
   currentAgeDays: number;
   finalAvgWeightGrams: number;
   overallFcr: string;
+  /** Cumulative mortality as a bird COUNT (never a %). Lifted birds are
+   *  NOT mortality and are tracked separately. */
+  totalMortality?: number;
+  totalLifted?: number;
   weeklyData: FlockWeeklyRecord[];
   samples: WeightSampleItem[];
 }
@@ -99,60 +110,202 @@ export default function WorkerWeightScreen() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Load active shed flock from API first; archive mock only as history fallback
+  // Live flock numbers come from the shared flock summary
+  // (summarizeFlock over this flock's daily records, reconciled with
+  // the shed endpoint's server-side summary which also counts
+  // sales-lifted birds). Stored archive numbers are history only:
+  // they never override the active flock, and no stale AsyncStorage
+  // live-birds value is trusted.
   const loadStoredFlocks = async () => {
-    // Show phone-saved flocks immediately; live shed data merges after
+    let stored: FlockProfile[] = [];
     try {
-      const rawFirst = await AsyncStorage.getItem(
-        STORAGE_KEY_MULTI_FLOCK_WEIGHTS,
-      );
-      if (rawFirst) {
-        const parsedFirst = JSON.parse(rawFirst);
-        if (Array.isArray(parsedFirst) && parsedFirst.length > 0) {
-          setFlocksList(parsedFirst);
-          setSelectedFlockId(parsedFirst[0].id);
-        }
-      }
+      const raw = await AsyncStorage.getItem(STORAGE_KEY_MULTI_FLOCK_WEIGHTS);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) stored = parsed;
     } catch {
-      // fall through to API load below
+      stored = [];
     }
+    // Normalize archive flocks: mortality count from the stored total
+    // or the last weekly row; lifted is whatever else left the shed
+    // (placed - mortality - remaining), never counted as mortality.
+    const archive: FlockProfile[] = stored
+      .filter((f) => !(Number(f.chicksPlaced) === 19888 && f.id === "flock-14"))
+      .map((f) => {
+        const lastWeek = f.weeklyData?.[f.weeklyData.length - 1];
+        const mort =
+          f.totalMortality != null
+            ? Number(f.totalMortality)
+            : lastWeek
+              ? Number(lastWeek.totalMort)
+              : undefined;
+        const lifted =
+          f.totalLifted != null
+            ? Number(f.totalLifted)
+            : mort != null
+              ? Math.max(
+                  0,
+                  Number(f.chicksPlaced || 0) -
+                    mort -
+                    Number(f.currentOrFinalBirds || 0),
+                )
+              : undefined;
+        return { ...f, totalMortality: mort, totalLifted: lifted };
+      });
+
     const { shedId } = resolveWorkerShed(user);
     let liveFlock: FlockProfile | null = null;
     try {
       if (shedId) {
-        const shedRes = await apiFetch(`/api/sheds/${shedId}`);
+        const [shedRes, dailyRes] = await Promise.all([
+          apiFetch(`/api/sheds/${shedId}`, { forceRefresh: true }),
+          apiFetch(`/api/daily-records?shedId=${encodeURIComponent(shedId)}`, {
+            forceRefresh: true,
+          }).catch(() => null),
+        ]);
         const batch =
           shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
         if (batch?.chicksPlaced) {
+          const batchId = String(batch.id || batch._id || `live-${shedId}`);
           const placeISO = String(batch.placementDate || "").slice(0, 10);
           const age = placeISO
             ? flockDayFromPlacement(getTodayISO(), placeISO)
-            : 1;
+            : Number(batch.ageInDays) || 1;
           const placed = Number(batch.chicksPlaced) || 0;
-          let remaining = Number(batch.birdsRemaining) || placed;
-          try {
-            const sharedLive = await AsyncStorage.getItem(
-              `@broiler_farm_live_birds_${shedId}`,
+
+          const dailyRecords = Array.isArray(dailyRes?.data)
+            ? dailyRes.data
+            : Array.isArray(dailyRes?.data?.records)
+              ? dailyRes.data.records
+              : [];
+          const summary = summarizeFlock(dailyRecords, {
+            batchId,
+            shedId,
+            placementDate: placeISO || undefined,
+            chicksPlaced: placed,
+            ageInDays: age,
+            todayStr: getTodayISO(),
+          });
+          // Server summary (same summarizeFlock, plus sales-lifted
+          // birds daily records never carry) is the one source when
+          // present; the client summary is the fallback/weekly base.
+          const serverMort =
+            batch.cumulativeMortality != null
+              ? Number(batch.cumulativeMortality)
+              : null;
+          const totalMortality = serverMort ?? summary.totalMortality;
+          const serverRemaining =
+            batch.birdsRemaining != null
+              ? Number(batch.birdsRemaining)
+              : null;
+          const liftedFromServer =
+            serverRemaining != null
+              ? Math.max(0, placed - totalMortality - serverRemaining)
+              : 0;
+          const totalLifted =
+            serverRemaining != null ? liftedFromServer : summary.totalLifted;
+          const remaining = Math.max(
+            0,
+            placed - totalMortality - totalLifted,
+          );
+
+          // Weigh-in samples saved on this phone for this flock are
+          // kept; only the bird counts are replaced by the live summary.
+          const storedSame = archive.find((f) => f.id === batchId);
+          const samples = storedSame?.samples || [];
+          const latestSample = [...samples].sort(
+            (a, b) => b.ageInDays - a.ageInDays,
+          )[0];
+          const avgWeight = latestSample?.avgWeightGrams || 0;
+
+          const feedBagsOf = (r: any) =>
+            Number(r?.feedUsedBags) ||
+            (Number(r?.feedUsedDayShiftBags) || 0) +
+              (Number(r?.feedUsedNightShiftBags) || 0);
+          const totalFeedBags = summary.records.reduce(
+            (sum: number, r: any) => sum + feedBagsOf(r),
+            0,
+          );
+          const liveWeightKg = (remaining * avgWeight) / 1000;
+          const fcr =
+            avgWeight > 0 && totalFeedBags > 0
+              ? calculateTrueFCR(totalFeedBags, liveWeightKg, true)
+              : 0;
+
+          // Weekly cards rebuilt live from daily records (cumulative
+          // mortality/feed/lifted at each week end), not archive rows.
+          const weeklyData: FlockWeeklyRecord[] = [];
+          const weekCount = Math.max(1, Math.ceil(age / 7));
+          let prevCumMort = 0;
+          let prevCumFeed = 0;
+          for (let wk = 1; wk <= weekCount; wk++) {
+            const weekEndDay = Math.min(wk * 7, age);
+            const rowsThrough = summary.records.filter(
+              (r: any) =>
+                !placeISO ||
+                flockDayFromPlacement(
+                  String(r.date || "").slice(0, 10),
+                  placeISO,
+                ) <= weekEndDay,
             );
-            if (
-              sharedLive &&
-              !isNaN(parseInt(sharedLive, 10)) &&
-              parseInt(sharedLive, 10) > 0 &&
-              sharedLive !== "19135"
-            ) {
-              remaining = parseInt(sharedLive, 10);
-            }
-          } catch {
-            // keep API remaining
+            const cumMort =
+              wk === weekCount
+                ? totalMortality
+                : rowsThrough.reduce(
+                    (sum: number, r: any) => sum + recordMortality(r),
+                    0,
+                  );
+            const cumFeed = rowsThrough.reduce(
+              (sum: number, r: any) => sum + feedBagsOf(r),
+              0,
+            );
+            const cumLifted =
+              wk === weekCount
+                ? totalLifted
+                : rowsThrough.reduce(
+                    (sum: number, r: any) =>
+                      sum + (Number(r.liftedBirds) || 0),
+                    0,
+                  );
+            const sampleThrough = [...samples]
+              .filter((x) => x.ageInDays <= weekEndDay)
+              .sort((a, b) => b.ageInDays - a.ageInDays)[0];
+            const row = calculateWeeklyFlockSummaryRow({
+              weekNumber: wk,
+              ageDays: weekEndDay,
+              totalChicksPlaced: placed,
+              currentCumulativeFeedBags: cumFeed,
+              previousCumulativeFeedBags: prevCumFeed,
+              currentCumulativeMortality: cumMort,
+              previousCumulativeMortality: prevCumMort,
+              averageWeightGrams: sampleThrough?.avgWeightGrams || 0,
+              totalLiftedBirds: cumLifted,
+            });
+            weeklyData.push({
+              weekTitle: `Week ${wk}`,
+              weekTitleUr: `Hafta ${wk}`,
+              day: weekEndDay,
+              totalChicks: row.totalChicks,
+              remainingChicks: row.remainingChicks,
+              weeklyFeedBags: row.weeklyFeedBags,
+              totalFeedBags: row.totalFeedBags,
+              weeklyMort: row.weeklyMortality,
+              totalMort: row.totalMortality,
+              avgWeightGrams: row.averageWeightGrams,
+              totalWeightKg: row.totalWeightKg,
+              fcrFarmMethod:
+                row.farmMethodFcr > 0 ? String(row.farmMethodFcr) : "—",
+              trueFcr: row.trueFcr > 0 ? String(row.trueFcr) : "—",
+            });
+            prevCumMort = cumMort;
+            prevCumFeed = cumFeed;
           }
+
           liveFlock = {
-            id: String(batch.id || batch._id || `live-${shedId}`),
+            id: batchId,
             flockNumber: batch.batchNumber || "Active Flock",
             batchCode: batch.batchNumber || "ACTIVE",
             breed: batch.breed || "Cobb 500",
-            placementDate: placeISO
-              ? isoToFormattedDate(placeISO)
-              : "—",
+            placementDate: placeISO ? isoToFormattedDate(placeISO) : "—",
             year: placeISO
               ? Number(placeISO.slice(0, 4)) || new Date().getFullYear()
               : new Date().getFullYear(),
@@ -160,10 +313,12 @@ export default function WorkerWeightScreen() {
             chicksPlaced: placed,
             currentOrFinalBirds: remaining,
             currentAgeDays: age,
-            finalAvgWeightGrams: 0,
-            overallFcr: "—",
-            weeklyData: [],
-            samples: [],
+            finalAvgWeightGrams: avgWeight,
+            overallFcr: fcr > 0 ? String(fcr) : "—",
+            totalMortality,
+            totalLifted,
+            weeklyData,
+            samples,
           };
         }
       }
@@ -171,44 +326,20 @@ export default function WorkerWeightScreen() {
       console.warn("Could not load live flock for weight", e);
     }
 
-    try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY_MULTI_FLOCK_WEIGHTS);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Drop old notebook mock flock #14 (19888) when live batch exists
-          const cleaned = parsed.filter(
-            (f: FlockProfile) =>
-              !(
-                liveFlock &&
-                (f.id === "flock-14" || Number(f.chicksPlaced) === 19888)
-              ),
-          );
-          const merged = liveFlock
-            ? [
-                liveFlock,
-                ...cleaned.filter((f: FlockProfile) => f.id !== liveFlock!.id),
-              ]
-            : cleaned;
-          setFlocksList(merged);
-          if (liveFlock) {
-            setSelectedFlockId(liveFlock.id);
-          } else if (merged.length > 0) {
-            setSelectedFlockId(merged[0].id);
-          }
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn("Error reading multi flock weights", e);
-    }
-
     if (liveFlock) {
-      setFlocksList([liveFlock]);
+      // Archive keeps closed flocks only; a stored "active" flock is
+      // stale once the live summary is loaded.
+      const merged = [
+        liveFlock,
+        ...archive.filter(
+          (f) => f.id !== liveFlock!.id && f.status !== "active",
+        ),
+      ];
+      setFlocksList(merged);
       setSelectedFlockId(liveFlock.id);
     } else {
-      setFlocksList([]);
-      setSelectedFlockId("");
+      setFlocksList(archive);
+      setSelectedFlockId(archive[0]?.id || "");
     }
   };
 
@@ -575,10 +706,23 @@ export default function WorkerWeightScreen() {
           <View style={[styles.kpiBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={styles.kpiLabel}>{tx("LIVABILITY %", "ZINDA BACHAT %")}</Text>
             <Text style={[styles.kpiValue, { color: "#059669" }]}>
-              {((selectedFlock.currentOrFinalBirds / selectedFlock.chicksPlaced) * 100).toFixed(1)}%
+              {selectedFlock.totalMortality != null
+                ? `${calculateLivabilityPercent(
+                    selectedFlock.chicksPlaced,
+                    selectedFlock.currentOrFinalBirds,
+                    selectedFlock.totalLifted || 0,
+                  ).toFixed(1)}%`
+                : "—"}
             </Text>
-            <Text style={{ fontSize: 10, color: "#DC2626" }}>
-              {(100 - (selectedFlock.currentOrFinalBirds / selectedFlock.chicksPlaced) * 100).toFixed(1)}% {tx("Mortality", "Amwaat")}
+            {/* Mortality is a bird count, never a %; lifted birds are
+                sold, not dead, and are shown separately. */}
+            <Text style={{ fontSize: 10, color: "#DC2626", fontWeight: "600" }}>
+              {selectedFlock.totalMortality != null
+                ? `${selectedFlock.totalMortality.toLocaleString()} ${tx("Mortality", "Amwaat")}`
+                : tx("Mortality —", "Amwaat —")}
+              {selectedFlock.totalLifted
+                ? ` • ${selectedFlock.totalLifted.toLocaleString()} ${tx("Lifted", "Uthaye")}`
+                : ""}
             </Text>
           </View>
         </View>
@@ -756,7 +900,9 @@ export default function WorkerWeightScreen() {
       {activeSubTab === "weekly" && (
         <View style={styles.weeklyGrid}>
           {selectedFlock.weeklyData.map((week) => {
-            const isCurrentWeek = selectedFlock.status === "active" && week.day === 28;
+            const isCurrentWeek =
+              selectedFlock.status === "active" &&
+              week.day === selectedFlock.currentAgeDays;
             return (
               <View
                 key={week.weekTitle}

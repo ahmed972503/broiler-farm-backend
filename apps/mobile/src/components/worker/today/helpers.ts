@@ -1,3 +1,6 @@
+import { summarizeFlock } from "@broiler/shared";
+import type { ChoozaEntry, FeedEntry } from "./types";
+
 // -------------------------------------------------------------------------
 // DATE & TIME FORMATTING HELPERS
 // -------------------------------------------------------------------------
@@ -268,4 +271,118 @@ export function time24To12(time24: string): string {
   h = h ? h : 12;
   const hStr = h < 10 ? `0${h}` : `${h}`;
   return `${hStr}:${m} ${ampm}`;
+}
+
+// -------------------------------------------------------------------------
+// FLOCK SUMMARY + SECTION LOCK (flags 1, 2, 7)
+// -------------------------------------------------------------------------
+/**
+ * Live birds from the shared flock summary (placed - mortality - lifted,
+ * culls not deducted) over flock-scoped entries. Never the last stored
+ * row's remainingBirds: a stale/wrong closing on that row used to become
+ * the KPI even when the backend summary disagreed.
+ */
+export function flockLiveBirds(
+  choozaAsc: ChoozaEntry[],
+  opts: {
+    chicksPlaced?: number | null;
+    batchId?: string | null;
+    shedId?: string | null;
+    placementDate?: string | null;
+    todayStr?: string;
+  },
+): number {
+  const placed =
+    Number(opts.chicksPlaced) ||
+    Number(choozaAsc[0]?.chicksPlaced) ||
+    0;
+  if (placed <= 0) return 0;
+  const records = (choozaAsc || []).map((c) => ({
+    date: toDateKey(String(c.date || "")),
+    batchId: c.batchId || opts.batchId || undefined,
+    shedId: c.shedId || opts.shedId || undefined,
+    mortalityCount: Number(c.totalMort24h) || 0,
+    mortalityDayShift: Number(c.mortDay) || 0,
+    mortalityNightShift: Number(c.mortNight) || 0,
+    culls: Number(c.culls) || 0,
+    liftedBirds: Number(c.liftedBirds) || 0,
+    openingBirds: Number(c.chicksPlaced) || undefined,
+  }));
+  return summarizeFlock(records, {
+    batchId: opts.batchId || undefined,
+    shedId: opts.shedId || undefined,
+    placementDate: opts.placementDate || undefined,
+    chicksPlaced: placed,
+    todayStr: opts.todayStr || getTodayISO(),
+  }).liveBirds;
+}
+
+/**
+ * Feed remaining from flock-scoped entries: opening of the first flock
+ * row + stock-in - used - transferred-out. Offline fallback only; when
+ * the backend summary (summarizeShedFeed) is present it wins, because
+ * admin-issued bags may not appear as worker stock-in rows.
+ */
+export function flockFeedRemainingBags(feedAsc: FeedEntry[]): number {
+  if (!feedAsc || feedAsc.length === 0) return 0;
+  const opening = Math.max(0, Number(feedAsc[0]?.sfOpen) || 0);
+  let received = 0;
+  let used = 0;
+  let transferredOut = 0;
+  for (const f of feedAsc) {
+    received += Math.max(0, Number(f.receivedBags) || 0);
+    used += Math.max(0, Number(f.usedBags) || 0);
+    const out = Number((f as any).transferredOutBags);
+    if (Number.isFinite(out) && out > 0) {
+      transferredOut += out;
+    } else {
+      const m = String(f.remarks || "").match(/^-\s*([\d.]+)\s*bags/i);
+      if (m) transferredOut += Number(m[1]) || 0;
+    }
+  }
+  return Math.max(0, opening + received - used - transferredOut);
+}
+
+/** Chooza section locks once saved that day (marker, or data on legacy rows). */
+export function isChoozaEntryLocked(row: ChoozaEntry | null | undefined): boolean {
+  if (!row) return false;
+  return (
+    !!(row as any).choozaLockedAt ||
+    !!(row as any).isLocked ||
+    (Number(row.totalMort24h) || 0) > 0 ||
+    (Number(row.mortDay) || 0) > 0 ||
+    (Number(row.mortNight) || 0) > 0 ||
+    (Number(row.culls) || 0) > 0
+  );
+}
+
+/** Feed Day and Night lock separately, each once saved that day. */
+export function feedShiftLocks(row: FeedEntry | null | undefined): {
+  day: boolean;
+  night: boolean;
+} {
+  if (!row) return { day: false, night: false };
+  const whole = !!(row as any).isLocked;
+  return {
+    day:
+      whole ||
+      !!(row as any).feedDayLockedAt ||
+      (Number(row.feedDay) || 0) > 0,
+    night:
+      whole ||
+      !!(row as any).feedNightLockedAt ||
+      (Number(row.feedNight) || 0) > 0,
+  };
+}
+
+/** Feed row is editable only while at least one shift is still unlocked. */
+export function isFeedEntryEditLocked(row: FeedEntry | null | undefined): boolean {
+  const l = feedShiftLocks(row);
+  return l.day && l.night;
+}
+
+/** Deleting a feed row removes both shifts, so any locked shift blocks it. */
+export function isFeedEntryDeleteLocked(row: FeedEntry | null | undefined): boolean {
+  const l = feedShiftLocks(row);
+  return l.day || l.night;
 }

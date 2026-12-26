@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { ChoozaEntry } from "../types";
-import { getTodayISO, isoToFormattedDate } from "../helpers";
+import { getTodayISO, isoToFormattedDate, toDateKey } from "../helpers";
 
 export interface UseChoozaStateParams {
   isShed1?: boolean;
   choozaLog: ChoozaEntry[];
+  /** Flock-scoped rows for cumulative previews/totals (see useFeedState). */
+  flockChoozaLog?: ChoozaEntry[];
 }
 
-export function useChoozaState({ choozaLog }: UseChoozaStateParams) {
+export function useChoozaState({ choozaLog, flockChoozaLog }: UseChoozaStateParams) {
+  const scopedChoozaLog = flockChoozaLog ?? choozaLog;
   // Form Collapse/Expand Toggle
   const [showChoozaForm, setShowChoozaForm] = useState(true);
 
@@ -19,11 +22,9 @@ export function useChoozaState({ choozaLog }: UseChoozaStateParams) {
   const [choozaTimeEndISO, setChoozaTimeEndISO] = useState("20:00");
   const [choozaTimeStart, setChoozaTimeStart] = useState("08:00 AM");
   const [choozaTimeEnd, setChoozaTimeEnd] = useState("08:00 PM");
-  const [choozaStartingBirds, setChoozaStartingBirds] = useState(
-    choozaLog[0]?.remainingBirds !== undefined
-      ? `${choozaLog[0].remainingBirds}`
-      : "0",
-  );
+  // Starting birds are synced from the backend summary by
+  // usePersistence; never seed from the last stored row.
+  const [choozaStartingBirds, setChoozaStartingBirds] = useState("0");
   const [choozaMortDay, setChoozaMortDay] = useState("");
   const [choozaMortNight, setChoozaMortNight] = useState("");
   const [choozaCulls, setChoozaCulls] = useState("");
@@ -38,20 +39,21 @@ export function useChoozaState({ choozaLog }: UseChoozaStateParams) {
   const numChoozaMortNight = parseInt(choozaMortNight, 10) || 0;
   const numChoozaMort24h = numChoozaMortDay + numChoozaMortNight;
   const numChoozaSurviving = Math.max(0, numChoozaStarting - numChoozaMort24h);
-  const prevCumulativeMort = choozaLog.reduce(
-    (acc, c) => acc + c.totalMort24h,
-    0
-  );
+  // Flock-scoped only, excluding the entry date (that day's row is
+  // replaced on save, not added on top).
+  const prevCumulativeMort = scopedChoozaLog
+    .filter((c) => toDateKey(String(c.date || "")) !== choozaDateISO)
+    .reduce((acc, c) => acc + (Number(c.totalMort24h) || 0), 0);
   const numTotalMortCumulative = prevCumulativeMort + numChoozaMort24h;
 
   // Chooza Table Summary Totals
-  const totalChoozaMortDayAll = choozaLog.reduce((acc, c) => acc + c.mortDay, 0);
-  const totalChoozaMortNightAll = choozaLog.reduce(
-    (acc, c) => acc + c.mortNight,
+  const totalChoozaMortDayAll = scopedChoozaLog.reduce((acc, c) => acc + (Number(c.mortDay) || 0), 0);
+  const totalChoozaMortNightAll = scopedChoozaLog.reduce(
+    (acc, c) => acc + (Number(c.mortNight) || 0),
     0
   );
-  const totalChoozaMort24hAll = choozaLog.reduce(
-    (acc, c) => acc + c.totalMort24h,
+  const totalChoozaMort24hAll = scopedChoozaLog.reduce(
+    (acc, c) => acc + (Number(c.totalMort24h) || 0),
     0
   );
   // Badge + STARTING LIVE BIRDS field MUST be the same number

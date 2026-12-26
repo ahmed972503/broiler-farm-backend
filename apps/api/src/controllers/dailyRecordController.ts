@@ -11,6 +11,44 @@ import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
 
 export class DailyRecordController {
+  /** Same-day section locks (marker, or data on legacy rows). */
+  private static sectionLocks(record: any) {
+    return {
+      chooza:
+        !!record.choozaLockedAt ||
+        (Number(record.mortalityDayShift) || 0) > 0 ||
+        (Number(record.mortalityNightShift) || 0) > 0 ||
+        (Number(record.culls) || 0) > 0,
+      feedDay:
+        !!record.feedDayLockedAt ||
+        (Number(record.feedUsedDayShiftBags) || 0) > 0,
+      feedNight:
+        !!record.feedNightLockedAt ||
+        (Number(record.feedUsedNightShiftBags) || 0) > 0,
+    };
+  }
+
+  private static async workerShedForbidden(
+    req: AuthRequest,
+    record: any,
+  ): Promise<boolean> {
+    if (req.user?.role !== "worker") return false;
+    const raw = req.user.assignedShedId as any;
+    const workerShed = raw && typeof raw === "object" ? raw.id || raw._id : raw;
+    let recordShed =
+      record.shedId && typeof record.shedId === "object"
+        ? record.shedId.id || record.shedId._id
+        : record.shedId;
+    if (!recordShed && record.batchId) {
+      const batch = await Batch.findById(record.batchId).select("shedId");
+      recordShed =
+        batch?.shedId && typeof (batch as any).shedId === "object"
+          ? (batch as any).shedId.id || (batch as any).shedId._id
+          : batch?.shedId;
+    }
+    return !workerShed || String(recordShed) !== String(workerShed);
+  }
+
   static async getDailyRecords(req: AuthRequest, res: Response): Promise<void> {
     try {
       const query: any = {};
@@ -405,10 +443,37 @@ export class DailyRecordController {
       if (record.isLocked && req.user?.role !== "admin") {
         res.status(403).json({
           success: false,
-          error:
-            "This daily record is locked. Only an admin can unlock it for modifications.",
+          error: "This daily record is locked and cannot be modified.",
         });
         return;
+      }
+
+      // Same-day section lock: a saved section cannot be changed via
+      // this endpoint either (it previously bypassed the sync lock).
+      // Compare by value: the update schema fills defaults for omitted
+      // fields, so presence alone does not mean "change this".
+      if (req.user?.role !== "admin") {
+        const locks = DailyRecordController.sectionLocks(record);
+        const changed = (field: string, current: any) =>
+          req.body[field] !== undefined &&
+          Number(req.body[field]) !== (Number(current) || 0);
+        const lockedChange =
+          (locks.chooza &&
+            (changed("mortalityDayShift", record.mortalityDayShift) ||
+              changed("mortalityNightShift", record.mortalityNightShift) ||
+              changed("culls", record.culls))) ||
+          (locks.feedDay &&
+            changed("feedUsedDayShiftBags", record.feedUsedDayShiftBags)) ||
+          (locks.feedNight &&
+            changed("feedUsedNightShiftBags", record.feedUsedNightShiftBags));
+        if (lockedChange) {
+          res.status(403).json({
+            success: false,
+            error:
+              "This entry section is saved and locked. It cannot be edited.",
+          });
+          return;
+        }
       }
 
       const previousState = record.toObject();
@@ -493,7 +558,20 @@ export class DailyRecordController {
             : record.liftedBirds,
       });
 
-      Object.assign(record, req.body, {
+      const {
+        id: _idField,
+        _id: _mongoId,
+        batchId: _batchId,
+        shedId: _shedId,
+        date: _date,
+        isLocked: _isLocked,
+        choozaLockedAt: _choozaLockedAt,
+        feedDayLockedAt: _feedDayLockedAt,
+        feedNightLockedAt: _feedNightLockedAt,
+        createdBy: _createdBy,
+        ...safeBody
+      } = req.body || {};
+      Object.assign(record, safeBody, {
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
         feedUsed24hBags: summary.feedUsed24hBags,
@@ -531,6 +609,61 @@ export class DailyRecordController {
       });
 
       res.json({ success: true, data: record });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  /**
+   * DELETE /api/daily-records/:id — was missing, so Today delete was
+   * local-only and the row resurrected on hydrate. A record with any
+   * locked section (chooza / feed day / feed night) cannot be deleted.
+   */
+  static async deleteDailyRecord(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const record = await DailyRecord.findById(req.params.id);
+      if (!record) {
+        res
+          .status(404)
+          .json({ success: false, error: "Daily record not found" });
+        return;
+      }
+      if (await DailyRecordController.workerShedForbidden(req, record)) {
+        res.status(403).json({
+          success: false,
+          error:
+            "Forbidden: You can only modify daily records for your assigned shed",
+        });
+        return;
+      }
+      const locks = DailyRecordController.sectionLocks(record);
+      if (
+        req.user?.role !== "admin" &&
+        (record.isLocked || locks.chooza || locks.feedDay || locks.feedNight)
+      ) {
+        res.status(403).json({
+          success: false,
+          error: "This entry is saved and locked. It cannot be deleted.",
+        });
+        return;
+      }
+      const previousState =
+        typeof (record as any).toObject === "function"
+          ? (record as any).toObject()
+          : { ...record };
+      await DailyRecord.findByIdAndDelete(req.params.id);
+      await logAuditEvent({
+        entityType: "DailyRecord",
+        entityId: String(req.params.id),
+        action: "DELETE",
+        performedBy: req.user!._id,
+        previousState,
+        newState: { deleted: true },
+      });
+      res.json({ success: true, data: { id: req.params.id, deleted: true } });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

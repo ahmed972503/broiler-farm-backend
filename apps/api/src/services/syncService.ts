@@ -214,6 +214,46 @@ export class SyncService {
     userId: string,
   ): Promise<string> {
     const payload = item.payload;
+    // DELETE was previously ignored: it fell through to create/merge,
+    // resurrecting the row the worker deleted. Locked sections cannot
+    // be deleted; unlocked records delete by id or batch+date.
+    if (item.action === "DELETE") {
+      let target: any = null;
+      const targetId = payload.id || payload._id;
+      if (targetId && !String(targetId).startsWith("daily_")) {
+        target = await DailyRecord.findById(targetId);
+      }
+      if (!target && payload.shedId && payload.date) {
+        const shedRecords = (await DailyRecord.find({
+          shedId: payload.shedId,
+        })) as any[];
+        target =
+          shedRecords.find(
+            (r) =>
+              SyncService.dateKey(r.date) ===
+              SyncService.dateKey(payload.date),
+          ) || null;
+      }
+      if (!target) return String(targetId || payload.date || "deleted");
+      const locked =
+        !!target.isLocked ||
+        !!target.choozaLockedAt ||
+        !!target.feedDayLockedAt ||
+        !!target.feedNightLockedAt ||
+        (Number(target.mortalityDayShift) || 0) > 0 ||
+        (Number(target.mortalityNightShift) || 0) > 0 ||
+        (Number(target.culls) || 0) > 0 ||
+        (Number(target.feedUsedDayShiftBags) || 0) > 0 ||
+        (Number(target.feedUsedNightShiftBags) || 0) > 0;
+      if (locked) {
+        throw new Error(
+          "This entry is saved and locked. It cannot be deleted.",
+        );
+      }
+      const deletedId = String(target._id || target.id);
+      await DailyRecord.findByIdAndDelete(deletedId);
+      return deletedId;
+    }
     let batch = payload.batchId
       ? await Batch.findById(payload.batchId)
       : null;

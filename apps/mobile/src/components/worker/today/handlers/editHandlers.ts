@@ -6,7 +6,14 @@ import {
   DoctorContactItem,
   MedicalGuideItem,
 } from "../types";
-import { formattedDateToISO } from "../helpers";
+import {
+  formattedDateToISO,
+  toDateKey,
+  isChoozaEntryLocked,
+  isFeedEntryEditLocked,
+  feedShiftLocks,
+} from "../helpers";
+import { pushDailyRecordUpdate, ServerSyncContext } from "./serverSync";
 import { FeedBrandItem } from "../../../../services/feedBrandService";
 import { showToast } from "../../../../store/useToastStore";
 import { showDialog } from "../../../ui/AppDialog";
@@ -28,6 +35,9 @@ export interface UseEditHandlersParams {
   setFeedSfOpen: (val: string) => void;
   setChoozaStartingBirds: (val: string) => void;
   feedBrandsList: FeedBrandItem[];
+  /** Server wiring for edit (flag 7); without it edits stay local-only. */
+  serverSync?: ServerSyncContext;
+  reloadRecords?: () => Promise<void>;
 }
 
 export function useEditHandlers({
@@ -47,7 +57,24 @@ export function useEditHandlers({
   setFeedSfOpen,
   setChoozaStartingBirds,
   feedBrandsList,
+  serverSync,
+  reloadRecords,
 }: UseEditHandlersParams) {
+  const showLocked = (section: "feed" | "chooza") =>
+    showToast({
+      type: "warning",
+      title: tx("Entry Locked", "Entry Lock Hai"),
+      message:
+        section === "chooza"
+          ? tx(
+              "This chooza entry is saved and locked. It cannot be edited.",
+              "Ye chooza entry save ho chuki hai aur lock hai. Edit nahi ho sakti.",
+            )
+          : tx(
+              "This feed entry is saved and locked. It cannot be edited.",
+              "Ye feed entry save ho chuki hai aur lock hai. Edit nahi ho sakti.",
+            ),
+    });
   // Section 1: Edit Feed State
   const [editFeedTarget, setEditFeedTarget] = useState<FeedEntry | null>(null);
   const [editFeedDate, setEditFeedDate] = useState("");
@@ -90,6 +117,11 @@ export function useEditHandlers({
 
   // 1. Edit Feed Row Handlers
   const handleOpenEditFeed = (item: FeedEntry) => {
+    // Same-day section lock: both shifts saved = not editable.
+    if (isFeedEntryEditLocked(item)) {
+      showLocked("feed");
+      return;
+    }
     setEditFeedTarget(item);
     setShowEditFeedBrandDropdown(false);
     setEditFeedDate(item.date);
@@ -120,14 +152,62 @@ export function useEditHandlers({
       );
       return;
     }
+    // Locked shift keeps its saved value; only the unlocked shift edits.
+    const locks = feedShiftLocks(editFeedTarget);
+    if (
+      (locks.day && feedDay !== (Number(editFeedTarget.feedDay) || 0)) ||
+      (locks.night && feedNight !== (Number(editFeedTarget.feedNight) || 0))
+    ) {
+      showLocked("feed");
+      return;
+    }
     const remainingBags = Math.max(0, sfOpen + receivedBags - usedBags);
+    const entryDate = toDateKey(editFeedTarget.date);
+
+    let reloadAfter = false;
+    if (serverSync) {
+      // Full payload (both sections): the update schema fills defaults
+      // for omitted fields, so omitting chooza values would zero them.
+      const sameDayChooza = choozaLog.find(
+        (c) => toDateKey(c.date) === entryDate,
+      );
+      const result = await pushDailyRecordUpdate(serverSync, editFeedTarget.id, {
+        date: entryDate,
+        entrySection: "feed",
+        openingFeedStockBags: sfOpen,
+        feedUsedDayShiftBags: feedDay,
+        feedUsedNightShiftBags: feedNight,
+        feedUsedBags: usedBags,
+        feedReceivedBags: receivedBags,
+        feedTransferredOutBags: Number(editFeedTarget.transferredOutBags) || 0,
+        closingFeedStockBags: remainingBags,
+        feedRemarks: editFeedRemarks.trim() || "-",
+        mortalityDayShift: Number(sameDayChooza?.mortDay) || 0,
+        mortalityNightShift: Number(sameDayChooza?.mortNight) || 0,
+        mortalityCount: Number(sameDayChooza?.totalMort24h) || 0,
+        culls: Number(sameDayChooza?.culls) || 0,
+        openingBirds: Number(sameDayChooza?.chicksPlaced) || undefined,
+      });
+      if (!result.ok) {
+        if (result.locked) showLocked("feed");
+        else
+          showToast({
+            type: "error",
+            title: tx("Update Failed", "Update Nahi Hua"),
+            message: result.error,
+          });
+        if (result.locked) reloadRecords?.().catch(() => {});
+        return;
+      }
+      reloadAfter = !result.queued;
+    }
 
     const updated = feedLog.map((item) =>
       item.id === editFeedTarget.id
         ? {
             ...item,
-            date: editFeedDate || item.date,
-            dayNumber: parseInt(editFeedDay, 10) || item.dayNumber,
+            date: item.date,
+            dayNumber: item.dayNumber,
             sfOpen,
             feedDay,
             feedNight,
@@ -140,6 +220,7 @@ export function useEditHandlers({
         : item
     );
     await saveAndPersistFeedLog(updated);
+    if (reloadAfter) reloadRecords?.().catch(() => {});
     if (updated[0]?.remainingBags !== undefined) {
       setFeedSfOpen(`${updated[0].remainingBags}`);
     }
@@ -156,6 +237,10 @@ export function useEditHandlers({
 
   // 2. Edit Chooza Row Handlers
   const handleOpenEditChooza = (item: ChoozaEntry) => {
+    if (isChoozaEntryLocked(item)) {
+      showLocked("chooza");
+      return;
+    }
     setEditChoozaTarget(item);
     setShowEditReasonList(false);
     setEditChoozaDate(item.date);
@@ -174,14 +259,56 @@ export function useEditHandlers({
     const mortDay = parseInt(editChoozaMortDay, 10) || 0;
     const mortNight = parseInt(editChoozaMortNight, 10) || 0;
     const totalMort24h = mortDay + mortNight;
+    if (isChoozaEntryLocked(editChoozaTarget)) {
+      showLocked("chooza");
+      return;
+    }
     const remainingBirds = Math.max(0, chicksPlaced - totalMort24h);
+    const entryDate = toDateKey(editChoozaTarget.date);
+    const cullsNum = parseInt(editChoozaCulls, 10) || 0;
+
+    let reloadAfter = false;
+    if (serverSync) {
+      const sameDayFeed = feedLog.find(
+        (f) => toDateKey(f.date) === entryDate,
+      );
+      const result = await pushDailyRecordUpdate(serverSync, editChoozaTarget.id, {
+        date: entryDate,
+        entrySection: "chooza",
+        mortalityDayShift: mortDay,
+        mortalityNightShift: mortNight,
+        mortalityCount: totalMort24h,
+        culls: cullsNum,
+        openingBirds: chicksPlaced,
+        deathReason: editChoozaReason.trim() || "Normal",
+        openingFeedStockBags: Number(sameDayFeed?.sfOpen) || 0,
+        feedUsedDayShiftBags: Number(sameDayFeed?.feedDay) || 0,
+        feedUsedNightShiftBags: Number(sameDayFeed?.feedNight) || 0,
+        feedUsedBags: Number(sameDayFeed?.usedBags) || 0,
+        feedReceivedBags: Number(sameDayFeed?.receivedBags) || 0,
+        feedTransferredOutBags: Number(sameDayFeed?.transferredOutBags) || 0,
+        closingFeedStockBags: Number(sameDayFeed?.remainingBags) || 0,
+      });
+      if (!result.ok) {
+        if (result.locked) showLocked("chooza");
+        else
+          showToast({
+            type: "error",
+            title: tx("Update Failed", "Update Nahi Hua"),
+            message: result.error,
+          });
+        if (result.locked) reloadRecords?.().catch(() => {});
+        return;
+      }
+      reloadAfter = !result.queued;
+    }
 
     const updated = choozaLog.map((item) =>
       item.id === editChoozaTarget.id
         ? {
             ...item,
-            date: editChoozaDate || item.date,
-            dayNumber: parseInt(editChoozaDay, 10) || item.dayNumber,
+            date: item.date,
+            dayNumber: item.dayNumber,
             chicksPlaced,
             mortDay,
             mortNight,
@@ -193,6 +320,7 @@ export function useEditHandlers({
         : item
     );
     await saveAndPersistChoozaLog(updated);
+    if (reloadAfter) reloadRecords?.().catch(() => {});
     if (updated[0]?.remainingBirds !== undefined) {
       setChoozaStartingBirds(`${updated[0].remainingBirds}`);
     }

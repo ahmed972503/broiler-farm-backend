@@ -192,6 +192,9 @@ export default function WorkerHistoryScreen() {
     setFeedInList,
     feedOutList,
     setFeedOutList,
+    feedUsedList,
+    feedDailyOutList,
+    outBreakdown,
     availableStockBags,
     setAvailableStockBags,
     showAddModal,
@@ -528,7 +531,12 @@ export default function WorkerHistoryScreen() {
           <Text style={{ fontSize: 20, fontWeight: "800", color: mode === "dark" ? "#FCA5A5" : "#991B1B" }}>
             {totalBagsOut}
           </Text>
-          <Text style={{ fontSize: 10, color: mode === "dark" ? "#FECACA" : "#B91C1C" }}>{tx("Outgoing Bags", "Rawangi Borian")}</Text>
+          <Text style={{ fontSize: 10, color: mode === "dark" ? "#FECACA" : "#B91C1C" }}>
+            {tx(
+              `Used ${outBreakdown?.used ?? 0} • Transfers ${outBreakdown?.transfers ?? 0}`,
+              `Istemaal ${outBreakdown?.used ?? 0} • Transfer ${outBreakdown?.transfers ?? 0}`,
+            )}
+          </Text>
         </View>
 
         <View
@@ -648,7 +656,7 @@ export default function WorkerHistoryScreen() {
                 },
               ]}
             >
-              {tx("Stock OUT", "Feed Gayi")} ({feedOutList.length})
+              {tx("Stock OUT", "Feed Gayi")} ({(feedUsedList?.length || 0) + feedOutList.length + (feedDailyOutList?.length || 0)})
             </Text>
           </View>
         </TouchableOpacity>

@@ -7,6 +7,12 @@ import {
   DeleteTarget,
 } from "../types";
 import { showToast } from "../../../../store/useToastStore";
+import {
+  toDateKey,
+  isChoozaEntryLocked,
+  isFeedEntryDeleteLocked,
+} from "../helpers";
+import { pushDailyRecordDelete, ServerSyncContext } from "./serverSync";
 
 export interface UseDeleteHandlersParams {
   feedLog: FeedEntry[];
@@ -24,6 +30,8 @@ export interface UseDeleteHandlersParams {
   tx: (en: string, ur: string) => string;
   setFeedSfOpen: (val: string) => void;
   setChoozaStartingBirds: (val: string) => void;
+  serverSync?: ServerSyncContext;
+  reloadRecords?: () => Promise<void>;
 }
 
 export function useDeleteHandlers({
@@ -42,10 +50,26 @@ export function useDeleteHandlers({
   tx,
   setFeedSfOpen,
   setChoozaStartingBirds,
+  serverSync,
+  reloadRecords,
 }: UseDeleteHandlersParams) {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
+  const showLocked = () =>
+    showToast({
+      type: "warning",
+      title: tx("Entry Locked", "Entry Lock Hai"),
+      message: tx(
+        "This entry is saved and locked. It cannot be deleted.",
+        "Ye entry save ho chuki hai aur lock hai. Delete nahi ho sakti.",
+      ),
+    });
+
   const handleDeleteFeedRow = (item: FeedEntry) => {
+    if (isFeedEntryDeleteLocked(item)) {
+      showLocked();
+      return;
+    }
     setDeleteTarget({
       id: item.id,
       type: "feed",
@@ -61,6 +85,10 @@ export function useDeleteHandlers({
   };
 
   const handleDeleteChoozaRow = (item: ChoozaEntry) => {
+    if (isChoozaEntryLocked(item)) {
+      showLocked();
+      return;
+    }
     setDeleteTarget({
       id: item.id,
       type: "chooza",
@@ -110,18 +138,63 @@ export function useDeleteHandlers({
     const targetId = deleteTarget.id;
     const deletedTitle = deleteTarget.title.replace("?", "");
 
-    if (deleteTarget.type === "feed") {
-      const updated = feedLog.filter((item) => item.id !== targetId);
-      await saveAndPersistFeedLog(updated);
-      if (updated[0]?.remainingBags !== undefined) {
-        setFeedSfOpen(`${updated[0].remainingBags}`);
+    if (deleteTarget.type === "feed" || deleteTarget.type === "chooza") {
+      const row =
+        deleteTarget.type === "feed"
+          ? feedLog.find((item) => item.id === targetId)
+          : choozaLog.find((item) => item.id === targetId);
+      // One daily record holds both sections: a locked counterpart
+      // section also blocks deleting the whole day's record.
+      const counterpartLocked =
+        deleteTarget.type === "feed"
+          ? isChoozaEntryLocked(
+              choozaLog.find((c) => toDateKey(c.date) === toDateKey(row?.date || "")),
+            )
+          : isFeedEntryDeleteLocked(
+              feedLog.find((f) => toDateKey(f.date) === toDateKey(row?.date || "")),
+            );
+      const locked =
+        counterpartLocked ||
+        (deleteTarget.type === "feed"
+          ? isFeedEntryDeleteLocked(row as FeedEntry)
+          : isChoozaEntryLocked(row as ChoozaEntry));
+      if (!row || locked) {
+        showLocked();
+        setDeleteTarget(null);
+        return;
       }
-    } else if (deleteTarget.type === "chooza") {
-      const updated = choozaLog.filter((item) => item.id !== targetId);
-      await saveAndPersistChoozaLog(updated);
-      if (updated[0]?.remainingBirds !== undefined) {
-        setChoozaStartingBirds(`${updated[0].remainingBirds}`);
+      // Server first (or queued sync when offline): a local-only delete
+      // resurrects on the next hydrate and admin keeps the old row.
+      // Note: the daily record is one row per day holding both sections;
+      // the backend rejects the delete if either section is locked.
+      let reloadAfter = false;
+      if (serverSync) {
+        const result = await pushDailyRecordDelete(serverSync, targetId, {
+          date: toDateKey(row.date),
+          entrySection: deleteTarget.type,
+        });
+        if (!result.ok) {
+          if (result.locked) showLocked();
+          else
+            showToast({
+              type: "error",
+              title: tx("Delete Failed", "Delete Nahi Hua"),
+              message: result.error,
+            });
+          if (result.locked) reloadRecords?.().catch(() => {});
+          setDeleteTarget(null);
+          return;
+        }
+        reloadAfter = !result.queued;
       }
+      if (deleteTarget.type === "feed") {
+        const updated = feedLog.filter((item) => item.id !== targetId);
+        await saveAndPersistFeedLog(updated);
+      } else {
+        const updated = choozaLog.filter((item) => item.id !== targetId);
+        await saveAndPersistChoozaLog(updated);
+      }
+      if (reloadAfter) reloadRecords?.().catch(() => {});
     } else if (deleteTarget.type === "doctor_contact") {
       const updated = doctorsList.filter((item) => item.id !== targetId);
       await saveAndPersistDoctorsList(updated);

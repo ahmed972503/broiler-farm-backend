@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../../../../api/client";
 import { getTodayISO, latestFeedStockBags } from "../../today/helpers";
-import { summarizeShedFeed } from "@broiler/shared";
+import { summarizeFlock, summarizeShedFeed } from "@broiler/shared";
 
 export const INITIAL_REAL_FEED_IN = [
   {
@@ -82,12 +82,19 @@ export function useFeedTransactionState({
 
   // Feed IN & OUT Transaction Lists
   const [feedInList, setFeedInList] = useState<any[]>([]);
+  // Transfers OUT only (persisted + save-handler semantics unchanged).
   const [feedOutList, setFeedOutList] = useState<any[]>([]);
+  // Daily feed USED rows + daily-register transfer-out rows, derived
+  // flock-scoped from daily records on each server load (not persisted).
+  // Header TOTAL FEED OUT = used + transfers, so the OUT list must show
+  // both sections or the header never matches the list under it.
+  const [feedUsedList, setFeedUsedList] = useState<any[]>([]);
+  const [feedDailyOutList, setFeedDailyOutList] = useState<any[]>([]);
   const [availableStockBags, setAvailableStockBags] = useState<number>(0);
   // Ledger card totals from shared summarizeShedFeed (flock-scoped):
   // Available = IN - OUT = Today remaining. Null until server load.
   const [ledgerTotals, setLedgerTotals] = useState<{
-    totalIn: number; totalOut: number; available: number;
+    totalIn: number; available: number;
   } | null>(null);
 
   // Quick Feed Transaction Form State
@@ -107,13 +114,21 @@ export function useFeedTransactionState({
     [feedInList, ledgerTotals],
   );
 
-  const totalBagsOut = useMemo(
-    () =>
-      ledgerTotals
-        ? ledgerTotals.totalOut
-        : feedOutList.reduce((sum, item) => sum + (Number(item.bags) || 0), 0),
-    [feedOutList, ledgerTotals],
-  );
+  // OUT breakdown derived from the exact rows the OUT tab lists, so
+  // header, section subtotals and list always agree:
+  // TOTAL OUT = feed used (daily) + transfers out (feed transfers +
+  // daily-register transfer-out). A just-saved local transfer counts
+  // immediately because it is already in feedOutList.
+  const outBreakdown = useMemo(() => {
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const sumBags = (list: any[]) =>
+      round2(list.reduce((sum, item) => sum + (Number(item.bags) || 0), 0));
+    const used = sumBags(feedUsedList);
+    const transfers = round2(sumBags(feedOutList) + sumBags(feedDailyOutList));
+    return { used, transfers, total: round2(used + transfers) };
+  }, [feedUsedList, feedOutList, feedDailyOutList]);
+
+  const totalBagsOut = outBreakdown.total;
 
   // Load feed transactions & closing stock from persistent AsyncStorage + live server sync
   const loadFeedData = async () => {
@@ -226,10 +241,12 @@ export function useFeedTransactionState({
               .filter((t: any) => t.type === "transfer_out")
               .map((t: any) => ({
                 id: t._id || t.id,
+                rawDate: String(t.date || "").slice(0, 10),
                 date: formatShortFeedDate(t.date),
                 recipientParty: t.partyName || "Transfer OUT",
                 bags: Number(t.bags) || 0,
                 reason: t.notes || "Transfer",
+                kind: "transfer",
                 fromServer: true,
               }));
 
@@ -265,6 +282,13 @@ export function useFeedTransactionState({
             // same number Today/admin show. Stored daily closing
             // (0) must never override issued-used again.
             const todayISO = getTodayISO();
+            const flockWindow = {
+              batchId: activeBatchId || undefined,
+              shedId: assignedShedId,
+              placementDate: placementISO || undefined,
+              chicksPlaced: Number(activeBatch?.chicksPlaced) || undefined,
+              todayStr: todayISO,
+            };
             const feedSummary = summarizeShedFeed(
               [
                 ...shedIssues,
@@ -273,21 +297,71 @@ export function useFeedTransactionState({
                   .map((t: any) => ({ ...t, batchId: activeBatchId || t.batchId, shedId: assignedShedId })),
               ],
               rawDaily,
-              {
-                batchId: activeBatchId || undefined,
-                shedId: assignedShedId,
-                placementDate: placementISO || undefined,
-                chicksPlaced: Number(activeBatch?.chicksPlaced) || undefined,
-                todayStr: todayISO,
-              },
+              flockWindow,
             );
+
+            // OUT list rows for the non-transfer part of the header:
+            // same flock-scoped, one-row-per-day records summarizeShedFeed
+            // totals (usedBags / transferredOutBags), so section subtotals
+            // equal the header components exactly.
+            const usedOf = (r: any) =>
+              Number(r?.feedUsedBags) ||
+              (Number(r?.feedUsedDayShiftBags) || 0) +
+                (Number(r?.feedUsedNightShiftBags) || 0);
+            const flockDaily = summarizeFlock(rawDaily, flockWindow).records;
+            const usedRows = flockDaily
+              .filter((r: any) => usedOf(r) > 0)
+              .map((r: any) => {
+                const rawDate = String(r.date || "").slice(0, 10);
+                const day = Number(r.feedUsedDayShiftBags) || 0;
+                const night = Number(r.feedUsedNightShiftBags) || 0;
+                return {
+                  id: `used-${rawDate}`,
+                  rawDate,
+                  date: formatShortFeedDate(r.date),
+                  recipientParty: "Feed Used (Daily)",
+                  bags: usedOf(r),
+                  reason:
+                    day > 0 || night > 0
+                      ? `Day ${day} • Night ${night}`
+                      : "Daily feed usage",
+                  kind: "used",
+                  fromServer: true,
+                };
+              });
+            const dailyOutRows = flockDaily
+              .filter((r: any) => (Number(r.feedTransferredOutBags) || 0) > 0)
+              .map((r: any) => {
+                const rawDate = String(r.date || "").slice(0, 10);
+                return {
+                  id: `daily-out-${rawDate}`,
+                  rawDate,
+                  date: formatShortFeedDate(r.date),
+                  recipientParty: "Transfer OUT (Daily Register)",
+                  bags: Number(r.feedTransferredOutBags) || 0,
+                  reason: r.feedRemarks || "Daily register transfer out",
+                  kind: "daily_transfer",
+                  fromServer: true,
+                };
+              });
+            setFeedUsedList(usedRows);
+            setFeedDailyOutList(dailyOutRows);
+
             const transferOut = shedTransfers
               .filter((t: any) => t.type === "transfer_out")
               .reduce((sum: number, t: any) => sum + (Number(t.bags) || 0), 0);
+            const unsyncedOutBags = unsyncedOut.reduce(
+              (sum: number, item: any) => sum + (Number(item.bags) || 0),
+              0,
+            );
             const totalIn = feedSummary.totalInBags;
-            const totalOut = feedSummary.totalOutBags + transferOut;
+            // Header OUT = used + daily transfer-out + feed transfers
+            // (+ local unsynced transfers, already listed). Available
+            // uses the same total so IN - OUT = Available holds.
+            const totalOut =
+              feedSummary.totalOutBags + transferOut + unsyncedOutBags;
             const nextStock = Math.max(0, totalIn - totalOut);
-            setLedgerTotals({ totalIn, totalOut, available: nextStock });
+            setLedgerTotals({ totalIn, available: nextStock });
             setAvailableStockBags(nextStock);
             await AsyncStorage.setItem(STORAGE_KEY_CLOSING_STOCK, `${nextStock}`);
             return;
@@ -337,6 +411,11 @@ export function useFeedTransactionState({
     setFeedInList,
     feedOutList,
     setFeedOutList,
+    feedUsedList,
+    setFeedUsedList,
+    feedDailyOutList,
+    setFeedDailyOutList,
+    outBreakdown,
     availableStockBags,
     setAvailableStockBags,
     showAddModal,

@@ -114,8 +114,19 @@ export default function WorkerVaccinationsScreen() {
           : Number(batch?.ageInDays) || 1;
         setFlockAge(age);
         if (!dayTouchedRef.current) setSelectedDay(age);
-        if (res.success && res.data) {
-          setTasks(res.data);
+        if (res.success && Array.isArray(res.data)) {
+          // Backend scopes by shed only, so old-flock tasks for this
+          // shed come back too. Keep only the active flock's tasks.
+          setTasks(
+            activeBatchId
+              ? res.data.filter(
+                  (task: any) =>
+                    String(
+                      task?.batchId?.id || task?.batchId?._id || task?.batchId || "",
+                    ) === String(activeBatchId),
+                )
+              : res.data,
+          );
         }
         if (medRes.success && Array.isArray(medRes.data)) {
           const byDay = new Map<number, MedicineRegisterEntry>();
@@ -295,8 +306,9 @@ export default function WorkerVaccinationsScreen() {
 
   const handleMarkComplete = async (task: any) => {
     try {
+      const taskId = String(task.id || task._id || "");
       const payload = {
-        taskId: task._id,
+        taskId,
         completedAt: new Date().toISOString().split("T")[0],
         notes: `Administered by ${user?.name}`,
       };
@@ -305,7 +317,7 @@ export default function WorkerVaccinationsScreen() {
 
       setTasks((prev) =>
         prev.map((t) =>
-          t._id === task._id
+          String(t.id || t._id || "") === taskId
             ? { ...t, status: "completed", completedAt: payload.completedAt }
             : t,
         ),
@@ -345,6 +357,45 @@ export default function WorkerVaccinationsScreen() {
       );
     }
   };
+
+  // Vaccination tasks for the ACTIVE flock only (strict flock
+  // identity: a task with another flock's batchId never shows, and
+  // nothing shows until the active flock is known).
+  const todayISO = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+  const visibleTasks = (batchId
+    ? tasks.filter(
+        (task: any) =>
+          String(task?.batchId?.id || task?.batchId?._id || task?.batchId || "") ===
+          String(batchId),
+      )
+    : []
+  )
+    .slice()
+    .sort(
+      (a: any, b: any) =>
+        String(a?.dueDate || "").localeCompare(String(b?.dueDate || "")) ||
+        (Number(a?.ageInDays) || 0) - (Number(b?.ageInDays) || 0),
+    );
+  const taskState = (
+    task: any,
+  ): { key: string; label: string; variant: "success" | "warning" | "danger" | "info" | "neutral" } => {
+    if (task?.status === "completed")
+      return { key: "done", label: tx("Done", "Mukammal"), variant: "success" };
+    if (task?.status === "skipped")
+      return { key: "skipped", label: tx("Skipped", "Chor Diya"), variant: "neutral" };
+    const due = String(task?.dueDate || "").slice(0, 10);
+    if (due && due < todayISO)
+      return { key: "overdue", label: tx("Overdue", "Waqt Guzar Gaya"), variant: "danger" };
+    if (due === todayISO)
+      return { key: "due", label: tx("Due Today", "Aaj Due Hai"), variant: "warning" };
+    return { key: "upcoming", label: tx("Upcoming", "Aanay Wala"), variant: "info" };
+  };
+  const pendingTaskCount = visibleTasks.filter(
+    (task: any) => task?.status !== "completed" && task?.status !== "skipped",
+  ).length;
 
   return (
     <ScrollView
@@ -528,6 +579,151 @@ export default function WorkerVaccinationsScreen() {
       </View>
       </FormModal>
 
+      {/* Register / Vaccination Tasks tabs */}
+      <View style={[styles.tabRow, { borderColor: colors.border }]}>
+        <TouchableOpacity
+          onPress={() => setActiveTab("register")}
+          style={[
+            styles.tabItem,
+            activeTab === "register" && {
+              borderBottomColor: colors.primary,
+              borderBottomWidth: 3,
+            },
+          ]}
+        >
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: activeTab === "register" ? "800" : "600",
+              color:
+                activeTab === "register" ? colors.primary : colors.textSecondary,
+            }}
+          >
+            {tx("Medicine Register", "Dawaai Register")}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setActiveTab("tasks")}
+          style={[
+            styles.tabItem,
+            activeTab === "tasks" && {
+              borderBottomColor: colors.primary,
+              borderBottomWidth: 3,
+            },
+          ]}
+        >
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: activeTab === "tasks" ? "800" : "600",
+              color:
+                activeTab === "tasks" ? colors.primary : colors.textSecondary,
+            }}
+          >
+            {tx("Vaccination Tasks", "Teekay Ke Tasks")} ({visibleTasks.length})
+            {pendingTaskCount > 0 ? ` • ${pendingTaskCount} ${tx("pending", "baqi")}` : ""}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {activeTab === "tasks" ? (
+        <View style={{ gap: 8 }}>
+          {loading && visibleTasks.length === 0 ? (
+            <Card style={{ padding: 24, alignItems: "center", borderColor: colors.border }}>
+              <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: "600" }}>
+                {tx("Loading vaccination tasks…", "Teekay ke tasks load ho rahay hain…")}
+              </Text>
+            </Card>
+          ) : visibleTasks.length === 0 ? (
+            <Card style={{ padding: 24, alignItems: "center", borderColor: colors.border }}>
+              <MaterialCommunityIcons
+                name="needle"
+                size={32}
+                color={colors.textMuted}
+                style={{ marginBottom: 6 }}
+              />
+              <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: "600", textAlign: "center" }}>
+                {tx(
+                  "No vaccination tasks for this flock yet.",
+                  "Is flock ke liye abhi koi teekay ka task nahi hai.",
+                )}
+              </Text>
+            </Card>
+          ) : (
+            visibleTasks.map((task: any) => {
+              const state = taskState(task);
+              const due = String(task?.dueDate || "").slice(0, 10);
+              const isDone = state.key === "done" || state.key === "skipped";
+              return (
+                <Card
+                  key={String(task.id || task._id || `${task.vaccineName}-${due}`)}
+                  style={{ padding: 12, borderColor: colors.border }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 6,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
+                      <MaterialCommunityIcons
+                        name={isDone ? "check-circle-outline" : "needle"}
+                        size={17}
+                        color={isDone ? colors.primary : colors.textSecondary}
+                      />
+                      <Text style={{ fontSize: 14, fontWeight: "800", color: colors.text }}>
+                        {task.vaccineName || task.title || tx("Vaccination", "Teeka")}
+                      </Text>
+                    </View>
+                    <Badge label={state.label} variant={state.variant} size="sm" />
+                  </View>
+                  <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 6 }}>
+                    {task.ageInDays != null
+                      ? `${tx(`Day ${task.ageInDays}`, `Din ${task.ageInDays}`)} • `
+                      : ""}
+                    {tx("Due:", "Due Tareekh:")} {due || "—"}
+                    {task.route ? ` • ${task.route}` : ""}
+                  </Text>
+                  {task.notes ? (
+                    <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 4, fontStyle: "italic" }}>
+                      {task.notes}
+                    </Text>
+                  ) : null}
+                  {state.key === "done" && task.completedAt ? (
+                    <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 4 }}>
+                      {tx("Completed:", "Mukammal:")}{" "}
+                      {String(task.completedAt).slice(0, 10)}
+                    </Text>
+                  ) : null}
+                  {!isDone ? (
+                    <TouchableOpacity
+                      onPress={() => handleMarkComplete(task)}
+                      style={[
+                        styles.saveButton,
+                        { backgroundColor: colors.primary, marginTop: 10 },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={16}
+                        color="#FFFFFF"
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text style={styles.saveButtonText}>
+                        {tx("Mark Done", "Mukammal Mark Karein")}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </Card>
+              );
+            })
+          )}
+        </View>
+      ) : (
+      <>
       {/* 3. The Digital Ruled Notebook Register Table (Clean & Paper-like) */}
       <View style={[styles.notebookCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={[styles.notebookHeaderRow, { backgroundColor: "#1E293B" }]}>
@@ -607,6 +803,8 @@ export default function WorkerVaccinationsScreen() {
           );
         })}
       </View>
+      </>
+      )}
     </ScrollView>
   );
 }
@@ -707,6 +905,16 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontWeight: "700",
     fontSize: 13,
+  },
+  tabRow: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    marginBottom: 12,
+  },
+  tabItem: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: -1,
   },
   notebookCard: {
     borderRadius: 10,

@@ -31,6 +31,11 @@ router.put(
   validateBody(UpdateDailyRecordSchema),
   DailyRecordController.updateDailyRecord,
 );
+router.delete(
+  "/:id",
+  requireShedAccess,
+  DailyRecordController.deleteDailyRecord,
+);
 router.post(
   "/:id/unlock",
   requireAdmin,

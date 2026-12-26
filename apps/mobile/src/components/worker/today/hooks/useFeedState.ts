@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FeedEntry } from "../types";
-import { getTodayISO, isoToFormattedDate } from "../helpers";
+import { getTodayISO, isoToFormattedDate, toDateKey } from "../helpers";
 import {
   DEFAULT_FEED_BRANDS,
   FeedBrandItem,
@@ -10,13 +10,18 @@ export interface UseFeedStateParams {
   isShed1: boolean;
   assignedShedId?: string;
   feedLog: FeedEntry[];
+  /** Flock-scoped rows (active flock, placement..today) for cumulative
+   * previews/totals. Raw feedLog may hold old-flock/future rows. */
+  flockFeedLog?: FeedEntry[];
 }
 
 export function useFeedState({
   isShed1: _isShed1,
   assignedShedId: _assignedShedId,
   feedLog,
+  flockFeedLog,
 }: UseFeedStateParams) {
+  const scopedFeedLog = flockFeedLog ?? feedLog;
   // Form Collapse/Expand Toggle
   const [showFeedForm, setShowFeedForm] = useState(true);
 
@@ -28,11 +33,9 @@ export function useFeedState({
   const [feedTimeEndISO, setFeedTimeEndISO] = useState("20:00");
   const [feedTimeStart, setFeedTimeStart] = useState("08:00 AM");
   const [feedTimeEnd, setFeedTimeEnd] = useState("08:00 PM");
-  const [feedSfOpen, setFeedSfOpen] = useState(
-    feedLog[0]?.remainingBags !== undefined
-      ? `${feedLog[0].remainingBags}`
-      : "0",
-  );
+  // SF Open is synced from the backend summary by usePersistence;
+  // never seed it from the last stored row.
+  const [feedSfOpen, setFeedSfOpen] = useState("0");
   const [feedInOutType, setFeedInOutType] = useState<"NONE" | "IN" | "OUT">(
     "NONE"
   );
@@ -61,21 +64,21 @@ export function useFeedState({
     0,
     numFeedSfOpen + feedInOutDelta - numFeed24hUsed
   );
-  const prevCumulativeFeed = feedLog.reduce((acc, f) => acc + f.usedBags, 0);
+  // Cumulative preview: flock-scoped rows only, excluding the entry
+  // date itself (saving the second shift replaces that day's row, so
+  // counting it again would double-count today).
+  const prevCumulativeFeed = scopedFeedLog
+    .filter((f) => toDateKey(String(f.date || "")) !== feedDateISO)
+    .reduce((acc, f) => acc + (Number(f.usedBags) || 0), 0);
   const numTotalFeedCumulative = prevCumulativeFeed + numFeed24hUsed;
 
   // Feed Table Summary Totals
-  const totalFeedDayAll = feedLog.reduce((acc, f) => acc + f.feedDay, 0);
-  const totalFeedNightAll = feedLog.reduce((acc, f) => acc + f.feedNight, 0);
-  const totalFeed24hAll = feedLog.reduce((acc, f) => acc + f.usedBags, 0);
-  // Badge: latest feed-log close, else SF Open (synced from Daily Entry closing stock)
-  // SF Open is synced from server shared formula (issued - used);
-  // a stale daily closing of 0 must not hide issued bags.
-  const currentFeedStock = Math.max(
-    0,
-    Number(feedLog[0]?.remainingBags) || 0,
-    numFeedSfOpen,
-  );
+  const totalFeedDayAll = scopedFeedLog.reduce((acc, f) => acc + (Number(f.feedDay) || 0), 0);
+  const totalFeedNightAll = scopedFeedLog.reduce((acc, f) => acc + (Number(f.feedNight) || 0), 0);
+  const totalFeed24hAll = scopedFeedLog.reduce((acc, f) => acc + (Number(f.usedBags) || 0), 0);
+  // SF Open is synced from the backend summary (shared summarizeShedFeed);
+  // the last stored row's remainingBags must not override it.
+  const currentFeedStock = Math.max(0, numFeedSfOpen);
 
   return {
     showFeedForm,

@@ -13,11 +13,16 @@ export function exportChoozaPdfHtml(
   shedName = "Shed 1",
 ): string {
   const showTime = WORKER_SHIFT_TIME_ENABLED;
+  // Same placed count as the screen table: batch placed, else the
+  // earliest flock row's starting birds (never max over rows).
   const placedCount =
     initialPlaced > 0
       ? initialPlaced
       : choozaLog.length > 0
-        ? Math.max(...choozaLog.map((c) => Number(c.chicksPlaced) || 0))
+        ? Number(
+            [...choozaLog].sort((a, b) => a.dayNumber - b.dayNumber)[0]
+              ?.chicksPlaced || 0,
+          )
         : 0;
   const placedLabel =
     placedCount > 0 ? placedCount.toLocaleString() : "—";

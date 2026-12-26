@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { FeedTableCardProps, FeedEntry } from "./types";
 import { WORKER_SHIFT_TIME_ENABLED } from "../../../features/flags";
+import { isFeedEntryEditLocked, isFeedEntryDeleteLocked } from "./helpers";
 
 const BASE_COLS = WORKER_SHIFT_TIME_ENABLED
   ? [40, 110, 65, 140, 90, 100, 85, 85, 95, 95, 140, 75]
@@ -170,20 +171,26 @@ export function FeedTableCard({
                   {row.remarks || row.receivedBrand || "-"}
                 </Text>
                 <View style={{ width: w[iAct], flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 }}>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => onOpenEdit(row)}
-                    style={[styles.editIconBtn, { backgroundColor: mode === "dark" ? colors.surface : "#EFF6FF", borderColor: colors.border }]}
-                  >
-                    <Ionicons name="create-outline" size={15} color="#2563EB" />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => onDeleteRow(row)}
-                    style={[styles.deleteIconBtn, { backgroundColor: mode === "dark" ? "rgba(220, 38, 38, 0.15)" : "#FEF2F2", borderColor: mode === "dark" ? "#EF4444" : "#FECACA" }]}
-                  >
-                    <Ionicons name="trash-outline" size={15} color="#DC2626" />
-                  </TouchableOpacity>
+                  {isFeedEntryEditLocked(row) ? (
+                    <Ionicons name="lock-closed" size={15} color={colors.textMuted} />
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => onOpenEdit(row)}
+                      style={[styles.editIconBtn, { backgroundColor: mode === "dark" ? colors.surface : "#EFF6FF", borderColor: colors.border }]}
+                    >
+                      <Ionicons name="create-outline" size={15} color="#2563EB" />
+                    </TouchableOpacity>
+                  )}
+                  {isFeedEntryDeleteLocked(row) ? null : (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => onDeleteRow(row)}
+                      style={[styles.deleteIconBtn, { backgroundColor: mode === "dark" ? "rgba(220, 38, 38, 0.15)" : "#FEF2F2", borderColor: mode === "dark" ? "#EF4444" : "#FECACA" }]}
+                    >
+                      <Ionicons name="trash-outline" size={15} color="#DC2626" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
               );

@@ -5,6 +5,7 @@ import {
   ChoozaEntry,
   DoctorContactItem,
   MedicalGuideItem,
+  BackendFlockSummary,
 } from "../types";
 import {
   getTodayISO,
@@ -15,7 +16,7 @@ import {
   isoToFormattedDate,
   isStaleFeedCache,
   dedupeByDateKey,
-  latestFeedStockBags,
+  flockFeedRemainingBags,
 } from "../helpers";
 import {
   getFeedBrands,
@@ -26,6 +27,7 @@ import {
   isFlockRecord,
   recordMortality,
   calculateBirdsRemaining,
+  summarizeFlock,
 } from "@broiler/shared";
 
 export interface UsePersistenceParams {
@@ -45,6 +47,7 @@ export interface UsePersistenceParams {
   setFlockBreed?: (breed: string) => void;
   setPlacementDateISO?: (iso: string) => void;
   setActiveBatchId?: (id: string) => void;
+  setBackendSummary?: (summary: BackendFlockSummary | null) => void;
 }
 
 export function usePersistence({
@@ -64,6 +67,7 @@ export function usePersistence({
   setFlockBreed,
   setPlacementDateISO,
   setActiveBatchId,
+  setBackendSummary,
 }: UsePersistenceParams) {
   const STORAGE_KEY_FEED = `@broiler_farm_feed_log_${assignedShedId}`;
   const STORAGE_KEY_CHOOZA = `@broiler_farm_chooza_log_${assignedShedId}`;
@@ -226,6 +230,28 @@ export function usePersistence({
         if (serverFeedRemaining != null) {
           setFeedSfOpen(`${serverFeedRemaining}`);
         }
+        // KPI source of truth: backend summary (shared summarizeFlock /
+        // summarizeShedFeed on the server), not the last stored row.
+        setBackendSummary?.(
+          batch
+            ? {
+                batchId: String(batch.id || batch._id || ""),
+                liveBirds:
+                  batch.birdsRemaining != null
+                    ? Math.max(0, Number(batch.birdsRemaining) || 0)
+                    : null,
+                feedRemainingBags: serverFeedRemaining,
+                cumulativeMortality:
+                  batch.cumulativeMortality != null
+                    ? Number(batch.cumulativeMortality) || 0
+                    : null,
+                feedUsedBags:
+                  batch.feedUsedBags != null
+                    ? Number(batch.feedUsedBags) || 0
+                    : null,
+              }
+            : null,
+        );
         const chicksPlaced = Number(batch?.chicksPlaced) || 0;
         if (chicksPlaced > 0) {
           setInitialPlaced?.(chicksPlaced);
@@ -252,10 +278,25 @@ export function usePersistence({
               setFeedLog([]);
               await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
             } else {
-              // SF Open must equal the KPI stock (latest live-flock row),
-              // not the stale daily-closing cache (606 vs KPI 396) or a
-              // future seed row. Heal the shared cache too.
-              const latestStock = latestFeedStockBags(realNow, placeISO);
+              // SF Open must equal the KPI stock: backend summary when
+              // present, else the flock formula over scoped rows —
+              // never the last stored row's remainingBags.
+              const scopedAsc = [...realNow]
+                .filter((r: any) => {
+                  const k = toDateKey(String(r.date || ""));
+                  return k >= placeISO && k <= getTodayISO();
+                })
+                .sort((a: any, b: any) =>
+                  toDateKey(String(a.date || "")).localeCompare(
+                    toDateKey(String(b.date || "")),
+                  ),
+                );
+              const latestStock =
+                serverFeedRemaining != null
+                  ? serverFeedRemaining
+                  : scopedAsc.length > 0
+                    ? flockFeedRemainingBags(scopedAsc)
+                    : null;
               if (latestStock != null) {
                 setFeedSfOpen(`${latestStock}`);
                 await AsyncStorage.setItem(
@@ -383,6 +424,12 @@ export function usePersistence({
                   r.mortalityDayCause || r.deathReason || "Normal",
                 remainingBirds: close,
                 liftedBirds: Number(r.liftedBirds) || 0,
+                batchId: String(r.batchId?.id || r.batchId?._id || r.batchId || activeBatchId || ""),
+                shedId: String(r.shedId?.id || r.shedId?._id || r.shedId || assignedShedId),
+                isLocked: !!r.isLocked,
+                choozaLockedAt: r.choozaLockedAt || null,
+                feedDayLockedAt: r.feedDayLockedAt || null,
+                feedNightLockedAt: r.feedNightLockedAt || null,
               } as ChoozaEntry;
             })
             .sort((a: ChoozaEntry, b: ChoozaEntry) =>
@@ -427,7 +474,9 @@ export function usePersistence({
               STORAGE_KEY_CHOOZA,
               JSON.stringify(mapped),
             );
-            // LIVE BIRDS = last row on/before today (Day 1→current), same as admin
+            // LIVE BIRDS = backend summary; fallback is the shared
+            // summarizeFlock over this flock's records. The last stored
+            // row's remainingBirds must never win over either.
             const todayKey = getTodayISO();
             const throughToday = [...mapped]
               .filter((r) => toDateKey(String(r.date || "")) <= todayKey)
@@ -436,11 +485,15 @@ export function usePersistence({
               );
             const lastThroughToday = throughToday[throughToday.length - 1];
             const liveNum =
-              lastThroughToday?.remainingBirds != null
-                ? Math.max(0, Number(lastThroughToday.remainingBirds) || 0)
-                : serverBirds != null && serverBirds > 0
-                  ? serverBirds
-                  : 0;
+              serverBirds != null && serverBirds >= 0
+                ? serverBirds
+                : summarizeFlock(rawDaily, {
+                    batchId: activeBatchId || undefined,
+                    shedId: assignedShedId,
+                    placementDate: placeISOChooza || undefined,
+                    chicksPlaced,
+                    todayStr: todayKey,
+                  }).liveBirds;
             const live = `${liveNum}`;
             setChoozaStartingBirds(live);
             await AsyncStorage.setItem(liveBirdsKey, live);
@@ -534,6 +587,13 @@ export function usePersistence({
                 usedBags: Math.max(0, used),
                 remainingBags: closeBags,
                 remarks: r.feedRemarks || "-",
+                transferredOutBags: Math.max(0, Number(r.feedTransferredOutBags) || 0),
+                batchId: String(r.batchId?.id || r.batchId?._id || r.batchId || activeBatchId || ""),
+                shedId: String(r.shedId?.id || r.shedId?._id || r.shedId || assignedShedId),
+                isLocked: !!r.isLocked,
+                choozaLockedAt: r.choozaLockedAt || null,
+                feedDayLockedAt: r.feedDayLockedAt || null,
+                feedNightLockedAt: r.feedNightLockedAt || null,
               } as FeedEntry;
             })
             .sort((a, b) =>
@@ -573,16 +633,23 @@ export function usePersistence({
               prevRow?.remainingBags ??
               feedDeduped.find((f) => toDateKey(f.date) === todayKey)?.sfOpen ??
               0;
-            // SF Open / closing cache = latest live-flock row's remaining
-            // bags (what the Today KPI shows). feedDeduped[0] is the newest
-            // calendar row, which can be a future seed day (Din 35 → 375),
-            // and prevRow can be a seed row past the current flock day
-            // (606) — both made Daily Entry open with a wrong stock.
-            const latestStock = latestFeedStockBags(
-              feedDeduped,
-              placeISOHydrate,
-              todayKey,
-            );
+            // SF Open / closing cache = backend summary, else the flock
+            // formula over scoped rows. feedDeduped[0] can be a future
+            // seed day and prevRow a seed row past the flock day — the
+            // last stored row must not become the KPI.
+            const scopedFeedAsc = [...feedDeduped]
+              .filter((f) => {
+                const k = toDateKey(String(f.date || ""));
+                return (
+                  k <= todayKey &&
+                  (!placeISOHydrate || k >= placeISOHydrate)
+                );
+              })
+              .sort((a, b) => toDateKey(a.date).localeCompare(toDateKey(b.date)));
+            const latestStock =
+              scopedFeedAsc.length > 0
+                ? flockFeedRemainingBags(scopedFeedAsc)
+                : null;
             const stockBags =
               serverFeedRemaining != null
                 ? serverFeedRemaining

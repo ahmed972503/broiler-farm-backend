@@ -40,6 +40,13 @@ export interface FeedEntry {
   usedBags: number;
   remainingBags: number;
   remarks?: string;
+  transferredOutBags?: number;
+  batchId?: string;
+  shedId?: string;
+  isLocked?: boolean;
+  feedDayLockedAt?: string | null;
+  feedNightLockedAt?: string | null;
+  choozaLockedAt?: string | null;
 }
 
 export interface ChoozaEntry {
@@ -55,6 +62,25 @@ export interface ChoozaEntry {
   deathReason: string;
   remainingBirds: number;
   liftedBirds?: number;
+  batchId?: string;
+  shedId?: string;
+  isLocked?: boolean;
+  choozaLockedAt?: string | null;
+  feedDayLockedAt?: string | null;
+  feedNightLockedAt?: string | null;
+}
+
+/**
+ * Backend flock summary from GET /api/sheds/:id (activeBatch), computed
+ * server-side with the shared summarizeFlock / summarizeShedFeed
+ * formulas. This — not the last stored local row — is the KPI source.
+ */
+export interface BackendFlockSummary {
+  batchId: string;
+  liveBirds: number | null;
+  feedRemainingBags: number | null;
+  cumulativeMortality: number | null;
+  feedUsedBags: number | null;
 }
 
 export interface DoctorContactItem {
