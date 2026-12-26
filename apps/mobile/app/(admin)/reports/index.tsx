@@ -39,6 +39,60 @@ const escHtml = (v: any): string =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+// /api/batches returns newest first (createdAt desc) with shedId populated
+// as { name, shedNumber }, so batches[0] is the newest flock (e.g. COBB-04
+// in a later shed), not Shed 1. Default/import selection and chip order
+// must be shedNumber asc, then placementDate asc (Shed 1 / COBB-02 first).
+const batchShedNumber = (b: any): number => {
+  const direct = Number(
+    b?.shedNumber ??
+      (typeof b?.shedId === "object" ? b.shedId?.shedNumber : undefined),
+  );
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const name = String(
+    b?.shedName ||
+      (typeof b?.shedId === "object" ? b.shedId?.name : "") ||
+      b?.shed?.name ||
+      "",
+  );
+  const fromName = Number(name.match(/\d+/)?.[0]);
+  return Number.isFinite(fromName) && fromName > 0
+    ? fromName
+    : Number.MAX_SAFE_INTEGER;
+};
+const sortBatches = (list: any[]): any[] =>
+  [...(Array.isArray(list) ? list : [])].sort((a: any, b: any) => {
+    const byShed = batchShedNumber(a) - batchShedNumber(b);
+    if (byShed !== 0) return byShed;
+    const aPlaced = Date.parse(String(a?.placementDate || ""));
+    const bPlaced = Date.parse(String(b?.placementDate || ""));
+    const byPlaced =
+      (Number.isNaN(aPlaced) ? Number.MAX_SAFE_INTEGER : aPlaced) -
+      (Number.isNaN(bPlaced) ? Number.MAX_SAFE_INTEGER : bPlaced);
+    if (byPlaced !== 0) return byPlaced;
+    return String(a?.batchNumber || "").localeCompare(
+      String(b?.batchNumber || ""),
+    );
+  });
+const isActiveBatch = (b: any): boolean =>
+  String(b?.status || "").toLowerCase() === "active";
+// First ACTIVE batch in shed/placement order; falls back to the first batch
+// overall so historical (closed-flock) reports still have a selection.
+const defaultBatch = (list: any[]): any =>
+  sortBatches(list).find(isActiveBatch) || sortBatches(list)[0] || null;
+const batchIdOf = (b: any): string => b?.id || b?._id || "";
+
+// Report endpoints wrap rows differently per report ({ ledger },
+// { sales, buyers }, bare array, { sheds }, ...). Accept every known
+// wrapper so PDF rows are not silently empty for a valid response.
+const reportRows = (data: any, keys: string[]): any[] => {
+  if (Array.isArray(data)) return data;
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key];
+  }
+  return [];
+};
+
 export default function ReportsScreen() {
   const { colors, typography, spacing } = useTheme();
   const { token } = useAuthStore();
@@ -49,7 +103,7 @@ export default function ReportsScreen() {
   const cachedBatches = getCachedApiData("/api/batches");
   const [batches, setBatches] = useState<any[]>(cachedBatches || []);
   const [selectedBatchId, setSelectedBatchId] = useState(
-    () => (cachedBatches && (cachedBatches[0]?.id || cachedBatches[0]?._id)) || "",
+    () => batchIdOf(defaultBatch(cachedBatches || [])),
   );
   const [selectedReportType, setSelectedReportType] = useState("weekly_paper");
   const [reportData, setReportData] = useState<any>(null);
@@ -62,12 +116,17 @@ export default function ReportsScreen() {
   const [importing, setImporting] = useState(false);
   // CSV import has its OWN flock selector (active flocks only); it must not
   // silently reuse whatever flock another report tab happened to select.
-  const [importBatchId, setImportBatchId] = useState("");
+  const [importBatchId, setImportBatchId] = useState(
+    () =>
+      batchIdOf(
+        sortBatches(cachedBatches || []).find(isActiveBatch) || null,
+      ),
+  );
   const [exportingCsv, setExportingCsv] = useState(false);
 
-  const activeBatches = batches.filter(
-    (b: any) => String(b.status || "").toLowerCase() === "active",
-  );
+  // Chips + defaults in shedNumber/placement order, not API newest-first.
+  const sortedBatches = sortBatches(batches);
+  const activeBatches = sortedBatches.filter(isActiveBatch);
   const importBatch =
     activeBatches.find((b: any) => (b.id || b._id) === importBatchId) ||
     activeBatches[0] ||
@@ -82,7 +141,17 @@ export default function ReportsScreen() {
       if (res.success && res.data) {
         setBatches(res.data);
         if (res.data.length > 0) {
-          setSelectedBatchId(res.data[0].id || res.data[0]._id);
+          // First active in shed/placement order (Shed 1), not newest.
+          setSelectedBatchId(batchIdOf(defaultBatch(res.data)));
+          const firstActive = sortBatches(res.data).find(isActiveBatch);
+          setImportBatchId((prev: string) =>
+            prev &&
+            res.data.some(
+              (b: any) => isActiveBatch(b) && batchIdOf(b) === prev,
+            )
+              ? prev
+              : batchIdOf(firstActive || null),
+          );
         }
       }
     };
@@ -125,19 +194,32 @@ export default function ReportsScreen() {
         const res = await apiFetch(endpoint, { forceRefresh: true });
         if (res.success && res.data) {
           if (type === "party_ledger") {
-            const ledger = Array.isArray(res.data)
-              ? res.data
-              : Array.isArray(res.data.ledger)
-                ? res.data.ledger
-                : [];
+            // API shape: { transfers, ledger } (bare array also accepted).
+            const ledger = reportRows(res.data, [
+              "ledger",
+              "parties",
+              "partyLedger",
+              "data",
+            ]);
             setPartyLedgerData(
-              ledger.map((p: any) => ({
-                partyName: p.partyName,
-                bagsReceived: p.bagsReceived ?? p.totalBagsIn ?? 0,
-                bagsGiven: p.bagsGiven ?? p.totalBagsOut ?? 0,
-                netBalanceBags: p.netBalanceBags ?? 0,
-              })),
+              ledger.map((p: any) => {
+                const bagsReceived =
+                  p.bagsReceived ?? p.totalBagsIn ?? p.bagsIn ?? 0;
+                const bagsGiven = p.bagsGiven ?? p.totalBagsOut ?? p.bagsOut ?? 0;
+                return {
+                  partyName: p.partyName || p.name || p.party || "-",
+                  bagsReceived,
+                  bagsGiven,
+                  // Shared formula: net = given out - received in.
+                  netBalanceBags:
+                    p.netBalanceBags ??
+                    p.netBalance ??
+                    Number(bagsGiven || 0) - Number(bagsReceived || 0),
+                };
+              }),
             );
+            // Keep the raw payload too so PDF can fall back to it.
+            setReportData(res.data);
           } else if (type === "weekly_paper") {
             // Normalize { batch, weeks } → flat fields UI expects
             setReportData({
@@ -200,19 +282,27 @@ export default function ReportsScreen() {
     } else if (selectedReportType === "batch" && selectedBatchId) {
       path = `/api/reports/batch/${selectedBatchId}/csv`;
       fallbackName = "flock-report.csv";
+    } else if (selectedReportType === "sheds") {
+      path = "/api/reports/sheds/csv";
+      fallbackName = "shed-comparison.csv";
+    } else if (selectedReportType === "party_ledger") {
+      path = "/api/reports/feed-party-ledger/csv";
+      fallbackName = "feed-party-ledger.csv";
+    } else if (selectedReportType === "feed") {
+      path = "/api/reports/feed/csv";
+      fallbackName = "feed-usage.csv";
+    } else if (selectedReportType === "sales") {
+      path = "/api/reports/sales/csv";
+      fallbackName = "lifting-ledger.csv";
     }
 
     if (!path) {
       showToast({
         type: "warning",
         title: "Export Notice",
-        message:
-          "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
+        message: "CSV export is not available for this report.",
       });
-      showDialog(
-        "Export",
-        "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
-      );
+      showDialog("Export", "CSV export is not available for this report.");
       return;
     }
     if (Platform.OS !== "web") {
@@ -355,41 +445,90 @@ export default function ReportsScreen() {
     } else if (selectedReportType === "party_ledger") {
       title = "Feed Party Ledger (Bags)";
       headers = ["Party", "Received (Bags)", "Given Out (Bags)", "Net Balance (Bags)"];
-      rows = partyLedgerData.map((p: any) => [
-        String(p.partyName || "-"), fmtNum(p.bagsReceived),
-        fmtNum(p.bagsGiven), fmtNum(p.netBalanceBags),
-      ]);
-    } else if (selectedReportType === "sheds" && Array.isArray(reportData)) {
+      // Normalized state first; raw { ledger } payload as fallback.
+      const partyRows = partyLedgerData.length
+        ? partyLedgerData
+        : reportRows(reportData, ["ledger", "parties", "partyLedger", "data"]);
+      rows = partyRows.map((p: any) => {
+        const received = p.bagsReceived ?? p.totalBagsIn ?? p.bagsIn ?? 0;
+        const given = p.bagsGiven ?? p.totalBagsOut ?? p.bagsOut ?? 0;
+        return [
+          String(p.partyName || p.name || p.party || "-"), fmtNum(received),
+          fmtNum(given),
+          fmtNum(
+            p.netBalanceBags ??
+              p.netBalance ??
+              Number(given || 0) - Number(received || 0),
+          ),
+        ];
+      });
+    } else if (selectedReportType === "sheds") {
       title = "Shed Comparison";
       headers = ["Shed", "Batch", "Placed", "Live", "Mortality", "Feed (kg)", "Age (Days)"];
-      rows = reportData.map((sh: any) => [
-        String(sh.shedName || sh.name || "-"), String(sh.batchNumber || "-"),
-        fmtNum(sh.chicksPlaced), fmtNum(sh.birdsRemaining),
-        fmtNum(sh.cumulativeMortality ?? sh.totalMortality),
-        fmtNum(sh.feedConsumedKg), fmtNum(sh.ageInDays),
-      ]);
-    } else if (selectedReportType === "feed" && reportData && !Array.isArray(reportData)) {
+      rows = reportRows(reportData, ["sheds", "comparison", "data"]).map(
+        (sh: any) => [
+          String(sh.shedName || sh.name || sh.shed?.name || "-"),
+          String(sh.batchNumber || sh.batch?.batchNumber || "-"),
+          fmtNum(sh.chicksPlaced ?? sh.placed),
+          fmtNum(sh.birdsRemaining ?? sh.liveBirds ?? sh.remaining),
+          fmtNum(sh.cumulativeMortality ?? sh.totalMortality ?? sh.mortality),
+          fmtNum(sh.feedConsumedKg ?? sh.feedKg),
+          fmtNum(sh.ageInDays ?? sh.ageDays),
+        ],
+      );
+    } else if (selectedReportType === "feed") {
       title = "Feed Usage Report";
       headers = ["Metric", "Value"];
-      rows = [
-        ["Purchased", `${fmtNum(reportData.totalPurchasedKg)} kg`],
-        ["Purchase Cost", `Rs. ${fmtNum(reportData.totalPurchasedAmount)}`],
-        ["Issued to Sheds", `${fmtNum(reportData.totalIssuedKg)} kg`],
-        ["Consumed", `${fmtNum(reportData.totalConsumedKg)} kg`],
-      ];
+      const feed =
+        reportData && !Array.isArray(reportData)
+          ? reportData.summary || reportData.totals || reportData
+          : null;
+      rows = feed
+        ? [
+            ["Purchased", `${fmtNum(feed.totalPurchasedKg)} kg`],
+            ["Purchase Cost", `Rs. ${fmtNum(feed.totalPurchasedAmount)}`],
+            ["Issued to Sheds", `${fmtNum(feed.totalIssuedKg)} kg`],
+            ["Consumed", `${fmtNum(feed.totalConsumedKg)} kg`],
+          ]
+        : [];
     } else if (selectedReportType === "sales") {
-      const salesRows = Array.isArray(reportData)
-        ? reportData
-        : Array.isArray(reportData?.sales)
-          ? reportData.sales
-          : [];
+      // API shape: { sales, buyers, grandTotal... } (bare array accepted).
+      const salesRows = reportRows(reportData, [
+        "sales",
+        "lifting",
+        "records",
+        "data",
+      ]);
       title = "Lifting / Sales Ledger";
       headers = ["Date", "Buyer", "Birds Sold", "Live Weight (kg)", "Amount (Rs.)", "Payment"];
       rows = salesRows.map((sale: any) => [
-        String(sale.date || "-"), String(sale.buyerName || "Buyer"),
-        fmtNum(sale.birdsSold), fmtNum(sale.totalLiveWeightKg),
-        fmtNum(sale.totalAmount), String(sale.paymentStatus || "-"),
+        String(sale.date || sale.saleDate || sale.liftingDate || "-"),
+        String(
+          sale.buyerName ||
+            (typeof sale.buyer === "object" ? sale.buyer?.name : sale.buyer) ||
+            "Buyer",
+        ),
+        fmtNum(sale.birdsSold ?? sale.birds ?? sale.quantity),
+        fmtNum(
+          sale.totalLiveWeightKg ?? sale.liveWeightKg ?? sale.totalWeightKg,
+        ),
+        fmtNum(sale.totalAmount ?? sale.amount),
+        String(sale.paymentStatus || sale.status || "-"),
       ]);
+    }
+
+    // Ledger/comparison reports print even when empty: an empty ledger is
+    // a valid report, not a "load first" error. Show a No records row.
+    if (
+      rows.length === 0 &&
+      ["party_ledger", "sheds", "feed", "sales"].includes(selectedReportType)
+    ) {
+      rows = [
+        [
+          "No records",
+          ...Array.from({ length: Math.max(0, headers.length - 1) }, () => "-"),
+        ],
+      ];
     }
 
     if (rows.length === 0) {
@@ -594,6 +733,11 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
     }
   };
 
+  const feedReportData =
+    reportData && !Array.isArray(reportData)
+      ? reportData.summary || reportData.totals || reportData
+      : null;
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -684,7 +828,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             Select Batch (Flock):
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-            {batches.map((b) => {
+            {sortedBatches.map((b) => {
               const bid = b.id || b._id;
               const active = selectedBatchId === bid;
               return (
@@ -1530,12 +1674,12 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       )}
 
       {/* 6. SHED COMPARISON */}
-      {selectedReportType === "sheds" && Array.isArray(reportData) && (
+      {selectedReportType === "sheds" && reportData && (
         <Card elevated style={{ marginTop: 8 }}>
           <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 }}>
             SHED COMPARISON
           </Text>
-          {reportData.map((s: any, idx: number) => (
+          {reportRows(reportData, ["sheds", "comparison", "data"]).map((s: any, idx: number) => (
             <View
               key={s.shedId || s.shedName || idx}
               style={{
@@ -1561,7 +1705,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       )}
 
       {/* 7. FEED USAGE */}
-      {selectedReportType === "feed" && reportData && !Array.isArray(reportData) && (
+      {selectedReportType === "feed" && feedReportData && (
         <Card elevated style={{ marginTop: 8 }}>
           <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 }}>
             FEED USAGE REPORT
@@ -1569,25 +1713,25 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
           <View style={styles.summaryGrid}>
             <View style={styles.cell}>
               <Text style={{ fontWeight: "800", color: colors.text }}>
-                {Number(reportData.totalPurchasedKg || 0).toLocaleString()} kg
+                {Number(feedReportData.totalPurchasedKg || 0).toLocaleString()} kg
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>Purchased</Text>
             </View>
             <View style={styles.cell}>
               <Text style={{ fontWeight: "800", color: colors.text }}>
-                Rs. {Number(reportData.totalPurchasedAmount || 0).toLocaleString()}
+                Rs. {Number(feedReportData.totalPurchasedAmount || 0).toLocaleString()}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>Purchase Cost</Text>
             </View>
             <View style={styles.cell}>
               <Text style={{ fontWeight: "800", color: colors.text }}>
-                {Number(reportData.totalIssuedKg || 0).toLocaleString()} kg
+                {Number(feedReportData.totalIssuedKg || 0).toLocaleString()} kg
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>Issued to Sheds</Text>
             </View>
             <View style={styles.cell}>
               <Text style={{ fontWeight: "800", color: colors.text }}>
-                {Number(reportData.totalConsumedKg || 0).toLocaleString()} kg
+                {Number(feedReportData.totalConsumedKg || 0).toLocaleString()} kg
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>Consumed</Text>
             </View>
@@ -1602,11 +1746,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             LIFTING / SALES LEDGER
           </Text>
           {(() => {
-            const rows = Array.isArray(reportData)
-              ? reportData
-              : Array.isArray(reportData?.sales)
-                ? reportData.sales
-                : [];
+            const rows = reportRows(reportData, ["sales", "lifting", "records", "data"]);
             return rows.length > 0 ? (
             rows.map((s: any, idx: number) => (
               <View

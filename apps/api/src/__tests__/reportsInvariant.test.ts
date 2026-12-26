@@ -7,6 +7,7 @@ jest.mock("../models", () => {
   const model = () => ({ find: jest.fn(), findById: jest.fn(), findOne: jest.fn() });
   return {
     Batch: model(),
+    Shed: model(),
     DailyRecord: model(),
     Expense: model(),
     Sale: model(),
@@ -49,19 +50,65 @@ function setup(opts: {
   batch: any;
   batchRecs?: any[];
   shedRecs?: any[];
+  allRecs?: any[];
   sales?: any[];
   expenses?: any[];
   kharcha?: any[];
   weights?: any[];
+  sheds?: any[];
+  allBatches?: any[];
+  activeBatches?: any[];
+  batchesById?: Record<string, any>;
+  dailyFind?: (f: any) => any[];
+  salesFind?: (f: any) => any[];
+  transfers?: any[];
+  purchases?: any[];
+  issues?: any[];
 }) {
-  M.Batch.findById.mockImplementation(() => q(opts.batch));
-  M.DailyRecord.find.mockImplementation((f: any) =>
-    q(f?.batchId ? opts.batchRecs || [] : opts.shedRecs || []),
+  const knownBatches = [
+    ...(opts.allBatches || []),
+    ...Object.values(opts.batchesById || {}),
+    ...(opts.batch ? [opts.batch] : []),
+  ];
+  M.Batch.findById.mockImplementation((id: string) =>
+    q(
+      opts.batchesById
+        ? opts.batchesById[String(id)] || null
+        : opts.batch,
+    ),
   );
-  M.Sale.find.mockImplementation(() => q(opts.sales || []));
+  M.Batch.find.mockImplementation((f: any) => {
+    if (f?.status === "active") return q(opts.activeBatches || []);
+    if (f?.batchNumber)
+      return q(
+        knownBatches.filter((b) => b?.batchNumber === f.batchNumber),
+      );
+    return q(opts.allBatches || knownBatches);
+  });
+  M.Shed.find.mockImplementation(() => q(opts.sheds || []));
+  M.Shed.findById.mockImplementation((id: string) =>
+    q((opts.sheds || []).find((sh: any) => String(sh._id || sh.id) === String(id)) || null),
+  );
+  M.DailyRecord.find.mockImplementation((f: any) =>
+    q(
+      opts.dailyFind
+        ? opts.dailyFind(f)
+        : f?.batchId
+          ? opts.batchRecs || []
+          : f?.shedId
+            ? opts.shedRecs || []
+            : opts.allRecs ?? opts.shedRecs ?? [],
+    ),
+  );
+  M.Sale.find.mockImplementation((f: any) =>
+    q(opts.salesFind ? opts.salesFind(f) : opts.sales || []),
+  );
   M.Expense.find.mockImplementation(() => q(opts.expenses || []));
   M.DailyKharchaEntry.find.mockImplementation(() => q(opts.kharcha || []));
   M.WeightRecord.find.mockImplementation(() => q(opts.weights || []));
+  M.FeedTransfer.find.mockImplementation(() => q(opts.transfers || []));
+  M.FeedPurchase.find.mockImplementation(() => q(opts.purchases || []));
+  M.FeedIssue.find.mockImplementation(() => q(opts.issues || []));
   M.FarmSettings.findOne.mockImplementation(() =>
     q({ defaultFeedBagWeightKg: 50 }),
   );
@@ -217,5 +264,145 @@ describe("reports agree (one flock scope)", () => {
     expect(csv.split("\n")).toHaveLength(2);
     expect(csv).toContain("Date,AgeInDays,Mortality");
     expect(csv).toContain(activeBatch.placementDate);
+  });
+
+  it("alias-tagged rows counted (live COBB-02): stale batch.shedId, batchNumber/shed-name tags, scoped miss -> all-records scope", async () => {
+    // batch.shedId is stale (shed999); the real shed points back via
+    // currentBatchId, like dashboard/worker resolution. Rows carry
+    // batchNumber + shed-name tags, so exact-id queries miss them.
+    const batch = {
+      ...activeBatch,
+      shedId: { _id: "shed999", id: "shed999", name: "Stale", shedNumber: 9 },
+    };
+    const aliasRecs = [
+      { _id: "a1", batchId: "COBB-02", shedId: "Shed 1", date: day(-4), openingBirds: 5000, mortalityCount: 25, feedUsedBags: 2 },
+      { _id: "a2", batchId: "stale_unknown_id", shedId: "shed1", date: day(-3), openingBirds: 4975, mortalityCount: 35, feedUsedBags: 3 },
+      // Known other flock in same shed/window: must never count.
+      { _id: "x1", batchId: "COBB-01", shedId: "shed1", date: day(-2), openingBirds: 5000, mortalityCount: 999, feedUsedBags: 99 },
+      { _id: "x2", batchId: "batch_cobb01", shedId: "shed1", date: day(-1), openingBirds: 5000, mortalityCount: 888, feedUsedBags: 99 },
+      // Other shed, unknown batch: shed scope excludes it.
+      { _id: "x3", batchId: "whatever", shedId: "shed2", date: day(-1), openingBirds: 5000, mortalityCount: 777, feedUsedBags: 99 },
+      // Old flock: before placement / opening above placed.
+      { _id: "x4", batchId: "COBB-02", shedId: "shed1", date: day(-5), openingBirds: 6000, mortalityCount: 666, feedUsedBags: 99 },
+    ];
+    setup({
+      batch,
+      batchRecs: [], // exact scoped queries miss alias-tagged rows
+      shedRecs: [],
+      allRecs: aliasRecs,
+      sheds: [
+        { _id: "shed1", id: "shed1", name: "Shed 1", shedNumber: 1, currentBatchId: "batch_cobb02" },
+      ],
+      allBatches: [
+        batch,
+        { _id: "batch_cobb01", id: "batch_cobb01", batchNumber: "COBB-01", status: "closed" },
+      ],
+    });
+    const daily = await ReportService.getDailyRegisterReport("batch_cobb02");
+    expect(daily.shedName).toBe("Shed 1");
+    expect(daily.rows).toHaveLength(2);
+    expect(daily.totalMortality).toBe(60);
+    expect(daily.birdsRemaining).toBe(4940);
+    const report = await ReportService.getBatchReport("batch_cobb02");
+    expect(report.batch.shedName).toBe("Shed 1");
+    expect(report.metrics.totalMortality).toBe(60);
+    expect(report.metrics.birdsRemaining).toBe(4940);
+    const csv = await ReportService.exportDailyRegisterCSV("batch_cobb02");
+    expect(csv.split("\n")).toHaveLength(3); // header + 2 rows, not header-only
+  });
+
+  it("closed flock strict: own batchNumber alias counts, unknown stale id does not", async () => {
+    const closed = {
+      ...activeBatch,
+      _id: "batch_closed", id: "batch_closed", batchNumber: "COBB-01",
+      placementDate: day(-30), status: "closed", closedAt: day(-17),
+    };
+    const recs = [
+      { _id: "c1", batchId: "COBB-01", shedId: "shed1", date: day(-30), mortalityCount: 10, feedUsedBags: 5 },
+      { _id: "n1", batchId: "stale_unknown_id", shedId: "shed1", date: day(-20), openingBirds: 4990, mortalityCount: 50, feedUsedBags: 9 },
+    ];
+    setup({ batch: closed, batchRecs: recs, shedRecs: recs, allBatches: [closed] });
+    const report = await ReportService.getBatchReport("batch_closed");
+    expect(report.metrics.totalMortality).toBe(10);
+    expect(report.dailyRecords).toHaveLength(1);
+  });
+
+  it("shed comparison uses flockContext: COBB-02 live 4940, COBB-03 sold>placed floors live 0 and exposes sold", async () => {
+    const cobb03 = {
+      _id: "batch_cobb03", id: "batch_cobb03", batchNumber: "COBB-03",
+      shedId: { _id: "shed2", id: "shed2", name: "Shed 2", shedNumber: 2 },
+      chicksPlaced: 5000, placementDate: day(-4), status: "active",
+    };
+    const recs02 = [
+      { _id: "a1", batchId: "COBB-02", shedId: "Shed 1", date: day(-4), openingBirds: 5000, mortalityCount: 60, feedUsedBags: 5 },
+    ];
+    setup({
+      batch: activeBatch,
+      batchesById: { batch_cobb02: activeBatch, batch_cobb03: cobb03 },
+      activeBatches: [activeBatch, cobb03],
+      allBatches: [activeBatch, cobb03],
+      sheds: [
+        { _id: "shed1", id: "shed1", name: "Shed 1", shedNumber: 1, currentBatchId: "batch_cobb02" },
+        { _id: "shed2", id: "shed2", name: "Shed 2", shedNumber: 2, currentBatchId: "batch_cobb03" },
+      ],
+      dailyFind: (f: any) => {
+        const inList = f?.batchId?.$in || f?.shedId?.$in || [];
+        if (inList.includes("COBB-02") || inList.includes("Shed 1")) return recs02;
+        return [];
+      },
+      salesFind: (f: any) =>
+        (f?.batchId?.$in || []).includes("COBB-03")
+          ? [{ _id: "s1", batchId: "COBB-03", date: day(-1), birdsSold: 10000, totalLiveWeightKg: 20000, totalAmount: 1, amountPaid: 0 }]
+          : [],
+    });
+    const rows = await ReportService.getShedComparisonReport();
+    expect(rows).toHaveLength(2);
+    expect(rows[0].batchNumber).toBe("COBB-02");
+    expect(rows[0].cumulativeMortality).toBe(60);
+    expect(rows[0].birdsRemaining).toBe(4940);
+    expect(rows[1].batchNumber).toBe("COBB-03");
+    expect(rows[1].cumulativeMortality).toBe(0);
+    expect(rows[1].birdsRemaining).toBe(0);
+    expect(rows[1].totalBirdsSold).toBe(10000);
+    expect(rows[1].salesExceedPlaced).toBe(true);
+  });
+
+  it("new CSV exports: header row even when empty, rows when present", async () => {
+    setup({ batch: activeBatch, activeBatches: [], sheds: [] });
+    for (const [csv, header] of [
+      [await ReportService.exportShedComparisonCSV(), "Shed,Shed number,Flock"],
+      [await ReportService.exportFeedPartyLedgerCSV(), "Party,Bags in,Bags out"],
+      [await ReportService.exportFeedReportCSV(), "Date,Type,Supplier / Shed"],
+      [await ReportService.exportSalesLedgerCSV(), "Date,Buyer,Buyer phone"],
+    ] as const) {
+      expect(csv.split("\n")).toHaveLength(1);
+      expect(csv.startsWith(header)).toBe(true);
+    }
+
+    setup({
+      batch: activeBatch,
+      transfers: [
+        { _id: "t1", date: day(-1), partyName: "Ali", type: "transfer_out", bags: 10 },
+        { _id: "t2", date: day(-1), partyName: "Ali", type: "transfer_in", bags: 4 },
+      ],
+      purchases: [
+        { _id: "p1", date: day(-2), supplier: "FeedCo", feedType: "feed", bags: 100, bagWeightKg: 50, totalKg: 5000, ratePerBag: 9000, totalAmount: 900000, paymentStatus: "paid", amountPaid: 900000, balanceAmount: 0 },
+      ],
+      issues: [
+        { _id: "i1", date: day(-1), shedId: { _id: "shed1", name: "Shed 1" }, feedType: "feed", bags: 20, bagWeightKg: 50, totalKg: 1000 },
+      ],
+      sales: [
+        { _id: "s1", batchId: "batch_cobb02", shedId: "shed1", date: day(-1), buyerName: "Buyer A", birdsSold: 100, totalLiveWeightKg: 200, averageWeightKg: 2, ratePerKg: 300, totalAmount: 60000, amountPaid: 60000, balanceAmount: 0 },
+      ],
+    });
+    const ledgerCsv = await ReportService.exportFeedPartyLedgerCSV();
+    expect(ledgerCsv).toContain('"Ali","4","10","6"');
+    const feedCsv = await ReportService.exportFeedReportCSV();
+    expect(feedCsv.split("\n")).toHaveLength(3);
+    expect(feedCsv).toContain('"Purchase"');
+    expect(feedCsv).toContain('"Issue"');
+    const salesCsv = await ReportService.exportSalesLedgerCSV();
+    expect(salesCsv).toContain('"Buyer A"');
+    expect(salesCsv).toContain('"100"');
   });
 });

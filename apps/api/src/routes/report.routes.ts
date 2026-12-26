@@ -31,10 +31,17 @@ router.get(
   ReportController.exportWeeklySummaryHTML,
 );
 router.get("/feed-party-ledger", ReportController.getFeedPartyLedger);
+router.get(
+  "/feed-party-ledger/csv",
+  ReportController.exportFeedPartyLedgerCSV,
+);
 router.get("/sheds", ReportController.getShedComparison);
+router.get("/sheds/csv", ReportController.exportShedComparisonCSV);
 router.get("/feed", ReportController.getFeedReport);
+router.get("/feed/csv", ReportController.exportFeedReportCSV);
 router.get("/expenses", ReportController.getExpenseReport);
 router.get("/sales", ReportController.getSalesLedgerReport);
+router.get("/sales/csv", ReportController.exportSalesLedgerCSV);
 router.get("/wages", ReportController.getWagesReport);
 
 export default router;

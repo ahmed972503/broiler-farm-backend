@@ -235,6 +235,68 @@ export class ReportController {
     }
   }
 
+  /** Shared CSV download response (header-only CSV when empty). */
+  private static sendCSV(res: Response, filename: string, csv: string): void {
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${filename}"`,
+    );
+    res.send(csv);
+  }
+
+  static async exportShedComparisonCSV(
+    _req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const csv = await ReportService.exportShedComparisonCSV();
+      ReportController.sendCSV(res, "shed-comparison.csv", csv);
+    } catch (err: any) {
+      sendReportError(res, err);
+    }
+  }
+
+  static async exportFeedPartyLedgerCSV(
+    _req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const csv = await ReportService.exportFeedPartyLedgerCSV();
+      ReportController.sendCSV(res, "feed-party-ledger.csv", csv);
+    } catch (err: any) {
+      sendReportError(res, err);
+    }
+  }
+
+  static async exportFeedReportCSV(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { startDate, endDate } = req.query as {
+        startDate?: string;
+        endDate?: string;
+      };
+      const csv = await ReportService.exportFeedReportCSV(startDate, endDate);
+      ReportController.sendCSV(res, "feed-report.csv", csv);
+    } catch (err: any) {
+      sendReportError(res, err);
+    }
+  }
+
+  static async exportSalesLedgerCSV(
+    _req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const csv = await ReportService.exportSalesLedgerCSV();
+      ReportController.sendCSV(res, "sales-ledger.csv", csv);
+    } catch (err: any) {
+      sendReportError(res, err);
+    }
+  }
+
   static async getWagesReport(req: AuthRequest, res: Response): Promise<void> {
     try {
       const monthStr =

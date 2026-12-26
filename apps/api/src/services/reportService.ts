@@ -1,5 +1,6 @@
 import {
   Batch,
+  Shed,
   DailyRecord,
   Expense,
   Sale,
@@ -55,8 +56,72 @@ const idOf = (v: any): string => String(v?.id || v?._id || v || "").trim();
  * adopted either. (Daily records are different: legacy/stale-id rows
  * go through shared summarizeFlock/filterFlockRecords below.)
  */
-export function strictBatchRows<T>(rows: T[], batchId: string): T[] {
-  return (rows || []).filter((r: any) => idOf(r?.batchId) === String(batchId));
+export function strictBatchRows<T>(
+  rows: T[],
+  batchId: string | string[],
+): T[] {
+  const allowed = new Set(
+    (Array.isArray(batchId) ? batchId : [batchId])
+      .map((v) => String(v || "").trim())
+      .filter(Boolean),
+  );
+  return (rows || []).filter((r: any) => allowed.has(idOf(r?.batchId)));
+}
+
+const uniqIds = (vals: any[]): string[] => [
+  ...new Set(vals.map((v) => String(v ?? "").trim()).filter(Boolean)),
+];
+
+export interface FlockAliasScope {
+  batchId: string;
+  /** Same flock under another tag: batchNumber, duplicate batch row id. */
+  batchAliases: string[];
+  shedId: string;
+  /** Same shed under another tag: name, "Shed 1", shed number. */
+  shedAliases: string[];
+  /** Ids/batchNumbers of OTHER known batches: never this flock. */
+  knownOtherBatchIds?: string[];
+  closed?: boolean;
+}
+
+/**
+ * Alias-normalize candidate daily rows BEFORE summarizeFlock, whose
+ * identity checks are exact-string: live COBB-02 rows carried a
+ * batchNumber/stale batch tag and/or a shed tag that did not equal
+ * batch.shedId (stale), so the exact batchId/shedId report queries
+ * missed rows the worker/dashboard (shed.currentBatchId + shed rows)
+ * counted — reports showed mort 0 / remaining 5000 vs worker
+ * 4940 / 60. Only KNOWN aliases of THIS flock/shed are rewritten:
+ * a known other batch is dropped outright, a closed flock accepts
+ * only its own aliases (or legacy no-id), and unknown stale ids are
+ * left for summarizeFlock's date/opening-birds scope (before
+ * placement or opening > placed still excluded there).
+ */
+export function normalizeFlockRecords(
+  records: any[],
+  scope: FlockAliasScope,
+): any[] {
+  const batchAliases = new Set(uniqIds([scope.batchId, ...scope.batchAliases]));
+  const shedAliases = new Set(uniqIds([scope.shedId, ...scope.shedAliases]));
+  const knownOther = new Set(uniqIds(scope.knownOtherBatchIds || []));
+  const out: any[] = [];
+  for (const r of records || []) {
+    if (!r) continue;
+    const rb = idOf(r.batchId);
+    const rs = idOf(r.shedId);
+    if (rb && knownOther.has(rb) && !batchAliases.has(rb)) continue;
+    if (scope.closed && rb && !batchAliases.has(rb)) continue;
+    const batchAlias = !!rb && batchAliases.has(rb);
+    const shedAlias = !!rs && shedAliases.has(rs);
+    out.push({
+      ...r,
+      // Exact flock identity wins over a stale shed tag, and vice versa.
+      batchId: batchAlias ? scope.batchId : r.batchId,
+      shedId:
+        (batchAlias || shedAlias) && scope.shedId ? scope.shedId : r.shedId,
+    });
+  }
+  return out;
 }
 
 /** One day's feed in bags, whatever fields the row was saved with. */
@@ -74,7 +139,10 @@ export function recordFeedBags(r: any, bagWeightKg = 50): number {
 interface FlockReportContext {
   batch: any;
   batchId: string;
+  batchAliases: string[];
   shedId: string;
+  shedName: string;
+  shedNumber: number;
   summary: ReturnType<typeof summarizeFlock>;
   records: any[];
   sales: any[];
@@ -88,63 +156,165 @@ export class ReportService {
 
   /**
    * THE report flock scope, shared by batch P&L / daily register /
-   * weekly summary / HTML / CSV so they can never disagree:
-   * batch + shed daily rows through shared summarizeFlock (old-flock
-   * row dated before placement / opening above placed is excluded,
-   * one row per calendar day), sales strict by batchId. A CLOSED
-   * flock is stricter still: only its own batchId (or legacy no-id)
-   * rows and nothing after closedAt — the next flock in the same
-   * shed must not leak into the closed flock's P&L.
+   * weekly summary / shed comparison / HTML / CSV so they can never
+   * disagree. Resolution mirrors dashboard/shed screens, which count
+   * the live rows reports used to miss: the shed is resolved via
+   * Shed.currentBatchId first (batch.shedId can be stale), candidate
+   * rows are fetched by batch aliases (id + batchNumber + duplicate
+   * batch row) and shed aliases, and if that scoped fetch scopes to
+   * nothing, all daily records are fetched and scoped in memory.
+   * normalizeFlockRecords rewrites only known aliases; a known
+   * other batch never counts, and summarizeFlock still excludes
+   * before-placement / opening-above-placed old-flock rows. A CLOSED
+   * flock is stricter: only its own aliases (or legacy no-id) and
+   * nothing after closedAt. Sales are strict by batch alias only —
+   * a legacy/wrong-tagged sale is not adopted, and an alias-tagged
+   * sale above placed-mortality floors live at 0 while
+   * totalBirdsSold exposes the raw sold count (no invented cap).
    */
   private static async flockContext(
     batchId: string,
   ): Promise<FlockReportContext> {
     if (!batchId || !String(batchId).trim()) throw new ReportNotFoundError();
-    const batch: any = await Batch.findById(batchId).populate("shedId");
+    let batch: any = await Batch.findById(batchId).populate("shedId");
+    if (!batch) {
+      // Caller may hold the batchNumber tag instead of the row id.
+      const byNumber: any[] =
+        (await Batch.find({ batchNumber: String(batchId) }).populate(
+          "shedId",
+        )) || [];
+      batch = byNumber[0] || null;
+    }
     if (!batch) throw new ReportNotFoundError();
     const bid = String(batch._id || batch.id || batchId);
-    const shedId = String(
-      batch.shedId?.id || batch.shedId?._id || batch.shedId || "",
-    );
     const closed = String(batch.status || "") === "closed";
     const endDateStr = closed
       ? recordDateKey(batch.closedAt || batch.closeSummary?.closedAt) ||
         farmTodayStr()
       : farmTodayStr();
-    const [batchRecs, shedRecs, salesRaw] = await Promise.all([
-      DailyRecord.find({ batchId: bid }).sort({ date: 1 }),
-      shedId
-        ? DailyRecord.find({ shedId }).sort({ date: 1 })
-        : Promise.resolve([]),
-      Sale.find({ batchId: bid }).sort({ date: 1 }),
+
+    // Batch aliases + known-other batches (best effort: batches are
+    // few). A duplicate batch row with the same batchNumber is the
+    // same flock under a stale id; every other batch id/number is a
+    // known other flock whose rows must never leak in.
+    let batchAliases = uniqIds([bid, batch.id, batch._id, batch.batchNumber, batchId]);
+    const knownOtherBatchIds: string[] = [];
+    try {
+      const allBatches: any[] = (await Batch.find({})) || [];
+      for (const b of allBatches) {
+        const bIds = uniqIds([b?._id, b?.id]);
+        if (bIds.includes(bid)) continue;
+        if (
+          batch.batchNumber &&
+          String(b?.batchNumber || "") === String(batch.batchNumber)
+        ) {
+          batchAliases = uniqIds([...batchAliases, ...bIds]);
+        } else {
+          knownOtherBatchIds.push(...bIds, ...uniqIds([b?.batchNumber]));
+        }
+      }
+    } catch {
+      /* alias widening is best-effort; exact-id scope still applies */
+    }
+
+    // Shed resolution: Shed.currentBatchId (dashboard/worker source
+    // of truth) beats a stale batch.shedId; populated batch.shedId,
+    // then a direct lookup, are fallbacks (closed flocks: the shed's
+    // currentBatchId points at the NEXT flock, so no match there).
+    const batchShedObj =
+      batch.shedId && typeof batch.shedId === "object" ? batch.shedId : null;
+    const batchShedId = idOf(batch.shedId);
+    let shed: any = null;
+    let shedViaCurrent = false;
+    try {
+      const sheds: any[] =
+        (await Shed.find({ currentBatchId: { $in: batchAliases } })) || [];
+      shed =
+        sheds.find((sh) => batchAliases.includes(idOf(sh?.currentBatchId))) ||
+        null;
+      shedViaCurrent = !!shed;
+    } catch {
+      /* fall through to batch.shedId */
+    }
+    if (!shed && batchShedObj) shed = batchShedObj;
+    if (!shed && batchShedId) {
+      try {
+        shed = await Shed.findById(batchShedId);
+      } catch {
+        shed = null;
+      }
+    }
+    const shedId = idOf(shed) || batchShedId;
+    const shedNumber = Number(shed?.shedNumber) || 0;
+    const shedAliases = uniqIds([
+      shedId,
+      shed?.id,
+      shed?._id,
+      shed?.name,
+      shedNumber ? `Shed ${shedNumber}` : "",
+      shedNumber ? String(shedNumber) : "",
+      // A stale batch.shedId is only an alias when nothing better
+      // resolved; when currentBatchId named a different shed, rows
+      // tagged with the stale shed stay other-shed rows.
+      shedViaCurrent ? "" : batchShedId,
+      shedViaCurrent ? "" : batchShedObj?.name,
     ]);
-    const sales = strictBatchRows(salesRaw as any[], bid);
+
+    const [batchRecs, shedRecs, salesRaw] = await Promise.all([
+      DailyRecord.find({ batchId: { $in: batchAliases } }).sort({ date: 1 }),
+      shedAliases.length
+        ? DailyRecord.find({ shedId: { $in: shedAliases } }).sort({ date: 1 })
+        : Promise.resolve([]),
+      Sale.find({ batchId: { $in: batchAliases } }).sort({ date: 1 }),
+    ]);
+    const sales = strictBatchRows(salesRaw as any[], batchAliases).map(
+      (sale: any) => ({ ...sale, batchId: bid }),
+    );
     const totalBirdsSold = sales.reduce(
-      (sum, s) => sum + (Number(s.birdsSold) || 0),
+      (sum, sale) => sum + (Number(sale.birdsSold) || 0),
       0,
     );
-    let recs = [...(batchRecs as any[]), ...(shedRecs as any[])];
-    if (closed) {
-      recs = recs.filter((r) => {
-        const rb = idOf(r.batchId);
-        return !rb || rb === bid;
-      });
-    }
-    const summary = summarizeFlock(recs, {
+    const scope: FlockAliasScope = {
       batchId: bid,
-      shedId: shedId || undefined,
-      placementDate: batch.placementDate,
-      chicksPlaced: batch.chicksPlaced,
-      todayStr: endDateStr,
-      salesLiftedBirds: totalBirdsSold,
-    });
+      batchAliases,
+      shedId,
+      shedAliases,
+      knownOtherBatchIds,
+      closed,
+    };
+    const summarize = (recs: any[]) =>
+      summarizeFlock(normalizeFlockRecords(recs, scope), {
+        batchId: bid,
+        shedId: shedId || undefined,
+        placementDate: batch.placementDate,
+        chicksPlaced: batch.chicksPlaced,
+        todayStr: endDateStr,
+        salesLiftedBirds: totalBirdsSold,
+      });
+    let summary = summarize([
+      ...((batchRecs as any[]) || []),
+      ...((shedRecs as any[]) || []),
+    ]);
+    if (summary.records.length === 0) {
+      // Scoped queries missed every row (unknown alias tags): fetch
+      // all daily records and let the same strict scope decide.
+      const allRecs: any[] =
+        (await DailyRecord.find({}).sort({ date: 1 })) || [];
+      if (allRecs.length) {
+        const widened = summarize(allRecs);
+        if (widened.records.length) summary = widened;
+      }
+    }
     const elapsedDays =
       flockDayNumber(batch.placementDate, endDateStr) ??
       Math.max(1, summary.records.length);
     return {
       batch,
       batchId: bid,
+      batchAliases,
       shedId,
+      shedName: shed?.name || batchShedObj?.name || "Shed",
+      shedNumber: shedNumber || Number(batchShedObj?.shedNumber) || 1,
       summary,
       records: summary.records,
       sales,
@@ -162,14 +332,18 @@ export class ReportService {
     const { batch, summary: flockSummary } = ctx;
     const bid = ctx.batchId;
     const [weightRaw, expensesRaw, kharchaRaw] = await Promise.all([
-      WeightRecord.find({ batchId: bid }).sort({ ageInDays: 1 }),
-      Expense.find({ batchId: bid }).sort({ date: 1 }),
-      DailyKharchaEntry.find({ batchId: bid }).sort({ date: 1 }),
+      WeightRecord.find({ batchId: { $in: ctx.batchAliases } }).sort({
+        ageInDays: 1,
+      }),
+      Expense.find({ batchId: { $in: ctx.batchAliases } }).sort({ date: 1 }),
+      DailyKharchaEntry.find({ batchId: { $in: ctx.batchAliases } }).sort({
+        date: 1,
+      }),
     ]);
-    // Strict batchId scope: other flock rows never enter this P&L.
-    const weightRecords = strictBatchRows(weightRaw as any[], bid);
-    const expenseRows = strictBatchRows(expensesRaw as any[], bid);
-    const kharchaRows = strictBatchRows(kharchaRaw as any[], bid);
+    // Strict batch-alias scope: other flock rows never enter this P&L.
+    const weightRecords = strictBatchRows(weightRaw as any[], ctx.batchAliases);
+    const expenseRows = strictBatchRows(expensesRaw as any[], ctx.batchAliases);
+    const kharchaRows = strictBatchRows(kharchaRaw as any[], ctx.batchAliases);
     const sales = ctx.sales;
     const totalBirdsSold = ctx.totalBirdsSold;
     const dailyRecords = flockSummary.records;
@@ -274,8 +448,8 @@ export class ReportService {
       batch: {
         id: batch._id || batch.id,
         batchNumber: batch.batchNumber,
-        shedName: (batch.shedId as any)?.name || "Shed",
-        shedNumber: (batch.shedId as any)?.shedNumber || 1,
+        shedName: ctx.shedName,
+        shedNumber: ctx.shedNumber,
         chicksPlaced: batch.chicksPlaced,
         placementDate: batch.placementDate,
         expectedCloseDate: batch.expectedCloseDate,
@@ -323,69 +497,92 @@ export class ReportService {
   }
 
   /**
-   * Comparative Report across all 5 sheds
+   * Comparative Report across all sheds. Every row goes through the
+   * SAME flockContext as batch/daily/weekly reports (alias-robust,
+   * shed resolved via currentBatchId), so comparison live birds =
+   * placed - mortality - lifted can never disagree with the flock's
+   * own report. Flocks are the union of active batches and sheds'
+   * currentBatchId (a stale batch status must not hide a live shed
+   * flock); closed flocks are excluded. totalBirdsSold is exposed
+   * raw: if alias-tagged sales exceed placed - mortality, live
+   * floors at 0 and salesExceedPlaced flags it instead of silently
+   * capping the sold count.
    */
   static async getShedComparisonReport() {
-    const batches = await Batch.find({ status: "active" }).populate("shedId");
-    const shedData = [];
+    const [activeBatches, sheds] = await Promise.all([
+      Batch.find({ status: "active" }).populate("shedId"),
+      (async () => {
+        try {
+          return (await Shed.find({})) || [];
+        } catch {
+          return [];
+        }
+      })(),
+    ]);
+    const currentByShed = new Map<string, string>();
+    for (const sh of sheds as any[]) {
+      const cb = idOf(sh?.currentBatchId);
+      if (cb) currentByShed.set(idOf(sh), cb);
+    }
+    const candidateIds = uniqIds([
+      ...((activeBatches as any[]) || []).map((b) => b?._id || b?.id),
+      ...currentByShed.values(),
+    ]);
 
-    for (const batch of batches) {
-      const shedIdCmp = String(
-        (batch.shedId as any)?.id || (batch.shedId as any)?._id || batch.shedId || "",
+    const byShed = new Map<string, any>();
+    const seenBatch = new Set<string>();
+    for (const candidateId of candidateIds) {
+      let ctx: FlockReportContext;
+      try {
+        ctx = await this.flockContext(candidateId);
+      } catch {
+        continue; // stale currentBatchId with no batch row
+      }
+      if (seenBatch.has(ctx.batchId)) continue;
+      seenBatch.add(ctx.batchId);
+      if (String(ctx.batch.status || "") === "closed") continue;
+      const weights = strictBatchRows(
+        (await WeightRecord.find({
+          batchId: { $in: ctx.batchAliases },
+        }).sort({ ageInDays: -1 })) as any[],
+        ctx.batchAliases,
       );
-      const [bRecs, sRecs] = await Promise.all([
-        DailyRecord.find({ batchId: batch._id }),
-        shedIdCmp ? DailyRecord.find({ shedId: shedIdCmp }) : Promise.resolve([]),
-      ]);
-      const weights = await WeightRecord.find({ batchId: batch._id })
-        .sort({ ageInDays: -1 })
-        .limit(1);
-      const sales = strictBatchRows(
-        (await Sale.find({ batchId: batch._id })) as any[],
-        String(batch._id || (batch as any).id || ""),
-      );
-
-      const sold = sales.reduce((sum, s) => sum + (Number(s.birdsSold) || 0), 0);
-      const cmpSummary = summarizeFlock(
-        [...(bRecs as any[]), ...(sRecs as any[])],
-        {
-          batchId: String(batch._id || (batch as any).id || ""),
-          shedId: shedIdCmp || undefined,
-          placementDate: batch.placementDate,
-          chicksPlaced: batch.chicksPlaced,
-          todayStr: farmTodayStr(),
-          salesLiftedBirds: sold,
-        },
-      );
-      const mortality = cmpSummary.totalMortality;
-      const feedKg = cmpSummary.totalFeedKg;
-      const remaining = cmpSummary.liveBirds;
-      const ageInDays = flockDayNumber(batch.placementDate, farmTodayStr()) ?? 1;
-
-      const latestAvgWeightGrams = weights[0]?.averageWeightGrams || 0;
-      const estimatedLiveWeightKg = (remaining * latestAvgWeightGrams) / 1000;
-      const estimatedFcr = calculateFCR(feedKg, estimatedLiveWeightKg);
-
-      shedData.push({
-        shedNumber: (batch.shedId as any)?.shedNumber,
-        shedName: (batch.shedId as any)?.name,
-        batchNumber: batch.batchNumber,
-        ageInDays,
-        chicksPlaced: batch.chicksPlaced,
+      const latestAvgWeightGrams =
+        Number(weights[weights.length - 1]?.averageWeightGrams) || 0;
+      const remaining = ctx.summary.liveBirds;
+      const mortality = ctx.summary.totalMortality;
+      const placed = Number(ctx.batch.chicksPlaced) || 0;
+      const row = {
+        shedId: ctx.shedId,
+        shedNumber: ctx.shedNumber,
+        shedName: ctx.shedName,
+        batchId: ctx.batchId,
+        batchNumber: ctx.batch.batchNumber,
+        ageInDays: ctx.elapsedDays,
+        chicksPlaced: ctx.batch.chicksPlaced,
         birdsRemaining: remaining,
         cumulativeMortality: mortality,
-        mortalityPercent: calculateMortalityPercent(
-          batch.chicksPlaced,
-          mortality,
-          false,
-        ),
-        feedConsumedKg: roundTo(feedKg, 1),
+        mortalityPercent: calculateMortalityPercent(placed, mortality, false),
+        totalBirdsSold: ctx.totalBirdsSold,
+        salesExceedPlaced: ctx.totalBirdsSold > Math.max(0, placed - mortality),
+        feedConsumedKg: roundTo(ctx.summary.totalFeedKg, 1),
         latestAvgWeightGrams,
-        estimatedFcr,
-      });
+        estimatedFcr: calculateFCR(
+          ctx.summary.totalFeedKg,
+          (remaining * latestAvgWeightGrams) / 1000,
+        ),
+      };
+      // One row per shed: the shed's current batch wins over a
+      // duplicate/stale active batch row for the same shed.
+      const key = ctx.shedId || ctx.batchId;
+      const prev = byShed.get(key);
+      if (!prev || currentByShed.get(ctx.shedId) === ctx.batchId) {
+        byShed.set(key, row);
+      }
     }
-
-    return shedData.sort((a, b) => a.shedNumber - b.shedNumber);
+    return [...byShed.values()].sort(
+      (a, b) => (a.shedNumber ?? 999) - (b.shedNumber ?? 999),
+    );
   }
 
   /**
@@ -578,10 +775,10 @@ export class ReportService {
     const bagWeightKg = settings?.defaultFeedBagWeightKg || 50.0;
     const dailyRecords = ctx.records;
     const weightRecords = strictBatchRows(
-      (await WeightRecord.find({ batchId: ctx.batchId }).sort({
+      (await WeightRecord.find({ batchId: { $in: ctx.batchAliases } }).sort({
         ageInDays: 1,
       })) as any[],
-      ctx.batchId,
+      ctx.batchAliases,
     );
     const sales = ctx.sales;
     const dayOf = (r: any): number =>
@@ -651,8 +848,8 @@ export class ReportService {
       batch: {
         id: batch._id || batch.id,
         batchNumber: batch.batchNumber,
-        shedName: (batch.shedId as any)?.name || "Shed",
-        shedNumber: (batch.shedId as any)?.shedNumber || 1,
+        shedName: ctx.shedName,
+        shedNumber: ctx.shedNumber,
         chicksPlaced: batch.chicksPlaced,
         placementDate: batch.placementDate,
         expectedCloseDate: batch.expectedCloseDate,
@@ -745,7 +942,7 @@ export class ReportService {
       supplier: batch.supplier,
       breed: batch.breed,
       placementDate: batch.placementDate,
-      shedName: (batch.shedId as any)?.name || "Shed",
+      shedName: ctx.shedName,
       totalMortality: ctx.summary.totalMortality,
       birdsRemaining: ctx.summary.liveBirds,
       rows,
@@ -973,6 +1170,122 @@ export class ReportService {
   </p>
 </body>
 </html>`;
+  }
+
+  /** Shed comparison CSV (header row even when no active flock). */
+  static async exportShedComparisonCSV(): Promise<string> {
+    const rows = (await this.getShedComparisonReport()).map((r) => ({
+      Shed: r.shedName || "",
+      "Shed number": r.shedNumber ?? "",
+      Flock: r.batchNumber || "",
+      "Age (days)": r.ageInDays,
+      "Chicks placed": r.chicksPlaced,
+      "Birds remaining": r.birdsRemaining,
+      "Cumulative mortality": r.cumulativeMortality,
+      "Mortality %": r.mortalityPercent,
+      "Birds sold": r.totalBirdsSold,
+      "Feed consumed (kg)": r.feedConsumedKg,
+      "Latest avg weight (g)": r.latestAvgWeightGrams,
+      "Estimated FCR": r.estimatedFcr,
+    }));
+    return this.convertToCSV(rows, [
+      "Shed", "Shed number", "Flock", "Age (days)", "Chicks placed",
+      "Birds remaining", "Cumulative mortality", "Mortality %",
+      "Birds sold", "Feed consumed (kg)", "Latest avg weight (g)",
+      "Estimated FCR",
+    ]);
+  }
+
+  /** Feed party ledger CSV: who owes whom, in bags. */
+  static async exportFeedPartyLedgerCSV(): Promise<string> {
+    const { ledger } = await this.getFeedPartyLedgerReport();
+    const rows = (ledger || []).map((l: any) => ({
+      Party: l.partyName || "",
+      "Bags in": l.totalBagsIn ?? 0,
+      "Bags out": l.totalBagsOut ?? 0,
+      "Net balance (bags)": l.netBalanceBags ?? 0,
+      Status: l.status || "",
+      Summary: l.summaryText || "",
+    }));
+    return this.convertToCSV(rows, [
+      "Party", "Bags in", "Bags out", "Net balance (bags)", "Status",
+      "Summary",
+    ]);
+  }
+
+  /** Feed report CSV: purchases and shed issues in one sheet. */
+  static async exportFeedReportCSV(
+    startDate?: string,
+    endDate?: string,
+  ): Promise<string> {
+    const report = await this.getFeedReport(startDate, endDate);
+    const num = (v: any) => Number(v) || 0;
+    const rows = [
+      ...(report.purchases || []).map((p: any) => ({
+        Date: recordDateKey(p.date) || p.date || "",
+        Type: "Purchase",
+        "Supplier / Shed": p.supplier || "",
+        "Feed type": p.feedType || "",
+        Bags: num(p.bags),
+        "Bag weight (kg)": num(p.bagWeightKg),
+        "Total (kg)": num(p.totalKg),
+        "Rate per bag": num(p.ratePerBag),
+        "Total amount": num(p.totalAmount),
+        "Payment status": p.paymentStatus || "",
+        "Amount paid": num(p.amountPaid),
+        Balance: num(p.balanceAmount),
+        Notes: p.notes || "",
+      })),
+      ...(report.issues || []).map((i: any) => ({
+        Date: recordDateKey(i.date) || i.date || "",
+        Type: "Issue",
+        "Supplier / Shed":
+          (i.shedId as any)?.name || idOf(i.shedId) || "",
+        "Feed type": i.feedType || "",
+        Bags: num(i.bags),
+        "Bag weight (kg)": num(i.bagWeightKg),
+        "Total (kg)": num(i.totalKg),
+        "Rate per bag": "",
+        "Total amount": "",
+        "Payment status": "",
+        "Amount paid": "",
+        Balance: "",
+        Notes: i.notes || "",
+      })),
+    ].sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
+    return this.convertToCSV(rows, [
+      "Date", "Type", "Supplier / Shed", "Feed type", "Bags",
+      "Bag weight (kg)", "Total (kg)", "Rate per bag", "Total amount",
+      "Payment status", "Amount paid", "Balance", "Notes",
+    ]);
+  }
+
+  /** Sales & buyer ledger CSV: one row per lifting/sale. */
+  static async exportSalesLedgerCSV(): Promise<string> {
+    const report = await this.getSalesLedgerReport();
+    const num = (v: any) => Number(v) || 0;
+    const rows = (report.sales || []).map((sale: any) => ({
+      Date: recordDateKey(sale.date) || sale.date || "",
+      Buyer: sale.buyerName || "",
+      "Buyer phone": sale.buyerPhone || "",
+      "Batch ID": idOf(sale.batchId),
+      "Shed ID": idOf(sale.shedId),
+      Lot: sale.lotNumber ?? "",
+      "Birds sold": num(sale.birdsSold),
+      "Total live weight (kg)": num(sale.totalLiveWeightKg),
+      "Average weight (kg)": num(sale.averageWeightKg),
+      "Rate per kg": num(sale.ratePerKg),
+      "Extra amount": num(sale.extraAmount),
+      "Total amount": num(sale.totalAmount),
+      "Amount paid": num(sale.amountPaid),
+      Balance: num(sale.balanceAmount),
+    }));
+    return this.convertToCSV(rows, [
+      "Date", "Buyer", "Buyer phone", "Batch ID", "Shed ID", "Lot",
+      "Birds sold", "Total live weight (kg)", "Average weight (kg)",
+      "Rate per kg", "Extra amount", "Total amount", "Amount paid",
+      "Balance",
+    ]);
   }
 
   /**
