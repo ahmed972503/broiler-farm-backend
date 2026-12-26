@@ -24,51 +24,49 @@ export class ShedController {
         .filter(Boolean);
 
       const shedIds = neonSheds.map((s) => String(s.id || (s as any)._id || "")).filter(Boolean);
-      const [batches, allRecords, shedRecords, allIssues, allSales] = await Promise.all([
-        batchIds.length
-          ? Batch.find({ id: { $in: batchIds } })
-          : Promise.resolve([]),
-        batchIds.length
-          ? DailyRecord.find({ batchId: { $in: batchIds } })
-          : Promise.resolve([]),
-        shedIds.length
-          ? DailyRecord.find({ shedId: { $in: shedIds } })
-          : Promise.resolve([]),
-        shedIds.length
-          ? FeedIssue.find({ shedId: { $in: shedIds } })
-          : Promise.resolve([]),
-        batchIds.length
-          ? Sale.find({ batchId: { $in: batchIds } })
-          : Promise.resolve([]),
-      ]);
+      // Same sources as dashboard: active batches too (currentBatchId
+      // can be stale/closed while the active flock runs — sheds page
+      // showed placed/mort 0 for a flock dashboard counted), and the
+      // full record set so summarizeFlock scopes identically.
+      const [batches, activeBatches, allRecords, allIssues, allSales] =
+        await Promise.all([
+          batchIds.length
+            ? Batch.find({ id: { $in: batchIds } })
+            : Promise.resolve([]),
+          Batch.find({ status: "active" }),
+          DailyRecord.find({}),
+          shedIds.length
+            ? FeedIssue.find({ shedId: { $in: shedIds } })
+            : Promise.resolve([]),
+          Sale.find({}),
+        ]);
+      const activeBatchByShed = new Map<string, any>();
+      for (const b of activeBatches as any[]) {
+        const sid = String(b.shedId?.id || b.shedId?._id || b.shedId || "");
+        if (sid && !activeBatchByShed.has(sid)) activeBatchByShed.set(sid, b);
+      }
 
       const batchMap = new Map(
-        (batches as any[]).map((b) => [String(b._id || b.id), b]),
+        [...(batches as any[]), ...(activeBatches as any[])].map((b) => [
+          String(b._id || b.id),
+          b,
+        ]),
       );
-      const recordsByBatch = new Map<string, any[]>();
-      for (const r of allRecords as any[]) {
-        const key = String(r.batchId?.id || r.batchId?._id || r.batchId || "");
-        if (!recordsByBatch.has(key)) recordsByBatch.set(key, []);
-        recordsByBatch.get(key)!.push(r);
-      }
 
       const enrichedSheds = neonSheds.map((shed) => {
         let currentBatchInfo = null;
         const bid = String(shed.currentBatchId || "");
-        const batch = bid ? batchMap.get(bid) : null;
+        const pointed = bid ? batchMap.get(bid) : null;
+        const batch =
+          pointed && pointed.status !== "closed"
+            ? pointed
+            : activeBatchByShed.get(
+                String(shed.id || (shed as any)._id || ""),
+              ) || pointed;
         if (batch) {
           const ageInDays = flockDayNumber(batch.placementDate, todayStr) ?? 1;
 
-          const batchRecs =
-            recordsByBatch.get(String(batch._id || batch.id)) || [];
-          const records = [
-            ...batchRecs,
-            ...(shedRecords as any[]).filter(
-              (r) =>
-                String(r.shedId?.id || r.shedId?._id || r.shedId || "") ===
-                String(shed.id || (shed as any)._id || ""),
-            ),
-          ];
+          const records = allRecords as any[];
           const salesLiftedBirds = (allSales as any[])
             .filter((x) => String(x.batchId?.id || x.batchId?._id || x.batchId || "") === String(batch._id || batch.id))
             .reduce((sum, x) => sum + (Number(x.birdsSold) || 0), 0);
@@ -129,17 +127,24 @@ export class ShedController {
       const neonShed = await NeonShedRepository.findById(req.params.id);
       if (neonShed) {
         let activeBatch: any = null;
-        if (neonShed.currentBatchId) {
-          const batch = await Batch.findById(neonShed.currentBatchId);
+        {
+          let batch: any = neonShed.currentBatchId
+            ? await Batch.findById(neonShed.currentBatchId).catch(() => null)
+            : null;
+          if (!batch || batch.status === "closed") {
+            const actives: any[] = await Batch.find({ status: "active" });
+            batch =
+              actives.find(
+                (b) =>
+                  String(b.shedId?.id || b.shedId?._id || b.shedId || "") ===
+                  String(req.params.id),
+              ) || batch;
+          }
           if (batch) {
             const ageInDays =
               flockDayNumber(batch.placementDate, farmTodayStr()) ?? 1;
-            const batchRecords = await DailyRecord.find({ batchId: batch._id || batch.id });
-            // Include shed records dated on/after placement even if
-            // saved under stale/null batchId — Daily register shows
-            // them, live birds must count them too.
-            const shedRecords = await DailyRecord.find({ shedId: req.params.id });
-            const records = [...(batchRecords as any[]), ...(shedRecords as any[])];
+            // Full set, summarizeFlock scopes — identical to dashboard.
+            const records: any[] = await DailyRecord.find({});
             const batchSales = await Sale.find({ batchId: batch._id || batch.id });
             const salesLiftedBirds = (batchSales as any[]).reduce(
               (sum, x) => sum + (Number(x.birdsSold) || 0), 0,

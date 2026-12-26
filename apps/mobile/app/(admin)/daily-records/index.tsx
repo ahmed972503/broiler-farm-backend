@@ -4,11 +4,13 @@ import {
   Text,
   ScrollView,
   RefreshControl,
+  TouchableOpacity,
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, LoadingScreen } from "../../../src/components/ui";
+import { Button, Card, FormModal, Input, LoadingScreen } from "../../../src/components/ui";
+import { showToast } from "../../../src/store/useToastStore";
 import { DailyRecordActions } from "../../../src/components/dailyRecord/DailyRecordActions";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
@@ -28,13 +30,34 @@ export default function AdminDailyRecordsScreen() {
   const [excludedCount, setExcludedCount] = useState(0);
   const [loading, setLoading] = useState(!cachedRecords);
   const [refreshing, setRefreshing] = useState(false);
+  // Admin add-entry: any shed with an active flock, server data only.
+  const [sheds, setSheds] = useState<any[]>([]);
+  const [addOpen, setAddOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [selShedId, setSelShedId] = useState("");
+  const [entryDate, setEntryDate] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(
+      new Date(),
+    ),
+  );
+  const [feedDay, setFeedDay] = useState("0");
+  const [feedNight, setFeedNight] = useState("0");
+  const [mortDay, setMortDay] = useState("0");
+  const [mortNight, setMortNight] = useState("0");
+  const [culls, setCulls] = useState("0");
+  const [notes, setNotes] = useState("");
 
-  const loadRecords = async () => {
+  const loadRecords = async (force = false) => {
     try {
       // Flock-scoped like the dashboard: current flock only, so the
       // total here matches dashboard mortality. Old-flock rows are
       // excluded server-side and counted for the label below.
-      const res: any = await apiFetch("/api/daily-records?scope=current");
+      // After an edit/delete/add the list must show server truth
+      // immediately — forceRefresh bypasses the stale-while-
+      // revalidate cache that kept old totals on screen.
+      const res: any = await apiFetch("/api/daily-records?scope=current", {
+        forceRefresh: force,
+      });
       if (res.success && Array.isArray(res.data)) {
         setRecords(res.data);
         setExcludedCount(Number(res.excludedCount) || 0);
@@ -49,7 +72,93 @@ export default function AdminDailyRecordsScreen() {
 
   useEffect(() => {
     loadRecords();
+    apiFetch("/api/sheds", { forceRefresh: true })
+      .then((res: any) => {
+        if (res.success && Array.isArray(res.data)) setSheds(res.data);
+      })
+      .catch(() => {});
   }, []);
+
+  const selectedShed = sheds.find(
+    (s) => String(s.id || s._id || "") === selShedId,
+  );
+  const selectedBatch = selectedShed?.currentBatch || null;
+
+  const openAdd = () => {
+    const first = sheds.find((s) => s.currentBatch);
+    setSelShedId(String(first?.id || first?._id || ""));
+    setAddOpen(true);
+  };
+
+  const saveEntry = async () => {
+    if (!selectedShed || !selectedBatch) return;
+    const batchId = String(selectedBatch.id || selectedBatch._id || "");
+    const dateKey = entryDate.slice(0, 10);
+    // Opening stock from AUTHENTIC SERVER data only (scope=current
+    // records + sheds summary) — never local/mobile numbers.
+    const flockRows = records.filter(
+      (r) => String(r.batchId?.id || r.batchId?._id || r.batchId || "") === batchId,
+    );
+    const mortBefore = flockRows
+      .filter((r) => String(r.date).slice(0, 10) < dateKey)
+      .reduce((sum, r) => sum + recordMortality(r), 0);
+    const liftedBefore = flockRows
+      .filter((r) => String(r.date).slice(0, 10) < dateKey)
+      .reduce((sum, r) => sum + (Number(r.liftedBirds) || 0), 0);
+    const openingBirds = Math.max(
+      0,
+      (Number(selectedBatch.chicksPlaced) || 0) - mortBefore - liftedBefore,
+    );
+    const feedUsedOnOrAfter = flockRows
+      .filter((r) => String(r.date).slice(0, 10) >= dateKey)
+      .reduce((sum, r) => sum + (Number(r.feedUsedBags) || 0), 0);
+    const openingFeedStockBags =
+      (Number(selectedBatch.feedRemainingBags) || 0) + feedUsedOnOrAfter;
+    const fd = Math.max(0, parseFloat(feedDay) || 0);
+    const fn = Math.max(0, parseFloat(feedNight) || 0);
+    const md = Math.max(0, parseInt(mortDay, 10) || 0);
+    const mn = Math.max(0, parseInt(mortNight, 10) || 0);
+    setSaving(true);
+    try {
+      const res: any = await apiFetch("/api/daily-records", {
+        method: "POST",
+        body: JSON.stringify({
+          batchId,
+          shedId: selShedId,
+          date: dateKey,
+          entrySection: "full",
+          shift: "full",
+          openingBirds,
+          openingFeedStockBags,
+          feedUsedDayShiftBags: fd,
+          feedUsedNightShiftBags: fn,
+          feedUsedBags: fd + fn,
+          mortalityDayShift: md,
+          mortalityNightShift: mn,
+          mortalityCount: md + mn,
+          culls: Math.max(0, parseInt(culls, 10) || 0),
+          notes: notes || undefined,
+        }),
+      });
+      if (!res.success) {
+        showToast({
+          type: "error",
+          title: tx("Save Failed", "Save Nahi Hua"),
+          message: res.error || res.message || "Save failed",
+        });
+        return;
+      }
+      setAddOpen(false);
+      showToast({
+        type: "success",
+        title: tx("Entry Saved", "Entry Save Ho Gayi"),
+        message: `${selectedShed.name || ""} • ${selectedBatch.batchNumber || ""} • ${dateKey}`,
+      });
+      await loadRecords(true);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // Calculations for summary stats
   // Shared guardrail: mortalityCount/mortality24h are one total.
@@ -88,7 +197,7 @@ export default function AdminDailyRecordsScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
-            loadRecords();
+            loadRecords(true);
           }}
           colors={[colors.primary]}
         />
@@ -116,7 +225,12 @@ export default function AdminDailyRecordsScreen() {
             )}
           </Text>
         </View>
-
+        <View style={{ marginTop: 10, alignSelf: "flex-start" }}>
+          <Button
+            title={tx("+ Add Daily Entry", "+ Rozana Entry Daalein")}
+            onPress={openAdd}
+          />
+        </View>
       </View>
 
       {/* ========================================================================= */}
@@ -254,7 +368,7 @@ export default function AdminDailyRecordsScreen() {
                         <DailyRecordActions
                           record={record}
                           tx={tx}
-                          onChanged={loadRecords}
+                          onChanged={() => loadRecords(true)}
                         />
                       </View>
                     </View>
@@ -266,6 +380,63 @@ export default function AdminDailyRecordsScreen() {
           </View>
         </ScrollView>
       </Card>
+
+      <FormModal
+        visible={addOpen}
+        title={tx("Add Daily Entry", "Rozana Entry Daalein")}
+        onClose={() => setAddOpen(false)}
+      >
+        <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary, marginBottom: 6 }}>
+          {tx("SHED / FLOCK", "SHED / FLOCK")}
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          {sheds.map((shed) => {
+            const id = String(shed.id || shed._id || "");
+            const batch = shed.currentBatch;
+            const selected = id === selShedId;
+            return (
+              <TouchableOpacity
+                key={id}
+                disabled={!batch}
+                onPress={() => setSelShedId(id)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? `${colors.primary}20` : colors.surface,
+                  opacity: batch ? 1 : 0.45,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
+                  {shed.name || `Shed ${shed.shedNumber ?? ""}`}
+                </Text>
+                <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                  {batch ? batch.batchNumber : tx("No active flock", "Koi active flock nahi")}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <Input label={tx("Date (YYYY-MM-DD)", "Tareekh (YYYY-MM-DD)")} value={entryDate} onChangeText={setEntryDate} />
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}><Input label={tx("Feed Day (bags)", "Feed Din (borian)")} value={feedDay} onChangeText={setFeedDay} keyboardType="numeric" /></View>
+          <View style={{ flex: 1 }}><Input label={tx("Feed Night (bags)", "Feed Raat (borian)")} value={feedNight} onChangeText={setFeedNight} keyboardType="numeric" /></View>
+        </View>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}><Input label={tx("Mortality Day", "Mout Din")} value={mortDay} onChangeText={setMortDay} keyboardType="numeric" /></View>
+          <View style={{ flex: 1 }}><Input label={tx("Mortality Night", "Mout Raat")} value={mortNight} onChangeText={setMortNight} keyboardType="numeric" /></View>
+        </View>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}><Input label={tx("Culls", "Kaat")} value={culls} onChangeText={setCulls} keyboardType="numeric" /></View>
+          <View style={{ flex: 1 }}><Input label={tx("Notes", "Notes")} value={notes} onChangeText={setNotes} /></View>
+        </View>
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+          <Button title={tx("Cancel", "Radd Karein")} variant="ghost" onPress={() => setAddOpen(false)} />
+          <Button title={tx("Save Entry", "Entry Save Karein")} loading={saving} onPress={saveEntry} />
+        </View>
+      </FormModal>
     </ScrollView>
   );
 }

@@ -8,7 +8,14 @@ import {
   Sale,
   FarmSettings,
 } from "../models";
-import { AlertType, AlertSeverity, farmTodayStr } from "@broiler/shared";
+import {
+  AlertType,
+  AlertSeverity,
+  farmTodayStr,
+  summarizeFlock,
+  recordDateKey,
+  recordMortality,
+} from "@broiler/shared";
 import { recomputeVaccinationDueDates } from "./vaccinationDueDates";
 
 export class AlertService {
@@ -79,16 +86,26 @@ export class AlertService {
     const activeBatches = await Batch.find({ status: "active" }).populate(
       "shedId",
     );
+    // Same record set + shared summary the dashboard uses for its
+    // TODAY LOGGED badge. Exact batchId+date lookup missed rows
+    // saved with a stale batch tag / other date format, so the
+    // alert said "missing" while dashboard said logged.
+    const allDailyRecords: any[] = await DailyRecord.find({});
     for (const batch of activeBatches) {
       const shed = batch.shedId as any;
 
       // Check today's daily record
       const shedIdStr = ((batch.shedId as any)?._id || (batch.shedId as any)?.id || batch.shedId || "").toString();
-      const todayRecord =
-        (await DailyRecord.findOne({ batchId: batch._id, date: todayStr })) ||
-        (shedIdStr
-          ? await DailyRecord.findOne({ shedId: shedIdStr, date: todayStr })
-          : null);
+      const flockSummary = summarizeFlock(allDailyRecords, {
+        batchId: String(batch._id || (batch as any).id),
+        shedId: shedIdStr,
+        placementDate: batch.placementDate,
+        chicksPlaced: batch.chicksPlaced,
+        todayStr,
+      });
+      const todayRecord = flockSummary.records.find(
+        (r) => recordDateKey(r.date) === todayStr,
+      );
 
       if (!todayRecord) {
         // Raise warning if missed entry
@@ -104,14 +121,21 @@ export class AlertService {
       } else {
         // Resolve missed entry alert if record was created
         await Alert.updateMany(
-          { type: "missed_daily_entry", batchId: batch._id, isResolved: false },
+          {
+            type: "missed_daily_entry",
+            isResolved: false,
+            $or: [
+              { batchId: batch._id },
+              ...(shedIdStr ? [{ shedId: shedIdStr }] : []),
+            ],
+          },
           { isResolved: true, resolvedAt: new Date() },
         );
 
         // A. Check Mortality Spike on today's record (default: 1.0% of live birds per 24h)
         const liveBirds = todayRecord.openingBirds || batch.chicksPlaced;
         const dailyMortalityPercent =
-          (todayRecord.mortalityCount / liveBirds) * 100;
+          (recordMortality(todayRecord) / liveBirds) * 100;
         const spikeThreshold = thresholds.mortalitySpikePercentDaily || 1.0;
 
         const currentShedId = ((batch.shedId as any)?._id || (batch.shedId as any)?.id || batch.shedId || "").toString();
@@ -121,7 +145,7 @@ export class AlertService {
             type: "mortality_spike",
             severity: "critical",
             title: `Critical Mortality Spike: Shed ${shed?.shedNumber || ""}`,
-            message: `Mortality in Shed ${shed?.shedNumber} reached ${todayRecord.mortalityCount} birds (${dailyMortalityPercent.toFixed(2)}%) today. Immediate veterinary inspection required.`,
+            message: `Mortality in Shed ${shed?.shedNumber} reached ${recordMortality(todayRecord)} birds (${dailyMortalityPercent.toFixed(2)}%) today. Immediate veterinary inspection required.`,
             shedId: currentShedId,
             shedNumber: shed?.shedNumber,
             batchId: batch._id as any,

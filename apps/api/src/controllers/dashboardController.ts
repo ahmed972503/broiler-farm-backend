@@ -27,6 +27,7 @@ import {
   recordMortality,
   flockDayNumber,
   farmTodayStr,
+  recordDateKey,
 } from "@broiler/shared";
 import { recomputeVaccinationDueDates } from "../services/vaccinationDueDates";
 
@@ -192,7 +193,9 @@ export class DashboardController {
             false,
           );
 
-          const todayRecord = throughToday.find((r) => r.date === todayStr);
+          const todayRecord = throughToday.find(
+            (r) => recordDateKey(r.date) === todayStr,
+          );
           const latestWeightRecord = latestWeightByBatch.get(
             String(batch._id || batch.id),
           );

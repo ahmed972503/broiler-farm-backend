@@ -21,7 +21,7 @@ export interface DailyRecordActionsProps {
   record: any;
   tx: (en: string, ur: string) => string;
   /** Reload the list after a successful/queued edit or delete. */
-  onChanged?: () => void;
+  onChanged?: () => void | Promise<void>;
   variant?: "icons" | "buttons";
 }
 
@@ -179,7 +179,7 @@ export function DailyRecordActions({
           `${dateKey} ki entry update ho gayi${syncState === "synced" ? "." : " — sync pending hai."}`,
         ),
       });
-      onChanged?.();
+      await onChanged?.();
     } catch (e: any) {
       showToast({
         type: "error",
@@ -221,7 +221,7 @@ export function DailyRecordActions({
           `${dateKey} ki entry delete ho gayi${syncState === "synced" ? "." : " — sync pending hai."}`,
         ),
       });
-      onChanged?.();
+      await onChanged?.();
     } catch (e: any) {
       showToast({
         type: "error",
