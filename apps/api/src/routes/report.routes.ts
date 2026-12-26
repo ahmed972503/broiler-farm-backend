@@ -37,6 +37,9 @@ router.get(
 );
 router.get("/sheds", ReportController.getShedComparison);
 router.get("/sheds/csv", ReportController.exportShedComparisonCSV);
+// Aliases: some clients call shed-comparison by name
+router.get("/shed-comparison", ReportController.getShedComparison);
+router.get("/shed-comparison/csv", ReportController.exportShedComparisonCSV);
 router.get("/feed", ReportController.getFeedReport);
 router.get("/feed/csv", ReportController.exportFeedReportCSV);
 router.get("/expenses", ReportController.getExpenseReport);

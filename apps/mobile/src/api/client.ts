@@ -45,11 +45,20 @@ const cacheSubscribers = new Map<string, Set<(data: any) => void>>();
 const CACHE_STORAGE_PREFIX = "@broiler_cache_swr_";
 const DEFAULT_STALE_TIME_MS = 45 * 1000; // 45 seconds fresh time
 
+/** Raw API path with any cache scope stripped. NEVER send scope to server. */
+function rawApiPath(p: string): string {
+  const idx = p.indexOf("|/");
+  const path = idx >= 0 ? p.slice(idx + 1) : p;
+  return path.startsWith("/") ? path : `/${path}`;
+}
+
 function normalizePath(p: string): string {
-  const path = p.startsWith("/") ? p : `/${p}`;
-  // STRICT SHED/USER ISOLATION: cache is per logged-in user+shed.
+  const path = rawApiPath(p);
+  // STRICT SHED/USER ISOLATION: cache KEY is per logged-in user+shed.
   // A shared cache showed Shed 1 kharcha/feed to Shed 4/5 workers
   // on the same device. No user = no shared entry.
+  // BUG FIX: this key must never be used as the network URL —
+  // `scope|/api/dashboard` 404s every endpoint (dashboard 0 sheds).
   try {
     const u: any = useAuthStore.getState().user;
     const shed = u?.assignedShedId?.id || u?.assignedShedId?._id || u?.assignedShedId || "";
@@ -66,7 +75,7 @@ function normalizePath(p: string): string {
  * real data existed; empty results must always re-fetch fresh.
  */
 export function isEmptyGuardedPayload(path: string, data: any): boolean {
-  const norm = normalizePath(path).split("|").slice(1).join("|");
+  const norm = rawApiPath(path);
   if (!data) return true;
   if (norm.startsWith("/api/dashboard")) {
     return !Array.isArray(data.sheds) || data.sheds.length === 0;
@@ -378,7 +387,8 @@ async function executeNetworkFetch<T = any>(
   headers: Record<string, string>,
 ): Promise<{ success: boolean; data?: T; error?: string }> {
   const baseUrl = getApiBaseUrl();
-  const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+  const cleanPath = rawApiPath(path);
+  const url = `${baseUrl}${cleanPath}`;
 
   const res = await fetch(url, { ...options, headers });
 
@@ -435,6 +445,7 @@ export async function apiFetch<T = any>(
   options: ApiFetchOptions = {},
 ): Promise<{ success: boolean; data?: T; error?: string }> {
   const normPath = normalizePath(path);
+  const netPath = rawApiPath(path);
   const method = (options.method || "GET").toUpperCase();
   const isGet = method === "GET";
 
@@ -460,7 +471,7 @@ export async function apiFetch<T = any>(
       }
 
       // Stale-While-Revalidate: Trigger silent background update
-      executeNetworkFetch<T>(normPath, options, headers)
+      executeNetworkFetch<T>(netPath, options, headers)
         .then((freshRes) => {
           if (freshRes.success && freshRes.data !== undefined) {
             setCachedApiData(
@@ -481,7 +492,7 @@ export async function apiFetch<T = any>(
   if (
     token &&
     accessTokenExpiringSoon(token) &&
-    !normPath.includes("/auth/")
+    !netPath.includes("/auth/")
   ) {
     const nextAccess = await refreshSession();
     if (nextAccess) headers.Authorization = `Bearer ${nextAccess}`;
@@ -489,7 +500,7 @@ export async function apiFetch<T = any>(
 
   // 2. Network Fetch if not in cache or if a mutation
   try {
-    const res = await executeNetworkFetch<T>(normPath, options, headers);
+    const res = await executeNetworkFetch<T>(netPath, options, headers);
 
     if (res.success && res.data !== undefined) {
       if (isGet) {
@@ -501,26 +512,26 @@ export async function apiFetch<T = any>(
         );
       } else {
         // Automatic Mutation Cache Invalidation
-        if (normPath.includes("/daily-records")) {
+        if (netPath.includes("/daily-records")) {
           invalidateApiCache("/api/daily-records");
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/sheds");
           invalidateApiCache("/api/reports");
-        } else if (normPath.includes("/expenses")) {
+        } else if (netPath.includes("/expenses")) {
           invalidateApiCache("/api/expenses");
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/reports");
-        } else if (normPath.includes("/feed")) {
+        } else if (netPath.includes("/feed")) {
           invalidateApiCache("/api/feed");
           invalidateApiCache("/api/dashboard");
-        } else if (normPath.includes("/sales")) {
+        } else if (netPath.includes("/sales")) {
           invalidateApiCache("/api/sales");
           invalidateApiCache("/api/sheets");
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/reports");
-        } else if (normPath.includes("/sheets")) {
+        } else if (netPath.includes("/sheets")) {
           // Worker Kharcha reads /api/sheets/worker-overview, not /kharcha.
           // Invalidating only the POST path left the saved row off the list.
           invalidateApiCache("/api/sheets");
@@ -528,24 +539,24 @@ export async function apiFetch<T = any>(
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/reports");
-        } else if (normPath.includes("/batches")) {
+        } else if (netPath.includes("/batches")) {
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/sheds");
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/reports");
-        } else if (normPath.includes("/sheds")) {
+        } else if (netPath.includes("/sheds")) {
           invalidateApiCache("/api/sheds");
           invalidateApiCache("/api/dashboard");
-        } else if (normPath.includes("/settings")) {
+        } else if (netPath.includes("/settings")) {
           invalidateApiCache("/api/settings");
           invalidateApiCache("/api/dashboard");
-        } else if (normPath.includes("/alerts")) {
+        } else if (netPath.includes("/alerts")) {
           invalidateApiCache("/api/alerts");
           invalidateApiCache("/api/dashboard");
-        } else if (normPath.includes("/vaccinations")) {
+        } else if (netPath.includes("/vaccinations")) {
           invalidateApiCache("/api/vaccinations");
           invalidateApiCache("/api/dashboard");
-        } else if (normPath.includes("/staff")) {
+        } else if (netPath.includes("/staff")) {
           // Leave/advance saves POST to /api/staff/attendance|advances.
           // Without this, only that exact path was invalidated and the
           // cached /api/staff/wages list kept showing pre-save values.
@@ -553,11 +564,11 @@ export async function apiFetch<T = any>(
           invalidateApiCache("/api/expenses");
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/reports");
-        } else if (normPath.includes("/auth") || normPath.includes("/users")) {
+        } else if (netPath.includes("/auth") || netPath.includes("/users")) {
           invalidateApiCache("/api/auth/users");
           invalidateApiCache("/api/sheds");
         } else {
-          invalidateApiCache(normPath);
+          invalidateApiCache(netPath);
         }
       }
     }
