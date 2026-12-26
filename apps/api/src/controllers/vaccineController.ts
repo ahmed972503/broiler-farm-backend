@@ -10,6 +10,7 @@ import {
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
+import { recomputeVaccinationDueDates } from "../services/vaccinationDueDates";
 
 export class VaccineController {
   // Templates
@@ -47,6 +48,11 @@ export class VaccineController {
       if (req.user?.role === "worker" && req.user.assignedShedId) {
         query.shedId = req.user.assignedShedId;
       }
+
+      // Existing tasks: repair any dueDate stored one day late (or
+      // left behind by a placement correction) before reading, so
+      // screen status and phone reminders use the corrected date.
+      await recomputeVaccinationDueDates(query);
 
       const tasks = await VaccinationTask.find(query)
         .populate("completedBy", "name username")

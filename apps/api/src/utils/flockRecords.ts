@@ -10,6 +10,7 @@ export {
   summarizeFlock,
   summarizeShedFeed,
   flockDayNumber,
+  vaccinationDueDate,
   farmTodayStr,
 } from "@broiler/shared";
 export type { FlockRecordWindow, FlockSummary } from "@broiler/shared";

@@ -8,7 +8,8 @@ import {
   Sale,
   FarmSettings,
 } from "../models";
-import { AlertType, AlertSeverity } from "@broiler/shared";
+import { AlertType, AlertSeverity, farmTodayStr } from "@broiler/shared";
+import { recomputeVaccinationDueDates } from "./vaccinationDueDates";
 
 export class AlertService {
   /**
@@ -72,7 +73,7 @@ export class AlertService {
       paymentOverdueDays: 14,
       ...((settings as any).alertThresholds || {}),
     };
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = farmTodayStr();
 
     // 1. Check Active Batches for Missed Entries, Spikes, Weekly Mortality & Stock Shortages
     const activeBatches = await Batch.find({ status: "active" }).populate(
@@ -209,7 +210,10 @@ export class AlertService {
       }
     }
 
-    // 2. Check Overdue & Due Vaccination Tasks
+    // 2. Check Overdue & Due Vaccination Tasks. Repair stored
+    // dueDates first: a task stored one day late would otherwise
+    // miss its real due day entirely.
+    await recomputeVaccinationDueDates({ status: "pending" });
     const pendingVaccines = await VaccinationTask.find({
       dueDate: { $lte: todayStr },
       status: "pending",

@@ -23,7 +23,8 @@ import {
   BatchCloseSummary,
 } from "@broiler/shared";
 import { logAuditEvent } from "./auditService";
-import { summarizeFlock, flockDayNumber } from "../utils/flockRecords";
+import { summarizeFlock, flockDayNumber, vaccinationDueDate } from "../utils/flockRecords";
+import { recomputeVaccinationDueDates } from "./vaccinationDueDates";
 
 export class BatchService {
   /**
@@ -81,15 +82,15 @@ export class BatchService {
       (await VaccinationTemplate.findOne({ isDefault: true })) ||
       (await VaccinationTemplate.findOne());
     if (template && template.schedule && template.schedule.length > 0) {
-      const placement = new Date(params.placementDate);
       const tasksToCreate = template.schedule.map((item) => {
-        const dueDate = new Date(placement);
-        dueDate.setDate(dueDate.getDate() + item.ageInDays);
         return {
           batchId: batch._id,
           shedId: batch.shedId,
           ageInDays: item.ageInDays,
-          dueDate: dueDate.toISOString().split("T")[0],
+          // Placement = Day 1: due = placement + (age - 1), never +age.
+          dueDate:
+            vaccinationDueDate(params.placementDate, item.ageInDays) ||
+            String(params.placementDate).slice(0, 10),
           vaccineName: item.vaccineName,
           route: item.route,
           status: "pending",
@@ -185,6 +186,14 @@ export class BatchService {
           await record.save();
         }
       }
+    }
+
+    // Vaccination tasks shift with the placement date (audit
+    // 2026-12-21: they did not). Recompute from the saved placement
+    // whenever a placement date is supplied, which also repairs
+    // legacy tasks stored one day late.
+    if (params.placementDate) {
+      await recomputeVaccinationDueDates({ batchId: batch._id });
     }
 
     // Also update associated chicks expense if exists

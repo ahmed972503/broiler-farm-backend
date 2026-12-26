@@ -1106,6 +1106,24 @@ export function flockDayNumber(
   return Math.max(1, Math.round((a - b) / 86400000) + 1);
 }
 
+/**
+ * THE vaccination due date: inverse of flockDayNumber. Placement
+ * day = Day 1, so a Day-N vaccine is due placement + (N - 1) days
+ * (Day 1 vaccine on placement day itself, Day 5 on placement+4).
+ * Never placement + ageInDays — that made every vaccine a day late.
+ */
+export function vaccinationDueDate(
+  placementDate?: string | Date | null,
+  ageInDays?: number | null,
+): string | null {
+  const place = placementDate ? String(placementDate).slice(0, 10) : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(place);
+  const age = Number(ageInDays);
+  if (!m || !Number.isFinite(age) || age < 1) return null;
+  const due = Date.UTC(+m[1], +m[2] - 1, +m[3]) + (Math.floor(age) - 1) * 86400000;
+  return new Date(due).toISOString().slice(0, 10);
+}
+
 /** Farm calendar today (Asia/Karachi), YYYY-MM-DD. UTC today lags PKT. */
 export function farmTodayStr(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {

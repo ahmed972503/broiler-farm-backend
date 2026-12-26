@@ -33,6 +33,7 @@ import {
   calculateLivabilityPercent,
   calculateEPEF,
   roundTo,
+  vaccinationDueDate,
 } from "@broiler/shared";
 import { AlertService } from "../services/alertService";
 
@@ -484,9 +485,9 @@ export async function seedDatabase() {
 
     // Auto-generate vaccination tasks
     for (const vItem of vaccineTemplate.schedule) {
-      const dueDate = new Date(placementDateObj);
-      dueDate.setDate(dueDate.getDate() + vItem.ageInDays);
-      const dueDateStr = dueDate.toISOString().split("T")[0];
+      const dueDateStr =
+        vaccinationDueDate(placementDateStr, vItem.ageInDays) ||
+        placementDateStr;
 
       const isCompleted = cfg.daysAgo >= vItem.ageInDays;
       await VaccinationTask.create({

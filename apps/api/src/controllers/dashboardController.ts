@@ -26,6 +26,7 @@ import {
   flockDayNumber,
   farmTodayStr,
 } from "@broiler/shared";
+import { recomputeVaccinationDueDates } from "../services/vaccinationDueDates";
 
 export class DashboardController {
   static async getAdminDashboard(
@@ -34,6 +35,9 @@ export class DashboardController {
   ): Promise<void> {
     try {
       const todayStr = farmTodayStr();
+      // Pending vaccination dueDates: repair legacy one-day-late
+      // rows before the due/overdue query below reads them.
+      await recomputeVaccinationDueDates({ status: "pending" });
       const sheds = await Shed.find()
         .populate("assignedWorkerId", "name phone")
         .sort({ shedNumber: 1 });

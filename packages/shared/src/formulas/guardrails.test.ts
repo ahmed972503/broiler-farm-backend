@@ -7,6 +7,7 @@ import {
   summarizeFeedStock,
   summarizeShedFeed,
   flockDayNumber,
+  vaccinationDueDate,
 } from "./index";
 
 /**
@@ -172,5 +173,23 @@ describe("guardrails: one formula, one source", () => {
     expect(flockDayNumber("2026-12-20","2026-12-25")).toBe(6);
     expect(flockDayNumber(null,"2026-12-25")).toBeNull();
     expect(flockDayNumber("2026-12-21",null)).toBeNull();
+  });
+
+  it("vaccination due date: placement = Day 1, never a day late", () => {
+    // 21-Dec placement: Day 1 vaccine due 21-Dec, Day 5 due 25-Dec
+    // (not 26-Dec), Day 7 due 27-Dec.
+    expect(vaccinationDueDate("2026-12-21", 1)).toBe("2026-12-21");
+    expect(vaccinationDueDate("2026-12-21", 5)).toBe("2026-12-25");
+    expect(vaccinationDueDate("2026-12-21", 7)).toBe("2026-12-27");
+    // Inverse identity with flockDayNumber for every schedule day,
+    // including across a month boundary.
+    for (const day of [1, 5, 7, 11, 18, 22, 28, 42]) {
+      expect(flockDayNumber("2026-12-21", vaccinationDueDate("2026-12-21", day))).toBe(day);
+    }
+    expect(vaccinationDueDate("2026-12-30", 5)).toBe("2027-01-03");
+    // Placement corrected a day later shifts every due date a day.
+    expect(vaccinationDueDate("2026-12-22", 5)).toBe("2026-12-26");
+    expect(vaccinationDueDate(null, 5)).toBeNull();
+    expect(vaccinationDueDate("2026-12-21", 0)).toBeNull();
   });
 });
