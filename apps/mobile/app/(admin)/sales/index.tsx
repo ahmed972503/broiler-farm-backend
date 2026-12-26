@@ -11,7 +11,12 @@ import {
 } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import {
+  apiFetch,
+  getCachedApiData,
+  subscribeToApiCache,
+  invalidateApiCache,
+} from "../../../src/api/client";
 import { calculateLiftingBirds, summarizeSales } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
@@ -83,8 +88,10 @@ export default function SalesScreen() {
 
   const loadData = async () => {
     try {
+      // Force fresh: a deleted khata sale must never reappear here from
+      // the persistent cache as an orphan lot.
       const [salesRes, shedRes] = await Promise.all([
-        apiFetch("/api/sales"),
+        apiFetch("/api/sales", { forceRefresh: true }),
         apiFetch("/api/sheds"),
       ]);
       if (salesRes.success && salesRes.data) setSales(salesRes.data);
@@ -118,7 +125,59 @@ export default function SalesScreen() {
 
   useEffect(() => {
     loadData();
+    // Background revalidation / khata delete updates the cache; reflect
+    // it here instead of keeping the stale lot list on screen.
+    const unsub = subscribeToApiCache("/api/sales", (data) => {
+      if (Array.isArray(data)) setSales(data);
+    });
+    return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleDeleteSale = (sale: any) => {
+    showDialog(
+      tx("Delete this lot?", "Ye lot delete karein?"),
+      `Lot #${sale.lotNumber || "—"} • ${sale.buyerName} • ${sale.totalLiveWeightKg} kg • Rs. ${Number(sale.totalAmount || 0).toLocaleString()}\n${tx(
+        "Sale/khata entry delete ho jayegi. Buyer payment rows delete nahi hongi.",
+        "Sale/khata entry delete ho jayegi. Buyer payment rows delete nahi hongi.",
+      )}`,
+      [
+        { text: tx("Cancel", "Cancel"), style: "cancel" },
+        {
+          text: tx("Delete", "Delete"),
+          style: "destructive",
+          onPress: async () => {
+            const prev = sales;
+            setSales((cur) =>
+              cur.filter((s) => String(s._id || s.id) !== String(sale._id || sale.id)),
+            );
+            const res = await apiFetch(
+              `/api/sales/${encodeURIComponent(sale._id || sale.id)}`,
+              { method: "DELETE" },
+            );
+            if (res.success) {
+              invalidateApiCache("/api/sales");
+              invalidateApiCache("/api/sheets");
+              invalidateApiCache("/api/dashboard");
+              invalidateApiCache("/api/batches");
+              invalidateApiCache("/api/reports");
+              showToast({
+                type: "success",
+                title: tx("Lot deleted", "Lot delete ho gaya"),
+              });
+              loadData();
+            } else {
+              setSales(prev);
+              showToast({
+                type: "error",
+                title: res.error || "Delete failed",
+              });
+            }
+          },
+        },
+      ],
+    );
+  };
 
   // Keep Lot # at next lot for selected shed as data loads
   // (only while form closed, so manual edits are not overwritten)
@@ -734,17 +793,25 @@ export default function SalesScreen() {
               </Text>
             </View>
 
-            <Badge
-              label={(sale.paymentStatus || "pending").toUpperCase()}
-              variant={
-                sale.paymentStatus === "paid"
-                  ? "success"
-                  : sale.paymentStatus === "partial"
-                    ? "warning"
-                    : "danger"
-              }
-              size="sm"
-            />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Badge
+                label={(sale.paymentStatus || "pending").toUpperCase()}
+                variant={
+                  sale.paymentStatus === "paid"
+                    ? "success"
+                    : sale.paymentStatus === "partial"
+                      ? "warning"
+                      : "danger"
+                }
+                size="sm"
+              />
+              <Button
+                title={tx("Delete", "Delete")}
+                variant="outline"
+                size="sm"
+                onPress={() => handleDeleteSale(sale)}
+              />
+            </View>
           </View>
 
           <View style={styles.metricsRow}>

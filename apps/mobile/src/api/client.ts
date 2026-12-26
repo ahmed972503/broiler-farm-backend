@@ -502,7 +502,10 @@ export async function apiFetch<T = any>(
   try {
     const res = await executeNetworkFetch<T>(netPath, options, headers);
 
-    if (res.success && res.data !== undefined) {
+    // Mutations invalidate even when the response carries no `data`
+    // (e.g. DELETE {success,message}): gating on data left deleted
+    // sales lots in the persistent cache, resurrecting them on screen.
+    if (res.success && (isGet ? res.data !== undefined : true)) {
       if (isGet) {
         // Cache successful GET results, including sibling totals.
         setCachedApiData(

@@ -119,7 +119,22 @@ export class SaleController {
         .populate("createdBy", "name username")
         .sort({ date: -1 });
 
-      res.json({ success: true, data: sales });
+      // Orphan lots (flock/khata entry gone) must never list here while
+      // dashboard/reports already exclude them. A sale whose batch no
+      // longer exists is an orphan; closed-flock sales keep their batch
+      // record, so legitimate history still shows.
+      const batches = (await Batch.find({})) as any[];
+      const batchIds = new Set(
+        batches.map((b) => String(b._id || b.id)).filter(Boolean),
+      );
+      const visible = (sales as any[]).filter((s) => {
+        const bid = String(
+          s.batchId?._id || s.batchId?.id || s.batchId || "",
+        );
+        return bid !== "" && batchIds.has(bid);
+      });
+
+      res.json({ success: true, data: visible });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -536,21 +551,70 @@ export class SaleController {
 
   static async deleteSale(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const sale = await Sale.findByIdAndDelete(req.params.id);
-      if (!sale) {
+      const target: any = await Sale.findById(req.params.id);
+      if (!target) {
         res.status(404).json({ success: false, error: "Sale not found" });
         return;
       }
 
+      // Cascade: deleting a Buyer Khata sale row must remove the linked
+      // catching lot everywhere. The khata row and the Sales lot are the
+      // same Sale record, but duplicate copies of the same lot (same
+      // flock + lot # + buyer + weight + amount + date) have survived a
+      // khata delete before and kept listing on Sales & Buyers while
+      // dashboard/reports were already correct. Remove those copies too.
+      const idOf = (v: any) =>
+        String(v?._id || v?.id || v || "");
+      const all = (await Sale.find({})) as any[];
+      const linked = all.filter(
+        (s) =>
+          idOf(s) === idOf(target) ||
+          (idOf(s.batchId) === idOf(target.batchId) &&
+            Number(s.lotNumber || 0) === Number(target.lotNumber || 0) &&
+            String(s.buyerName || "").trim().toLowerCase() ===
+              String(target.buyerName || "").trim().toLowerCase() &&
+            Number(s.totalLiveWeightKg || 0) ===
+              Number(target.totalLiveWeightKg || 0) &&
+            Number(s.totalAmount || 0) === Number(target.totalAmount || 0) &&
+            String(s.date || "") === String(target.date || "")),
+      );
+
+      const deletedIds: string[] = [];
+      for (const s of linked) {
+        const gone = await Sale.findByIdAndDelete(idOf(s));
+        if (gone) deletedIds.push(idOf(s));
+      }
+
+      // Payments are the buyer's money record: NEVER delete them with a
+      // sale (e.g. the Rs 6,000,000 payment row stays in khata). Only
+      // unlink them from the deleted lot so balances recompute cleanly.
+      let paymentsPreserved = 0;
+      for (const sid of deletedIds) {
+        const pays = (await BuyerPayment.find({ saleId: sid })) as any[];
+        for (const p of pays) {
+          p.saleId = undefined;
+          if (p.save) await p.save();
+          paymentsPreserved += 1;
+        }
+      }
+      await recalculateBuyerSaleBalances(String(target.buyerName || ""));
+
       logAuditEvent({
         entityType: "Sale",
-        entityId: String(sale._id || sale.id),
+        entityId: String(target._id || target.id),
         action: "DELETE",
         performedBy: req.user!._id,
-        previousState: sale.toObject ? sale.toObject() : sale,
+        previousState: target.toObject ? target.toObject() : target,
       });
 
-      res.json({ success: true, message: "Sale deleted" });
+      // `data` must be present: the app cache invalidates /api/sales on
+      // mutation success, and a data-less response left the deleted lot
+      // in the persistent cache, resurrecting it on Sales & Buyers.
+      res.json({
+        success: true,
+        message: "Sale deleted",
+        data: { id: idOf(target), deletedIds, paymentsPreserved },
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -621,7 +685,11 @@ export class SaleController {
         previousState: payment.toObject ? payment.toObject() : payment,
       });
 
-      res.json({ success: true, message: "Payment deleted" });
+      res.json({
+        success: true,
+        message: "Payment deleted",
+        data: { id: String(payment._id || payment.id) },
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
