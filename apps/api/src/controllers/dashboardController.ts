@@ -81,21 +81,13 @@ export class DashboardController {
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
           : Promise.resolve([]),
-        batchIds.length
-          ? DailyRecord.find({ batchId: { $in: batchIds } })
-          : Promise.resolve([]),
-        sheds.length
-          ? DailyRecord.find({
-              shedId: {
-                $in: sheds.map((s: any) => String(s._id || s.id || "")).filter(Boolean),
-              },
-            })
-          : Promise.resolve([]),
-        batchIds.length
-          ? WeightRecord.find({ batchId: { $in: batchIds } }).sort({
-              ageInDays: -1,
-            })
-          : Promise.resolve([]),
+        // Full record set, identical source to Sheds page:
+        // summarizeFlock scopes per flock. Pointed-batch/shed-only
+        // subsets missed alias-tagged rows of the active flock and
+        // made Dashboard disagree with Sheds.
+        DailyRecord.find({}),
+        Promise.resolve([]),
+        WeightRecord.find({}).sort({ ageInDays: -1 }),
         Alert.find({ isResolved: false }).sort({
           severity: 1,
           createdAt: -1,
@@ -135,12 +127,6 @@ export class DashboardController {
         const sid = String(b.shedId?.id || b.shedId?._id || b.shedId || "");
         if (sid && !activeBatchByShed.has(sid)) activeBatchByShed.set(sid, b);
       }
-      const recordsByBatch = new Map<string, any[]>();
-      for (const r of allDailyForBatches as any[]) {
-        const key = String(r.batchId?.id || r.batchId?._id || r.batchId || "");
-        if (!recordsByBatch.has(key)) recordsByBatch.set(key, []);
-        recordsByBatch.get(key)!.push(r);
-      }
       const latestWeightByBatch = new Map<string, any>();
       for (const w of allWeights as any[]) {
         const key = String(w.batchId?.id || w.batchId?._id || w.batchId || "");
@@ -155,21 +141,19 @@ export class DashboardController {
             shed.currentBatchId ||
             "",
         );
+        const pointed = bid ? batchMap.get(bid) : null;
         const batch =
-          (bid ? batchMap.get(bid) : null) ||
-          activeBatchByShed.get(String(shed._id || shed.id || "")) ||
-          null;
+          pointed && pointed.status !== "closed"
+            ? pointed
+            : activeBatchByShed.get(String(shed._id || shed.id || "")) ||
+              pointed ||
+              null;
 
         if (batch) {
           const ageInDays =
             flockDayNumber(batch.placementDate, todayStr) ?? 1;
 
-          const batchRecs = recordsByBatch.get(String(batch._id || batch.id)) || [];
-          // No byDate pre-merge: guardrail dedupes/scopes itself.
-          const shedRecs = (allDailyForSheds as any[]).filter(
-            (r) => String(r.shedId?.id || r.shedId?._id || r.shedId || "") === String(shed._id || shed.id || ""),
-          );
-          const allRecords = [...batchRecs, ...shedRecs];
+          const allRecords = allDailyForBatches as any[];
           const salesLiftedBirds = (allSales as any[])
             .filter((x) => String(x.batchId?.id || x.batchId?._id || x.batchId || "") === String(batch._id || batch.id))
             .reduce((sum, x) => sum + (Number(x.birdsSold) || 0), 0);

@@ -35,9 +35,7 @@ export class ShedController {
             : Promise.resolve([]),
           Batch.find({ status: "active" }),
           DailyRecord.find({}),
-          shedIds.length
-            ? FeedIssue.find({ shedId: { $in: shedIds } })
-            : Promise.resolve([]),
+          FeedIssue.find({}),
           Sale.find({}),
         ]);
       const activeBatchByShed = new Map<string, any>();
@@ -97,7 +95,17 @@ export class ShedController {
             totalBirdsSold: summary.totalLifted,
             salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
             hasEntryToday: !!todayRecord,
-            todayFeedBags: todayRecord ? todayRecord.feedUsedBags : 0,
+            todayFeedBags: todayRecord
+              ? Number(todayRecord.feedUsedBags) ||
+                (Number(todayRecord.feedUsedDayShiftBags) || 0) +
+                  (Number(todayRecord.feedUsedNightShiftBags) || 0)
+              : 0,
+            feedConsumedTodayKg: todayRecord
+              ? Number(todayRecord.feedUsedKg) ||
+                (Number(todayRecord.feedUsedBags) ||
+                  (Number(todayRecord.feedUsedDayShiftBags) || 0) +
+                    (Number(todayRecord.feedUsedNightShiftBags) || 0)) * 50
+              : 0,
             // Guardrail: issued bags are shed stock (shared formula).
             feedRemainingBags: summarizeShedFeed(allIssues as any[], records, {
               batchId: String(batch._id || batch.id),
