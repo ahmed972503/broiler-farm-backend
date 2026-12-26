@@ -302,10 +302,7 @@ export default function WorkerHistoryScreen() {
             .filter((f: { id: string }) => !!f.id);
           setExpenseFlocks(mapped.map(({ id, label }) => ({ id, label })));
           // Expense always belongs to the active flock — no form picker
-          const active =
-            mapped.find((f) => f.status === "active") ||
-            mapped.find((f) => f.id === String(ov?.data?.batchId || "")) ||
-            mapped[0];
+          const active = mapped.find((f) => f.status === "active");
           if (active && expenseState.setExpBatchId) {
             expenseState.setExpBatchId(active.id);
             expenseState.setExpFlockLabel?.(active.label);

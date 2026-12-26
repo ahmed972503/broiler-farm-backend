@@ -46,7 +46,18 @@ const CACHE_STORAGE_PREFIX = "@broiler_cache_swr_";
 const DEFAULT_STALE_TIME_MS = 45 * 1000; // 45 seconds fresh time
 
 function normalizePath(p: string): string {
-  return p.startsWith("/") ? p : `/${p}`;
+  const path = p.startsWith("/") ? p : `/${p}`;
+  // STRICT SHED/USER ISOLATION: cache is per logged-in user+shed.
+  // A shared cache showed Shed 1 kharcha/feed to Shed 4/5 workers
+  // on the same device. No user = no shared entry.
+  try {
+    const u: any = useAuthStore.getState().user;
+    const shed = u?.assignedShedId?.id || u?.assignedShedId?._id || u?.assignedShedId || "";
+    const scope = u ? `${u.id || u._id || u.username || "user"}:${shed}` : "anon";
+    return `${scope}|${path}`;
+  } catch {
+    return `anon|${path}`;
+  }
 }
 
 /**
@@ -55,7 +66,7 @@ function normalizePath(p: string): string {
  * real data existed; empty results must always re-fetch fresh.
  */
 export function isEmptyGuardedPayload(path: string, data: any): boolean {
-  const norm = normalizePath(path);
+  const norm = normalizePath(path).split("|").slice(1).join("|");
   if (!data) return true;
   if (norm.startsWith("/api/dashboard")) {
     return !Array.isArray(data.sheds) || data.sheds.length === 0;

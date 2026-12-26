@@ -81,10 +81,8 @@ export default function WorkerKharchaScreen() {
     const list = payload?.flocks || [];
     setFlocks(list);
     setShedFeed(payload?.shedFeed || null);
-    const active =
-      list.find((f: any) => f.status === "active") ||
-      list.find((f: any) => f.batchId === payload?.batchId) ||
-      list[0];
+    // Assigned shed only (backend scopes list); empty shed = no flock.
+    const active = list.find((f: any) => f.status === "active");
     const nextBatch =
       (preferBatch && list.some((f: any) => f.batchId === preferBatch)
         ? preferBatch
@@ -188,11 +186,7 @@ export default function WorkerKharchaScreen() {
 
   const addRow = async () => {
     const amt = parseRsAmount(amount);
-    const activeId =
-      batchId ||
-      activeFlocks[0]?.batchId ||
-      flocks[0]?.batchId ||
-      "";
+    const activeId = activeFlocks[0]?.batchId || "";
     if (!activeId) {
       showToast({
         type: "error",
