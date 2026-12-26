@@ -110,9 +110,6 @@ export function normalizeFlockRecords(
   const batchAliases = new Set(uniqIds([scope.batchId, ...scope.batchAliases]));
   const shedAliases = new Set(uniqIds([scope.shedId, ...scope.shedAliases]));
   const knownOther = new Set(uniqIds(scope.knownOtherBatchIds || []));
-  const knownOtherClosed = new Set(
-    uniqIds(scope.knownOtherClosedBatchIds || []),
-  );
   const out: any[] = [];
   for (const r of records || []) {
     if (!r) continue;
@@ -120,31 +117,54 @@ export function normalizeFlockRecords(
     const rs = idOf(r.shedId);
     const batchAlias = !!rb && batchAliases.has(rb);
     const shedAlias = !!rs && shedAliases.has(rs);
+    const dateKey = recordDateKey(r.date);
+    const placeKey = recordDateKey(scope.placementDate);
+    const endKey = recordDateKey(scope.endDateStr);
+    const placed = Number(scope.chicksPlaced) || 0;
+    const opening = Number(r.openingBirds);
+    const openingAbovePlaced =
+      placed > 0 && Number.isFinite(opening) && opening > placed;
+    // Stale opening/closing chain: sync cascades openingBirds from
+    // the prior row's closing, so current-flock rows saved after an
+    // old-flock row can carry opening 5980/5960/5940 on a 5000 flock.
+    // Worker Today counts them (pending payload opening is capped,
+    // chain recomputed); summarizeFlock drops opening>placed, so
+    // reports showed mort 0 / 5000. A row in THIS shed dated AFTER
+    // placement is a current-flock entry whatever its stored chain
+    // says: cap opening at placed (reports recompute the chain).
+    // The old-flock row itself is dated on/before placement with
+    // opening above placed and stays excluded.
+    const staleChainCurrentRow =
+      !scope.closed &&
+      shedAlias &&
+      !!dateKey &&
+      !!placeKey &&
+      dateKey > placeKey &&
+      (!endKey || dateKey <= endKey);
     if (rb && knownOther.has(rb) && !batchAlias) {
-      // Live COBB-02 rows are tagged with the CLOSED COBB-01 batch
-      // id (sync kept the stale tag): worker/dashboard summarizeFlock
-      // counts them (shed match, date in window, opening <= placed)
-      // while reports dropped them outright -> mort 0 / 5000 vs
-      // worker 60 / 4940. Adopt ONLY that exact shape: active flock,
-      // closed other tag, this shed, date in [placement, end],
-      // opening not above placed. An ACTIVE other flock's row, or a
-      // closed flock's own pre-placement/above-placed row, never
-      // adopts; summarizeFlock re-checks the same window.
-      const dateKey = recordDateKey(r.date);
-      const placeKey = recordDateKey(scope.placementDate);
-      const endKey = recordDateKey(scope.endDateStr);
-      const placed = Number(scope.chicksPlaced) || 0;
-      const opening = Number(r.openingBirds);
-      const adoptStaleClosedTag =
+      // Live COBB-02 rows carry a stale other-flock batch tag (sync
+      // kept it): worker summarizeFlock counts them (shed match,
+      // date in window) while reports dropped them outright ->
+      // mort 0 / 5000 vs worker 60 / 4940. Adopt that exact shape
+      // for a closed OR active other tag: active flock, this shed,
+      // date in [placement, end], and not the old flock's own
+      // placement-day above-placed row. A row in another shed, or
+      // before placement, never adopts.
+      const adoptStaleTag =
         !scope.closed &&
-        knownOtherClosed.has(rb) &&
         shedAlias &&
         !!dateKey &&
         (!placeKey || dateKey >= placeKey) &&
         (!endKey || dateKey <= endKey) &&
-        !(placed > 0 && Number.isFinite(opening) && opening > placed);
-      if (!adoptStaleClosedTag) continue;
-      out.push({ ...r, batchId: scope.batchId, shedId: scope.shedId || r.shedId });
+        !(openingAbovePlaced && !!placeKey && dateKey <= placeKey);
+      if (!adoptStaleTag) continue;
+      out.push({
+        ...r,
+        batchId: scope.batchId,
+        shedId: scope.shedId || r.shedId,
+        openingBirds:
+          openingAbovePlaced && staleChainCurrentRow ? placed : r.openingBirds,
+      });
       continue;
     }
     if (scope.closed && rb && !batchAlias) continue;
@@ -154,6 +174,11 @@ export function normalizeFlockRecords(
       batchId: batchAlias ? scope.batchId : r.batchId,
       shedId:
         (batchAlias || shedAlias) && scope.shedId ? scope.shedId : r.shedId,
+      openingBirds:
+        openingAbovePlaced && (batchAlias || staleChainCurrentRow) &&
+        !!dateKey && !!placeKey && dateKey > placeKey
+          ? placed
+          : r.openingBirds,
     });
   }
   return out;
@@ -285,7 +310,28 @@ export class ReportService {
     }
     const shedId = idOf(shed) || batchShedId;
     const shedNumber = Number(shed?.shedNumber) || 0;
+    // Every shed pointing at this flock is an alias source: if
+    // batch.shedId is stale (shed recreated) the resolved shed can
+    // be the wrong row while the worker's assigned shed id is the
+    // one daily rows actually carry.
+    let shedAliasExtra: string[] = [];
+    try {
+      const allSheds: any[] = (await Shed.find({})) || [];
+      for (const sh of allSheds) {
+        if (batchAliases.includes(idOf(sh?.currentBatchId))) {
+          shedAliasExtra.push(
+            idOf(sh),
+            sh?.name,
+            sh?.shedNumber ? `Shed ${sh.shedNumber}` : "",
+            sh?.shedNumber ? String(sh.shedNumber) : "",
+          );
+        }
+      }
+    } catch {
+      /* best effort */
+    }
     const shedAliases = uniqIds([
+      ...shedAliasExtra,
       shedId,
       shed?.id,
       shed?._id,
@@ -313,11 +359,25 @@ export class ReportService {
       (sum, sale) => sum + (Number(sale.birdsSold) || 0),
       0,
     );
+    // Full daily-record set first: scoped $in queries miss rows
+    // whose batchId/shedId JSONB tag is an object/alias, and a
+    // partial scoped hit must not hide the remaining days.
+    const allRecs: any[] =
+      (await DailyRecord.find({}).sort({ date: 1 })) || [];
+    // A row carrying THIS flock's batch tag proves its shedId is
+    // this flock's shed, even when shed resolution landed on a
+    // stale shed row: widen aliases with those shed ids so the
+    // stale-tagged sibling rows in the same shed can adopt.
+    const provenShedIds = uniqIds(
+      allRecs
+        .filter((r: any) => batchAliases.includes(idOf(r?.batchId)))
+        .map((r: any) => idOf(r?.shedId)),
+    );
     const scope: FlockAliasScope = {
       batchId: bid,
       batchAliases,
       shedId,
-      shedAliases,
+      shedAliases: uniqIds([...shedAliases, ...provenShedIds]),
       knownOtherBatchIds,
       knownOtherClosedBatchIds,
       placementDate: batch.placementDate,
@@ -334,19 +394,20 @@ export class ReportService {
         todayStr: endDateStr,
         salesLiftedBirds: totalBirdsSold,
       });
-    // Always merge the full daily-record set (dashboard/worker read
-    // batch+shed rows the same way): scoped $in queries miss rows
-    // whose batchId/shedId JSONB tag is an object/alias, and a
-    // partial scoped hit must not hide the remaining days. The
-    // strict normalize+summarize scope decides membership;
-    // summarizeFlock dedupes one row per day.
-    const allRecs: any[] =
-      (await DailyRecord.find({}).sort({ date: 1 })) || [];
     const summary = summarize([
       ...((batchRecs as any[]) || []),
       ...((shedRecs as any[]) || []),
       ...allRecs,
     ]);
+    if (summary.records.length === 0 && allRecs.length > 0) {
+      // Debug-safe: counts only, so a live zero report is traceable
+      // in runtime logs instead of guessed at.
+      console.warn(
+        `[reports] flock ${batch.batchNumber || bid} scoped 0 of ${allRecs.length} daily records ` +
+          `(batchAliases=${batchAliases.length} shedAliases=${scope.shedAliases.length} ` +
+          `placement=${recordDateKey(batch.placementDate)} end=${endDateStr})`,
+      );
+    }
     const elapsedDays =
       flockDayNumber(batch.placementDate, endDateStr) ??
       Math.max(1, summary.records.length);
@@ -605,8 +666,15 @@ export class ReportService {
         birdsRemaining: remaining,
         cumulativeMortality: mortality,
         mortalityPercent: calculateMortalityPercent(placed, mortality, false),
-        totalBirdsSold: ctx.totalBirdsSold,
-        salesExceedPlaced: ctx.totalBirdsSold > Math.max(0, placed - mortality),
+        // Sold shown must explain live: live deducts
+        // max(sales, daily lifted), so expose that same lifted
+        // total (a daily liftedBirds row with no Sale row showed
+        // Live 0 / Sold 0, which cannot both be true).
+        totalBirdsSold: Math.max(ctx.totalBirdsSold, ctx.summary.totalLifted),
+        totalLifted: ctx.summary.totalLifted,
+        salesExceedPlaced:
+          Math.max(ctx.totalBirdsSold, ctx.summary.totalLifted) >
+          Math.max(0, placed - mortality),
         feedConsumedKg: roundTo(ctx.summary.totalFeedKg, 1),
         latestAvgWeightGrams,
         estimatedFcr: calculateFCR(

@@ -530,8 +530,17 @@ export default function ReportsScreen() {
     // a valid report, not a "load first" error. Show a No records row.
     if (
       rows.length === 0 &&
-      ["party_ledger", "sheds", "feed", "sales"].includes(selectedReportType)
+      [
+        "party_ledger",
+        "sheds",
+        "feed",
+        "sales",
+        "daily_paper",
+        "weekly_paper",
+        "batch",
+      ].includes(selectedReportType)
     ) {
+      if (headers.length === 0) headers = ["Report", "Value"];
       rows = [
         [
           "No records",

@@ -430,4 +430,23 @@ describe("live COBB-02 shape: closed-flock tag on current rows", () => {
     expect(report.metrics.totalMortality).toBe(60);
     expect(report.metrics.birdsRemaining).toBe(4940);
   });
+
+  it("stale opening chain 5980/5960/5940 + real shed id proven by batch-tagged row -> 60/4940", async () => {
+    const batch = { ...activeBatch, placementDate: "2026-12-20" };
+    const recs = [
+      { _id: "old", batchId: "batch_cobb01", shedId: "shed-uuid-1", date: "2026-12-20", openingBirds: 6000, closingBirds: 5980, mortalityCount: 20 },
+      { _id: "r21", batchId: "batch_cobb01", shedId: "shed-uuid-1", date: "2026-12-21", openingBirds: 5980, closingBirds: 5960, mortalityCount: 20 },
+      { _id: "r25", batchId: "batch_cobb02", shedId: "shed-uuid-1", date: "2026-12-25", openingBirds: 5960, closingBirds: 5940, mortalityCount: 20 },
+      { _id: "r26", batchId: "batch_cobb01", shedId: "shed-uuid-1", date: "2026-12-26", openingBirds: 5940, closingBirds: 5920, mortalityCount: 20 },
+    ];
+    setup({
+      batch, batchRecs: [], shedRecs: [], allRecs: recs,
+      sheds: [{ _id: "shed-stale", id: "shed-stale", name: "Shed 1", shedNumber: 1, currentBatchId: null }],
+      allBatches: [batch, { _id: "batch_cobb01", id: "batch_cobb01", batchNumber: "COBB-01", status: "closed", closedAt: "2026-12-20" }],
+    });
+    const daily = await ReportService.getDailyRegisterReport("batch_cobb02");
+    expect(daily.rows).toHaveLength(3);
+    expect(daily.totalMortality).toBe(60);
+    expect(daily.birdsRemaining).toBe(4940);
+  });
 });
