@@ -154,6 +154,7 @@ export default function AdminDailyRecordsScreen() {
             {/* Table Header Row */}
             <View style={[styles.tableHeaderRow, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
               <Text style={[styles.headerCol, { width: 140, color: colors.textSecondary }]}>{tx("DATE & DAY", "TAREEKH AUR DIN")}</Text>
+              <Text style={[styles.headerCol, { width: 180, color: colors.textSecondary }]}>{tx("SHED / FLOCK", "SHED / FLOCK")}</Text>
               <Text style={[styles.headerCol, { width: 110, textAlign: "center", color: colors.textSecondary }]}>{tx("MORTALITY", "MORTALITY")}</Text>
               <Text style={[styles.headerCol, { width: 130, textAlign: "center", color: colors.textSecondary }]}>{tx("FEED USED", "KHORAK")}</Text>
               <Text style={[styles.headerCol, { flex: 1, minWidth: 180, color: colors.textSecondary }]}>{tx("DIAGNOSIS / NOTES", "TAFSEELAT / NOTES")}</Text>
@@ -210,7 +211,20 @@ export default function AdminDailyRecordsScreen() {
                         </Text>
                       </View>
 
-                      {/* 2. Mortality */}
+                      {/* 2. Shed / Flock — which shed this row belongs to */}
+                      <View style={{ width: 180, justifyContent: "center" }}>
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
+                          {record.shedName ||
+                            (record.shedNumber != null
+                              ? `Shed ${record.shedNumber}`
+                              : tx("Shed —", "Shed —"))}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 1 }}>
+                          {record.flockNumber || record.batchNumber || ""}
+                        </Text>
+                      </View>
+
+                      {/* 3. Mortality */}
                       <View style={{ width: 110, alignItems: "center", justifyContent: "center" }}>
                         <Text style={{ fontSize: 15, fontWeight: "800", color: mort > 50 ? colors.danger : colors.text }}>
                           {mort}

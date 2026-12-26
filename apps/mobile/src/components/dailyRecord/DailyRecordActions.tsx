@@ -69,6 +69,11 @@ export function DailyRecordActions({
   const batchId = String(
     record?.batchId?.id || record?.batchId?._id || record?.batchId || "",
   );
+  const shedLabel =
+    record?.shedName ||
+    (record?.shedNumber != null ? `Shed ${record.shedNumber}` : "");
+  const flockLabel = record?.flockNumber || record?.batchNumber || "";
+  const identityLabel = [shedLabel, flockLabel].filter(Boolean).join(" • ");
 
   const openEdit = () => {
     const fd = Number(record?.feedUsedDayShiftBags ?? record?.feedDay) || 0;
@@ -335,8 +340,8 @@ export function DailyRecordActions({
       <FormModal
         visible={editOpen}
         title={tx(
-          `Edit Entry — ${dateKey}`,
-          `Entry Edit Karein — ${dateKey}`,
+          `Edit Entry — ${dateKey}${identityLabel ? ` • ${identityLabel}` : ""}`,
+          `Entry Edit Karein — ${dateKey}${identityLabel ? ` • ${identityLabel}` : ""}`,
         )}
         onClose={() => setEditOpen(false)}
       >

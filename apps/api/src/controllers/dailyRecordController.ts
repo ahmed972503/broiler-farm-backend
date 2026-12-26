@@ -137,6 +137,16 @@ export class DailyRecordController {
               );
               scoped.push({
                 ...(r.toObject ? r.toObject() : r),
+                // Shed/flock identity for the register column + edit
+                // header: rows from different sheds must be tellable
+                // apart, never anonymous.
+                shedId,
+                shedName: shed.name || `Shed ${shed.shedNumber ?? ""}`.trim(),
+                shedNumber: shed.shedNumber,
+                batchId: String(batch._id || batch.id),
+                flockNumber: batch.batchNumber,
+                batchNumber: batch.batchNumber,
+                placementDate: batch.placementDate,
                 closingBirds: live,
                 liveBirds: live,
                 cumulativeMortality: cumMort,
