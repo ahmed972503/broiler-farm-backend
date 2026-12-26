@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ViewStyle,
   TextStyle,
   Platform,
+  Pressable,
 } from "react-native";
 import { useTheme } from "../../theme";
 
@@ -34,6 +35,7 @@ export function Input({
 }: InputProps) {
   const { colors, spacing, borderRadius, typography } = useTheme();
   const [isFocused, setIsFocused] = useState(false);
+  const inputRef = useRef<TextInput>(null);
 
   const handleFocus = (e: any) => {
     setIsFocused(true);
@@ -74,7 +76,8 @@ export function Input({
         </Text>
       ) : null}
 
-      <View
+      <Pressable
+        onPress={() => inputRef.current?.focus()}
         style={[
           styles.inputWrapper,
           {
@@ -95,6 +98,8 @@ export function Input({
         ]}
       >
         <TextInput
+          ref={inputRef}
+          editable={props.editable !== false}
           placeholderTextColor={colors.textMuted}
           keyboardType={resolvedKeyboard}
           {...(Platform.OS === "web" && isNumericPad
@@ -118,10 +123,10 @@ export function Input({
               ({
                 outlineStyle: "none",
                 outlineWidth: 0,
-                // Keep input a normal inline control — do not stretch
-                flex: undefined,
-                width: "100%",
+                flex: 1,
+                minWidth: 0,
                 minHeight: 44,
+                cursor: "text",
               } as any),
             inputStyle,
           ]}
@@ -131,6 +136,7 @@ export function Input({
         />
         {suffix ? (
           <Text
+            pointerEvents="none"
             numberOfLines={1}
             style={[
               styles.suffix,
@@ -146,7 +152,7 @@ export function Input({
             {suffix}
           </Text>
         ) : null}
-      </View>
+      </Pressable>
 
       {error ? (
         <Text
