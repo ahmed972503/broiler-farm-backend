@@ -51,7 +51,15 @@ export default function AdminDailyRecordsScreen() {
   // in-flight load resolving after an edit refresh must not put
   // pre-edit rows/totals back on screen.
   const loadSeq = useRef(0);
+  // While an optimistic edit/delete is in flight, no load may apply
+  // pre-edit server rows over it. Cleared by handleChanged, which
+  // then force-refreshes server truth.
+  const optimisticPending = useRef(false);
   const loadRecords = async (force = false) => {
+    if (optimisticPending.current) {
+      setRefreshing(false);
+      return;
+    }
     const seq = ++loadSeq.current;
     try {
       // Flock-scoped like the dashboard: current flock only, so the
@@ -83,12 +91,14 @@ export default function AdminDailyRecordsScreen() {
   // awaited). Totals are derived from `records`, so the optimistic
   // row update moves them in the same render — no stale totals
   // while the refresh is in flight.
-  const handleChanged = async (change?: {
+  const applyOptimistic = (change: {
     type: "update" | "delete";
     id: string;
     payload?: any;
   }) => {
-    if (change?.type === "delete") {
+    optimisticPending.current = true;
+    loadSeq.current += 1; // invalidate any in-flight pre-edit load
+    if (change.type === "delete") {
       setRecords((prev) =>
         prev.filter((r) => String(r._id || r.id || "") !== change.id),
       );
@@ -113,6 +123,17 @@ export default function AdminDailyRecordsScreen() {
         ),
       );
     }
+  };
+
+  // After the server confirms (or fails): re-apply is idempotent,
+  // then force-refresh server truth replaces the optimistic list.
+  const handleChanged = async (change?: {
+    type: "update" | "delete";
+    id: string;
+    payload?: any;
+  }) => {
+    if (change) applyOptimistic(change);
+    optimisticPending.current = false;
     await loadRecords(true);
   };
 
@@ -414,6 +435,7 @@ export default function AdminDailyRecordsScreen() {
                         <DailyRecordActions
                           record={record}
                           tx={tx}
+                          onOptimistic={applyOptimistic}
                           onChanged={handleChanged}
                         />
                       </View>

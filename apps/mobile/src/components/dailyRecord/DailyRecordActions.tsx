@@ -28,6 +28,15 @@ export interface DailyRecordActionsProps {
     id: string;
     payload?: any;
   }) => void | Promise<void>;
+  /** Applied synchronously BEFORE the network save/toast so the row
+   *  and totals move in the same render as the modal closing.
+   *  onChanged still runs after the server confirms (refresh), and
+   *  also on failure (rollback to server truth). */
+  onOptimistic?: (change: {
+    type: "update" | "delete";
+    id: string;
+    payload?: any;
+  }) => void;
   variant?: "icons" | "buttons";
 }
 
@@ -52,6 +61,7 @@ export function DailyRecordActions({
   record,
   tx,
   onChanged,
+  onOptimistic,
   variant = "icons",
 }: DailyRecordActionsProps) {
   const { colors } = useTheme();
@@ -149,6 +159,11 @@ export function DailyRecordActions({
       openingBirds: Math.max(0, parseInt(openingBirds, 10) || 0) || undefined,
     };
     setBusy(true);
+    // Optimistic FIRST: row + totals update and the modal closes in
+    // this render, before the (slow) server save and toast. Waiting
+    // for the PUT left stale totals on screen for seconds.
+    onOptimistic?.({ type: "update", id: recordId, payload });
+    setEditOpen(false);
     let syncState: "synced" | "pending" = "synced";
     try {
       if (isServerRowId(recordId)) {
@@ -169,13 +184,13 @@ export function DailyRecordActions({
             title: tx("Update Failed", "Update Nahi Hua"),
             message: res.error || "Update failed",
           });
+          await onChanged?.(); // rollback optimistic to server truth
           return;
         }
         if (!res.success) syncState = await queue("UPDATE", payload);
       } else {
         syncState = await queue("UPDATE", payload);
       }
-      setEditOpen(false);
       showToast({
         type: syncState === "synced" ? "success" : "warning",
         title: tx("Record Updated!", "Record Update Ho Gaya!"),
@@ -191,6 +206,7 @@ export function DailyRecordActions({
         title: tx("Update Failed", "Update Nahi Hua"),
         message: e?.message || "Update failed",
       });
+      await onChanged?.(); // rollback optimistic to server truth
     } finally {
       setBusy(false);
     }
@@ -198,6 +214,9 @@ export function DailyRecordActions({
 
   const confirmDelete = async () => {
     setBusy(true);
+    // Optimistic FIRST, same as edit: row/totals move immediately.
+    onOptimistic?.({ type: "delete", id: recordId });
+    setDeleteOpen(false);
     let syncState: "synced" | "pending" = "synced";
     try {
       if (isServerRowId(recordId)) {
@@ -211,13 +230,13 @@ export function DailyRecordActions({
             title: tx("Delete Failed", "Delete Nahi Hua"),
             message: res.error || "Delete failed",
           });
+          await onChanged?.(); // rollback optimistic to server truth
           return;
         }
         if (!res.success) syncState = await queue("DELETE", { id: recordId, date: dateKey });
       } else {
         syncState = await queue("DELETE", { id: recordId, date: dateKey });
       }
-      setDeleteOpen(false);
       showToast({
         type: syncState === "synced" ? "success" : "warning",
         title: tx("Record Deleted", "Record Delete Ho Gaya"),
@@ -233,6 +252,7 @@ export function DailyRecordActions({
         title: tx("Delete Failed", "Delete Nahi Hua"),
         message: e?.message || "Delete failed",
       });
+      await onChanged?.(); // rollback optimistic to server truth
     } finally {
       setBusy(false);
     }
