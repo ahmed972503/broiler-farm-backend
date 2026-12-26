@@ -9,7 +9,22 @@ import {
   recordMortality,
 } from "@broiler/shared";
 import { logAuditEvent } from "../services/auditService";
+import {
+  buyerBalanceDue,
+  ensureBuyer,
+  listBuyerBalances,
+  normalizeBuyerName,
+} from "../services/buyerService";
 import { AlertService } from "../services/alertService";
+
+/** Deterministic row id from a client idempotency key. */
+function deterministicId(prefix: string, clientMutationId: any): string {
+  const clean = String(clientMutationId || "")
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, "_")
+    .slice(0, 120);
+  return clean ? `${prefix}_${clean}` : "";
+}
 
 /**
  * Keep Sale.amountPaid / balanceAmount in sync with Buyer Khata payments.
@@ -140,6 +155,46 @@ export class SaleController {
     }
   }
 
+  /** POST /sales/buyers — create (or return) a buyer master row. */
+  static async createBuyer(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const buyerName = String(req.body?.buyerName || "").trim();
+      const buyerPhone = String(req.body?.buyerPhone || "").trim();
+      if (buyerName.length < 2) {
+        res
+          .status(400)
+          .json({ success: false, error: "Buyer name is required" });
+        return;
+      }
+      const { buyer, created } = await ensureBuyer(
+        buyerName,
+        buyerPhone,
+        req.user?._id,
+      );
+      const { buyers } = await listBuyerBalances();
+      const key = normalizeBuyerName(buyerName);
+      const row =
+        buyers.find((b) => normalizeBuyerName(b.buyerName) === key) || {
+          id: String(buyer?._id || buyer?.id || ""),
+          buyerName: buyer?.buyerName || buyerName,
+          buyerPhone: buyer?.buyerPhone || buyerPhone,
+          totalBilled: 0,
+          totalPaid: 0,
+          balanceDue: 0,
+          balance: 0,
+          owedToFarm: 0,
+          lotsCount: 0,
+        };
+      res.status(created ? 201 : 200).json({
+        success: true,
+        data: { ...row, created },
+        created,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   static async createSale(req: AuthRequest, res: Response): Promise<void> {
     try {
       const {
@@ -160,7 +215,19 @@ export class SaleController {
         amountPaid = 0,
         vehicleNo,
         notes,
+        clientMutationId,
       } = req.body;
+
+      // Idempotent retry: same clientMutationId returns the sale
+      // already created instead of a duplicate lot.
+      const saleId = deterministicId("sale", clientMutationId);
+      if (saleId) {
+        const existing = await Sale.findById(saleId).catch(() => null);
+        if (existing) {
+          res.json({ success: true, data: existing, created: false });
+          return;
+        }
+      }
 
       const batch = await Batch.findById(batchId);
       if (!batch) {
@@ -211,12 +278,22 @@ export class SaleController {
       const extraDesc = String(extraDescription || "").trim();
       const liftingAmount = roundTo(totalLiveWeightKg * ratePerKg, 2);
       const totalAmount = roundTo(liftingAmount + extraAmount, 2);
-      const balanceAmount = roundTo(Math.max(0, totalAmount - amountPaid), 2);
+      const paidAmount = roundTo(Number(amountPaid) || 0, 2);
+      if (paidAmount < 0 || paidAmount > totalAmount) {
+        res.status(400).json({
+          success: false,
+          error: `Amount paid Rs. ${paidAmount.toLocaleString("en-PK")} sale total Rs. ${totalAmount.toLocaleString("en-PK")} se zyada hai`,
+          data: { totalAmount, amountPaid: paidAmount },
+        });
+        return;
+      }
+      const balanceAmount = roundTo(Math.max(0, totalAmount - paidAmount), 2);
+      await ensureBuyer(buyerName, buyerPhone, req.user?._id);
 
       let paymentStatus: "paid" | "partial" | "pending" = "pending";
       if (balanceAmount === 0) {
         paymentStatus = "paid";
-      } else if (amountPaid > 0) {
+      } else if (paidAmount > 0) {
         paymentStatus = "partial";
       }
 
@@ -228,6 +305,8 @@ export class SaleController {
       ].filter(Boolean);
 
       const sale = await Sale.create({
+        ...(saleId ? { id: saleId } : {}),
+        ...(clientMutationId ? { clientMutationId } : {}),
         batchId,
         shedId,
         lotNumber,
@@ -243,7 +322,7 @@ export class SaleController {
         extraAmount,
         extraDescription: extraDesc,
         totalAmount,
-        amountPaid,
+        amountPaid: paidAmount,
         balanceAmount,
         paymentStatus,
         vehicleNo,
@@ -252,17 +331,25 @@ export class SaleController {
       });
 
       // If initial payment was made, log a BuyerPayment
-      if (amountPaid > 0) {
-        await BuyerPayment.create({
-          buyerName: buyerName.trim(),
-          buyerPhone,
-          saleId: sale._id,
-          date,
-          amount: amountPaid,
-          paymentMethod: "cash",
-          notes: `Down payment for Lifting Lot #${lotNumber}`,
-          receivedBy: req.user!._id,
-        });
+      if (paidAmount > 0) {
+        const downPaymentId = deterministicId("pay_down", clientMutationId);
+        const existingDown = downPaymentId
+          ? await BuyerPayment.findById(downPaymentId).catch(() => null)
+          : null;
+        if (!existingDown) {
+          await BuyerPayment.create({
+            ...(downPaymentId ? { id: downPaymentId } : {}),
+            ...(clientMutationId ? { clientMutationId } : {}),
+            buyerName: buyerName.trim(),
+            buyerPhone,
+            saleId: sale._id,
+            date,
+            amount: paidAmount,
+            paymentMethod: "cash",
+            notes: `Down payment for Lifting Lot #${lotNumber}`,
+            receivedBy: req.user!._id,
+          });
+        }
       }
 
       // Apply any unallocated Khata payments to this buyer’s open sales
@@ -370,14 +457,76 @@ export class SaleController {
         paymentMethod = "cash",
         receiptNo,
         notes,
+        clientMutationId,
       } = req.body;
 
+      // Idempotent retry: same clientMutationId returns the
+      // payment already recorded instead of double-counting cash.
+      const paymentId = deterministicId("pay", clientMutationId);
+      if (paymentId) {
+        const existing = await BuyerPayment.findById(paymentId).catch(
+          () => null,
+        );
+        if (existing) {
+          res.json({ success: true, data: existing, created: false });
+          return;
+        }
+      }
+
+      const cleanName = String(buyerName || "").trim();
+      const payAmount = roundTo(Number(amount) || 0, 2);
+      if (!cleanName || payAmount <= 0) {
+        res.status(400).json({
+          success: false,
+          error: "Buyer name and a positive payment amount are required",
+        });
+        return;
+      }
+      await ensureBuyer(cleanName, buyerPhone, req.user?._id);
+
+      if (saleId) {
+        const linkedSale: any = await Sale.findById(saleId).catch(
+          () => null,
+        );
+        if (!linkedSale) {
+          res
+            .status(400)
+            .json({ success: false, error: "Sale / lot not found" });
+          return;
+        }
+        if (
+          normalizeBuyerName(linkedSale.buyerName) !==
+          normalizeBuyerName(cleanName)
+        ) {
+          res.status(400).json({
+            success: false,
+            error: "Ye lot is buyer ka nahi hai — payment sahi buyer ke naam par karein",
+          });
+          return;
+        }
+      }
+
+      // Never take more than the buyer owes: an overpayment would
+      // push the khata negative and hide a data-entry mistake.
+      const balanceDue = await buyerBalanceDue(cleanName);
+      if (payAmount > balanceDue) {
+        res.status(400).json({
+          success: false,
+          error: `Payment Rs. ${payAmount.toLocaleString("en-PK")} buyer ke balance due Rs. ${balanceDue.toLocaleString("en-PK")} se zyada hai`,
+          data: { balanceDue },
+          balanceDue,
+        });
+        return;
+      }
+
       const payment = await BuyerPayment.create({
-        buyerName: buyerName.trim(),
+        ...(paymentId ? { id: paymentId } : {}),
+        ...(clientMutationId ? { clientMutationId } : {}),
+        buyerName: cleanName,
         buyerPhone,
         saleId,
         date,
-        amount,
+        amount: payAmount,
         paymentMethod,
         receiptNo,
         notes,
@@ -446,6 +595,7 @@ export class SaleController {
         batchId,
         shedId,
         buyerName,
+        buyerPhone,
         date,
         totalLiveWeightKg,
         ratePerKg,
@@ -461,6 +611,9 @@ export class SaleController {
       if (shedId !== undefined) sale.shedId = shedId;
       if (buyerName !== undefined && String(buyerName).trim()) {
         sale.buyerName = String(buyerName).trim();
+      }
+      if (buyerPhone !== undefined) {
+        sale.buyerPhone = String(buyerPhone || "").trim();
       }
       if (date !== undefined) sale.date = date;
       if (notes !== undefined) sale.notes = notes;
@@ -516,7 +669,33 @@ export class SaleController {
         sale.totalLiveWeightKg * sale.ratePerKg,
         2,
       );
-      sale.totalAmount = roundTo(liftingAmount + extraAmt, 2);
+      const newTotalAmount = roundTo(liftingAmount + extraAmt, 2);
+      // The buyer has already paid against this lot: shrinking the
+      // total below the paid amount (or sending amountPaid above
+      // the total) would corrupt the khata — reject, save nothing.
+      const alreadyPaid = roundTo(Number(sale.amountPaid) || 0, 2);
+      const requestedPaid =
+        req.body.amountPaid !== undefined
+          ? roundTo(Number(req.body.amountPaid) || 0, 2)
+          : null;
+      if (
+        alreadyPaid > newTotalAmount ||
+        (requestedPaid !== null &&
+          (requestedPaid < 0 || requestedPaid > newTotalAmount))
+      ) {
+        res.status(400).json({
+          success: false,
+          error: `Sale total Rs. ${newTotalAmount.toLocaleString("en-PK")} already paid Rs. ${alreadyPaid.toLocaleString("en-PK")} se kam nahi ho sakta`,
+          data: { totalAmount: newTotalAmount, amountPaid: alreadyPaid },
+        });
+        return;
+      }
+      sale.totalAmount = newTotalAmount;
+      await ensureBuyer(
+        String(sale.buyerName || ""),
+        sale.buyerPhone,
+        req.user?._id,
+      );
       sale.balanceAmount = roundTo(
         Math.max(0, sale.totalAmount - (sale.amountPaid || 0)),
         2,
@@ -531,6 +710,13 @@ export class SaleController {
 
       await sale.save();
       await recalculateBuyerSaleBalances(String(sale.buyerName || ""));
+      if (
+        prevState.buyerName &&
+        normalizeBuyerName(prevState.buyerName) !==
+          normalizeBuyerName(sale.buyerName)
+      ) {
+        await recalculateBuyerSaleBalances(String(prevState.buyerName));
+      }
       const syncedSale =
         (await Sale.findById(sale._id || sale.id)) || sale;
 

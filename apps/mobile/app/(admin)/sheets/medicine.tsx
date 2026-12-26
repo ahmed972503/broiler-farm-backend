@@ -25,6 +25,17 @@ function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
 }
 
+/** "10 litre · 5 kg" — quantities grouped by unit (never mixed). */
+function qtyByUnit(rows: any[], qtyKey: string) {
+  const by: Record<string, number> = {};
+  for (const r of rows) {
+    const u = String(r.unit || "unit").trim() || "unit";
+    by[u] = (by[u] || 0) + (Number(r[qtyKey]) || 0);
+  }
+  const parts = Object.entries(by).map(([u, q]) => `${fmt(q)} ${u}`);
+  return parts.length ? parts.join(" · ") : "0";
+}
+
 type Tab = "receive" | "out" | "stock";
 
 export default function MedicineSheetsScreen() {
@@ -38,6 +49,8 @@ export default function MedicineSheetsScreen() {
   const [outs, setOuts] = useState<any[]>(getCachedApiData("/api/sheets/medicine-out") || []);
   const [stock, setStock] = useState<any[]>(getCachedApiData("/api/sheets/medicine-stock") || []);
   const [loading, setLoading] = useState(!getCachedApiData("/api/sheets/medicine-receive"));
+  // Load failure is NOT "no entries" — keep them visually distinct.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showReceiveForm, setShowReceiveForm] = useState(false);
@@ -54,6 +67,8 @@ export default function MedicineSheetsScreen() {
   const [oDate, setODate] = useState(getTodayISO());
   const [oMed, setOMed] = useState("");
   const [oQty, setOQty] = useState("");
+  // Separate out-unit: reusing the receive unit sent wrong units on Out.
+  const [oUnit, setOUnit] = useState("litre");
   const [dest, setDest] = useState("");
   const [reason, setReason] = useState("");
 
@@ -67,8 +82,15 @@ export default function MedicineSheetsScreen() {
       if (a.success) setReceives(a.data || []);
       if (b.success) setOuts(b.data || []);
       if (c.success) setStock(c.data || []);
-    } catch (e) {
+      const failed = [a, b, c].find((r) => !r.success);
+      setLoadError(
+        failed
+          ? failed.error || "Medicine data load nahi hua — pull to refresh"
+          : null,
+      );
+    } catch (e: any) {
       console.warn(e);
+      setLoadError(e?.message || "Medicine data load nahi hua — pull to refresh");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -140,7 +162,7 @@ export default function MedicineSheetsScreen() {
           date: oDate,
           medicineName: oMed.trim(),
           quantity: q,
-          unit: unit.trim() || "litre",
+          unit: oUnit.trim() || "litre",
           destinationFarm: dest.trim(),
           chargedTo: dest.trim(),
           reason: reason.trim() || undefined,
@@ -234,8 +256,39 @@ export default function MedicineSheetsScreen() {
         ))}
       </View>
 
+      {loadError ? (
+        <View
+          style={[
+            styles.rowCard,
+            { borderColor: colors.danger, backgroundColor: colors.card },
+          ]}
+        >
+          <Text style={{ color: colors.danger, fontWeight: "700" }}>
+            {tx("Load error", "Load error")}: {loadError}
+          </Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+            {tx(
+              "Neeche purana/empty data ho sakta hai — refresh karein.",
+              "Neeche purana/empty data ho sakta hai — refresh karein.",
+            )}
+          </Text>
+        </View>
+      ) : null}
+
       {tab === "receive" ? (
         <View>
+          <View
+            style={[
+              styles.rowCard,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <Text style={{ color: colors.text, fontWeight: "700" }}>
+              {receives.length} {tx("entries", "entries")} · Rs{" "}
+              {fmt(receives.reduce((a, r) => a + (Number(r.amount) || 0), 0))}{" "}
+              · {qtyByUnit(receives, "quantity")}
+            </Text>
+          </View>
           <Button
             title={tx("Add Receive", "Receive Add")}
             onPress={() => setShowReceiveForm(true)}
@@ -308,6 +361,11 @@ export default function MedicineSheetsScreen() {
               loading={submitting}
             />
           </FormModal>
+          {receives.length === 0 && !loadError ? (
+            <Text style={{ color: colors.textMuted, textAlign: "center" }}>
+              {tx("No medicine received yet", "Abhi koi medicine receive nahi")}
+            </Text>
+          ) : null}
           {receives.map((r) => (
             <View
               key={r._id || r.id}
@@ -329,6 +387,17 @@ export default function MedicineSheetsScreen() {
 
       {tab === "out" ? (
         <View>
+          <View
+            style={[
+              styles.rowCard,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <Text style={{ color: colors.text, fontWeight: "700" }}>
+              {outs.length} {tx("entries", "entries")} ·{" "}
+              {qtyByUnit(outs, "quantity")}
+            </Text>
+          </View>
           <Button
             title={tx("Add Out", "Out Add")}
             onPress={() => setShowOutForm(true)}
@@ -357,13 +426,25 @@ export default function MedicineSheetsScreen() {
               onChangeText={setOMed}
               placeholder="e.g. Electrolyte"
             />
-            <Input
-              label={tx("Quantity Out", "Kitni gayi")}
-              value={oQty}
-              onChangeText={setOQty}
-              keyboardType="numeric"
-              placeholder="2"
-            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  label={tx("Quantity Out", "Kitni gayi")}
+                  value={oQty}
+                  onChangeText={setOQty}
+                  keyboardType="numeric"
+                  placeholder="2"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input
+                  label={tx("Unit", "Unit")}
+                  value={oUnit}
+                  onChangeText={setOUnit}
+                  placeholder="litre"
+                />
+              </View>
+            </View>
             <Input
               label={tx("Destination Farm", "Kis farm pe")}
               value={dest}
@@ -382,6 +463,11 @@ export default function MedicineSheetsScreen() {
               loading={submitting}
             />
           </FormModal>
+          {outs.length === 0 && !loadError ? (
+            <Text style={{ color: colors.textMuted, textAlign: "center" }}>
+              {tx("No medicine sent out yet", "Abhi koi medicine out nahi")}
+            </Text>
+          ) : null}
           {outs.map((r) => (
             <View
               key={r._id || r.id}
@@ -404,6 +490,17 @@ export default function MedicineSheetsScreen() {
 
       {tab === "stock" ? (
         <View>
+          <View
+            style={[
+              styles.rowCard,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <Text style={{ color: colors.text, fontWeight: "700" }}>
+              {stock.length} {tx("medicines", "medicines")} ·{" "}
+              {qtyByUnit(stock, "balance")}
+            </Text>
+          </View>
           {stock.length === 0 ? (
             <Text style={{ color: colors.textMuted, textAlign: "center" }}>
               No stock yet
@@ -411,7 +508,7 @@ export default function MedicineSheetsScreen() {
           ) : (
             stock.map((s) => (
               <View
-                key={s.medicineName}
+                key={`${s.medicineName}|${s.unit || ""}`}
                 style={[
                   styles.rowCard,
                   {
@@ -426,9 +523,11 @@ export default function MedicineSheetsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontWeight: "700" }}>
                     {s.medicineName}
+                    {s.unit ? ` (${s.unit})` : ""}
                   </Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
                     In {s.received} − Out {s.out}
+                    {s.unit ? ` ${s.unit}` : ""}
                   </Text>
                 </View>
                 <Text
@@ -439,6 +538,9 @@ export default function MedicineSheetsScreen() {
                   }}
                 >
                   {s.balance}
+                  {s.unit ? (
+                    <Text style={{ fontSize: 12 }}> {s.unit}</Text>
+                  ) : null}
                 </Text>
               </View>
             ))

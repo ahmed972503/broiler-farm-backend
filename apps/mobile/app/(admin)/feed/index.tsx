@@ -20,7 +20,11 @@ import {
   LoadingScreen,
   FormModal,
 } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import {
+  apiFetch,
+  getCachedApiData,
+  subscribeToApiCache,
+} from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
@@ -100,7 +104,7 @@ export default function FeedManagementScreen() {
       const [stockRes, reconRes, shedRes, purchasesRes, issuesRes] =
         await Promise.all([
           apiFetch("/api/feed/stock"),
-          apiFetch("/api/feed/reconciliation"),
+          apiFetch("/api/feed/reconciliation", { forceRefresh: true }),
           apiFetch("/api/sheds"),
           apiFetch("/api/feed/purchases"),
           apiFetch("/api/feed/issues"),
@@ -139,6 +143,11 @@ export default function FeedManagementScreen() {
 
   useEffect(() => {
     loadData();
+    const unsub = subscribeToApiCache("/api/feed/reconciliation", (data) => {
+      if (data) setReconciliation(data);
+    });
+    return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleCreatePurchase = async () => {
@@ -1215,7 +1224,7 @@ export default function FeedManagementScreen() {
         )}
       </View>
 
-      {/* 7. Feed Consumption vs Issuance Reconciliation Card */}
+      {/* 7. Feed Balance — Current Flocks */}
       {reconciliation ? (
         <Card elevated style={{ marginTop: spacing.lg }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
@@ -1227,26 +1236,35 @@ export default function FeedManagementScreen() {
                 fontWeight: typography.weights.bold,
               }}
             >
-              {tx("Feed Consumption vs Issuance Reconciliation", "Khorak Ki Khapat Aur Supply Ka Taqabula")}
-            </Text>
-          </View>
-
-
-          <View style={styles.reconRow}>
-            <Text style={{ color: colors.textSecondary }}>
-              {tx("Total Issued to Sheds:", "Sheds Ko Kul Bheji Gayi Feed:")}
-            </Text>
-            <Text style={{ color: colors.text, fontWeight: "700" }}>
-              {reconciliation.totalIssuedKg} kg ({reconciliation.totalIssuedBags} {tx("bags", "borian")})
+              {tx("Feed Balance — Current Flocks", "Feed Balance — Current Flocks")}
             </Text>
           </View>
 
           <View style={styles.reconRow}>
             <Text style={{ color: colors.textSecondary }}>
-              {tx("Total Consumed in Daily Logs:", "Rozana Logs Mein Kul Khapat:")}
+              {tx("Issued to sheds:", "Sheds ko issue:")}
             </Text>
             <Text style={{ color: colors.text, fontWeight: "700" }}>
-              {reconciliation.totalConsumedKg} kg ({reconciliation.totalConsumedBags} {tx("bags", "borian")})
+              {reconciliation.totalIssuedBags ?? 0} {tx("bags", "borian")}
+            </Text>
+          </View>
+
+          <View style={styles.reconRow}>
+            <Text style={{ color: colors.textSecondary }}>
+              {tx("Used:", "Use:")}
+            </Text>
+            <Text style={{ color: colors.text, fontWeight: "700" }}>
+              {reconciliation.totalConsumedBags ?? 0} {tx("bags", "borian")}
+            </Text>
+          </View>
+
+          <View style={styles.reconRow}>
+            <Text style={{ color: colors.textSecondary }}>
+              {tx("Transferred out:", "Transfer out:")}
+            </Text>
+            <Text style={{ color: colors.text, fontWeight: "700" }}>
+              {reconciliation.totalTransferredOutBags ?? 0}{" "}
+              {tx("bags", "borian")}
             </Text>
           </View>
 
@@ -1262,17 +1280,36 @@ export default function FeedManagementScreen() {
             ]}
           >
             <Text style={{ color: colors.text, fontWeight: "700" }}>
-              {tx("Difference / Variance:", "Farq (Variance):")}
+              {tx("Remaining in sheds:", "Sheds mein baqi:")}
             </Text>
-            <Badge
-              label={`${reconciliation.discrepancyBags >= 0 ? "+" : ""}${reconciliation.discrepancyBags} ${tx("bags", "borian")} (${reconciliation.discrepancyKg} kg)`}
-              variant={
-                Math.abs(reconciliation.discrepancyBags) <= 2
-                  ? "success"
-                  : "warning"
-              }
-            />
+            <Text style={{ color: colors.primary, fontWeight: "800" }}>
+              {reconciliation.remainingInShedsBags ??
+                (Number(reconciliation.totalIssuedBags) || 0) -
+                  (Number(reconciliation.totalConsumedBags) || 0) -
+                  (Number(reconciliation.totalTransferredOutBags) || 0)}{" "}
+              {tx("bags", "borian")}
+            </Text>
           </View>
+
+          {Array.isArray(reconciliation.byShed) &&
+          reconciliation.byShed.length > 0 ? (
+            <View style={{ marginTop: 8 }}>
+              {reconciliation.byShed.map((row: any) => (
+                <View key={row.shedId || row.shedName} style={styles.reconRow}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                    {row.shedName}
+                  </Text>
+                  <Text style={{ color: colors.text, fontSize: 12 }}>
+                    {row.issuedBags ?? 0} − {row.usedBags ?? 0} −{" "}
+                    {row.transferredOutBags ?? 0} ={" "}
+                    <Text style={{ fontWeight: "700" }}>
+                      {row.remainingBags ?? 0} {tx("bags", "borian")}
+                    </Text>
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </Card>
       ) : null}
     </ScrollView>

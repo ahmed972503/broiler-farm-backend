@@ -15,7 +15,19 @@ interface CacheEntry<T = any> {
   extras?: Record<string, unknown>;
 }
 
-const CACHE_EXTRA_KEYS = ["totalAmount", "grandTotal", "kharchaTotal"] as const;
+// Sibling keys beside `data` that cached GETs must preserve, otherwise
+// totals/summary cards blank out on the instant cached render.
+const CACHE_EXTRA_KEYS = [
+  "totalAmount",
+  "grandTotal",
+  "kharchaTotal",
+  "summary",
+  "totals",
+  "totalBags",
+  "paidAmount",
+  "balanceAmount",
+  "supplierLedger",
+] as const;
 
 function extrasFromResponse(res: Record<string, unknown> | null | undefined) {
   const extras: Record<string, unknown> = {};
@@ -32,6 +44,12 @@ function cachedGetResult<T>(cached: CacheEntry): {
   totalAmount?: unknown;
   grandTotal?: unknown;
   kharchaTotal?: unknown;
+  summary?: unknown;
+  totals?: unknown;
+  totalBags?: unknown;
+  paidAmount?: unknown;
+  balanceAmount?: unknown;
+  supplierLedger?: unknown;
 } {
   return {
     success: true,
@@ -41,7 +59,10 @@ function cachedGetResult<T>(cached: CacheEntry): {
 }
 
 const memoryCache = new Map<string, CacheEntry>();
-const cacheSubscribers = new Map<string, Set<(data: any) => void>>();
+const cacheSubscribers = new Map<
+  string,
+  Set<(data: any, extras?: Record<string, unknown>) => void>
+>();
 // Incremented on every mutation invalidation. A background SWR GET
 // started BEFORE an edit must never write its pre-edit payload back
 // into cache after the edit landed — that resurrected stale totals
@@ -123,7 +144,7 @@ export function setCachedApiData(
   if (subs) {
     subs.forEach((cb) => {
       try {
-        cb(data);
+        cb(data, entry.extras);
       } catch (e) {
         console.warn("Error in cache subscriber:", e);
       }
@@ -151,7 +172,7 @@ export function invalidateApiCache(pattern?: string | RegExp) {
 
 export function subscribeToApiCache(
   path: string,
-  callback: (data: any) => void
+  callback: (data: any, extras?: Record<string, unknown>) => void
 ): () => void {
   const norm = normalizePath(path);
   if (!cacheSubscribers.has(norm)) {
@@ -535,6 +556,9 @@ export async function apiFetch<T = any>(
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/sheds");
           invalidateApiCache("/api/reports");
+          // Daily feed use/out changes shed-feed sheet + feed balance.
+          invalidateApiCache("/api/feed");
+          invalidateApiCache("/api/sheets");
         } else if (netPath.includes("/expenses")) {
           invalidateApiCache("/api/expenses");
           invalidateApiCache("/api/dashboard");
@@ -547,6 +571,8 @@ export async function apiFetch<T = any>(
           // (payment adds no new expense, but lists must re-read).
           invalidateApiCache("/api/expenses");
           invalidateApiCache("/api/reports");
+          // Dispatch/purchase changes shed-feed + feed-bags sheets.
+          invalidateApiCache("/api/sheets");
         } else if (netPath.includes("/sales")) {
           invalidateApiCache("/api/sales");
           invalidateApiCache("/api/sheets");
@@ -561,6 +587,9 @@ export async function apiFetch<T = any>(
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/reports");
+          // Feed-bags sheet out / buyer-khata payment move feed + sales.
+          invalidateApiCache("/api/feed");
+          invalidateApiCache("/api/sales");
         } else if (netPath.includes("/batches")) {
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/sheds");

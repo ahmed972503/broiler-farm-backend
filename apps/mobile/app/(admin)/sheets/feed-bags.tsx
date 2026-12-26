@@ -20,7 +20,6 @@ import {
 } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
-import { FEED_TYPES } from "@broiler/shared";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -43,9 +42,13 @@ export default function FeedBagsSheetsScreen() {
   const [showReceiveForm, setShowReceiveForm] = useState(false);
   const [showOutForm, setShowOutForm] = useState(false);
 
+  // Server headline totals (sibling keys beside data); null = fall back
+  // to summing rows (old backend / first cached render).
+  const [receiveTotals, setReceiveTotals] = useState<any>(null);
+  const [outTotals, setOutTotals] = useState<any>(null);
+
   const [date, setDate] = useState(getTodayISO());
   const [supplier, setSupplier] = useState("");
-  const [feedType, setFeedType] = useState<string>(FEED_TYPES[0] || "feed");
   const [bags, setBags] = useState("");
   const [rate, setRate] = useState("");
   const [notes, setNotes] = useState("");
@@ -61,11 +64,24 @@ export default function FeedBagsSheetsScreen() {
         apiFetch("/api/sheets/feed-receive"),
         apiFetch("/api/sheets/feed-out"),
       ]);
-      if (a.success) setReceives(a.data || []);
-      if (b.success)
+      if (a.success) {
+        setReceives(a.data || []);
+        const ax: any = a;
+        if (ax.totalBags != null || ax.totalAmount != null) {
+          setReceiveTotals({
+            totalBags: ax.totalBags,
+            totalAmount: ax.totalAmount,
+            paidAmount: ax.paidAmount,
+            balanceAmount: ax.balanceAmount,
+          });
+        }
+      }
+      if (b.success) {
         setOuts(
           (b.data || []).filter((t: any) => t.type === "transfer_out"),
         );
+        if ((b as any).totals) setOutTotals((b as any).totals);
+      }
     } catch (e) {
       console.warn(e);
     } finally {
@@ -76,8 +92,23 @@ export default function FeedBagsSheetsScreen() {
 
   useEffect(() => {
     load();
-    const u1 = subscribeToApiCache("/api/sheets/feed-receive", (d) => d && setReceives(d || []));
-    const u2 = subscribeToApiCache("/api/sheets/feed-out", (d) => d && setOuts((d || []).filter((t: any) => t.type === "transfer_out")));
+    const u1 = subscribeToApiCache("/api/sheets/feed-receive", (d, extras) => {
+      if (!d) return;
+      setReceives(d || []);
+      if (extras && (extras.totalBags != null || extras.totalAmount != null)) {
+        setReceiveTotals({
+          totalBags: extras.totalBags,
+          totalAmount: extras.totalAmount,
+          paidAmount: extras.paidAmount,
+          balanceAmount: extras.balanceAmount,
+        });
+      }
+    });
+    const u2 = subscribeToApiCache("/api/sheets/feed-out", (d, extras) => {
+      if (!d) return;
+      setOuts((d || []).filter((t: any) => t.type === "transfer_out"));
+      if (extras?.totals) setOutTotals(extras.totals);
+    });
     return () => { u1(); u2(); };
   }, []);
 
@@ -98,7 +129,8 @@ export default function FeedBagsSheetsScreen() {
         body: JSON.stringify({
           supplier: supplier.trim(),
           date,
-          feedType,
+          // Single feed stock — no starter/grower/finisher types.
+          feedType: "feed",
           bags: b,
           bagWeightKg: 50,
           ratePerBag: r,
@@ -144,7 +176,8 @@ export default function FeedBagsSheetsScreen() {
           partyName: partyName.trim(),
           type: "transfer_out",
           brand,
-          feedType,
+          // Single feed stock — no starter/grower/finisher types.
+          feedType: "feed",
           bags: b,
           bagWeightKg: 50,
           notes: outNotes.trim() || undefined,
@@ -163,6 +196,28 @@ export default function FeedBagsSheetsScreen() {
   };
 
   if (loading) return <LoadingScreen />;
+
+  const sum = (rows: any[], f: (r: any) => number) =>
+    rows.reduce((a, r) => a + (Number(f(r)) || 0), 0);
+  const recvBags = receiveTotals?.totalBags ?? sum(receives, (r) => r.bags);
+  const recvBilled =
+    receiveTotals?.totalAmount ?? sum(receives, (r) => r.totalAmount);
+  const recvPaid =
+    receiveTotals?.paidAmount ??
+    sum(receives, (r) => r.paidAmount ?? r.amountPaid);
+  const recvBalance =
+    receiveTotals?.balanceAmount ?? Number(recvBilled) - Number(recvPaid);
+
+  const isDispatch = (r: any) => r.source === "dispatch";
+  const outCurrent =
+    outTotals?.dispatchBagsCurrentFlocks ??
+    sum(outs.filter((r) => isDispatch(r) && r.isCurrentFlock), (r) => r.bags);
+  const outDispatchAll =
+    outTotals?.dispatchBagsAllTime ??
+    sum(outs.filter(isDispatch), (r) => r.bags);
+  const outManual =
+    outTotals?.manualOutBags ??
+    sum(outs.filter((r) => !isDispatch(r)), (r) => r.bags);
 
   const previewAmount =
     Number(bags) > 0 && Number(rate) > 0 ? Number(bags) * Number(rate) : null;
@@ -235,6 +290,19 @@ export default function FeedBagsSheetsScreen() {
 
       {tab === "receive" ? (
         <View>
+          <View
+            style={[
+              styles.rowCard,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <View style={styles.grid}>
+              <Metric label={tx("Bags received", "Bags receive")} value={fmt(recvBags)} colors={colors} />
+              <Metric label={tx("Billed", "Total bill")} value={`Rs ${fmt(recvBilled)}`} colors={colors} />
+              <Metric label={tx("Paid", "Ada")} value={`Rs ${fmt(recvPaid)}`} colors={colors} />
+              <Metric label={tx("Balance", "Baqaya")} value={`Rs ${fmt(recvBalance)}`} colors={colors} />
+            </View>
+          </View>
           <Button
             title={tx("Add Receive", "Receive Add")}
             onPress={() => setShowReceiveForm(true)}
@@ -263,53 +331,6 @@ export default function FeedBagsSheetsScreen() {
               onChangeText={setSupplier}
               placeholder="Feed mill / dealer"
             />
-
-            <Text
-              style={{
-                fontSize: typography.sizes.sm,
-                fontWeight: typography.weights.semibold,
-                color: colors.text,
-                marginBottom: 8,
-              }}
-            >
-              {tx("Feed Type", "Feed Type")}
-            </Text>
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                gap: 8,
-                marginBottom: 14,
-              }}
-            >
-              {(FEED_TYPES as readonly string[]).map((ft) => (
-                <TouchableOpacity
-                  key={ft}
-                  onPress={() => setFeedType(ft)}
-                  style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: 10,
-                    borderWidth: 1.5,
-                    borderColor:
-                      feedType === ft ? colors.primary : colors.border,
-                    backgroundColor:
-                      feedType === ft ? colors.primary : colors.surface,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: feedType === ft ? "#fff" : colors.text,
-                      fontSize: 13,
-                      fontWeight: "700",
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {ft}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
 
             <Input
               label={tx("Bags", "Bags")}
@@ -371,7 +392,7 @@ export default function FeedBagsSheetsScreen() {
               ]}
             >
               <Text style={{ color: colors.text, fontWeight: "700" }}>
-                {r.bags} bags · {r.feedType} · Rs {fmt(r.ratePerBag)}/bag
+                {r.bags} bags · Rs {fmt(r.ratePerBag)}/bag
               </Text>
               <Text
                 style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
@@ -379,21 +400,95 @@ export default function FeedBagsSheetsScreen() {
                 {r.date} · {r.supplier} · Total Rs {fmt(r.totalAmount)}
                 {r.notes ? ` · ${r.notes}` : ""}
               </Text>
+              {(() => {
+                const paid = Number(r.paidAmount ?? r.amountPaid ?? 0);
+                const bal = Number(
+                  r.balanceAmount ?? (Number(r.totalAmount) || 0) - paid,
+                );
+                const status =
+                  r.paymentStatus ||
+                  (bal <= 0 ? "paid" : paid > 0 ? "partial" : "pending");
+                return (
+                  <Text
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 12,
+                      marginTop: 2,
+                    }}
+                  >
+                    Paid Rs {fmt(paid)} · Balance Rs {fmt(bal)} ·{" "}
+                    <Text
+                      style={{
+                        fontWeight: "700",
+                        color:
+                          status === "paid"
+                            ? colors.primary
+                            : status === "partial"
+                              ? colors.warning
+                              : colors.danger,
+                      }}
+                    >
+                      {String(status).toUpperCase()}
+                    </Text>
+                  </Text>
+                );
+              })()}
             </View>
           ))}
         </View>
       ) : (
         <View>
+          <View
+            style={[
+              styles.rowCard,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <View style={styles.grid}>
+              <Metric label={tx("Current flock dispatch", "Current flock dispatch")} value={`${fmt(outCurrent)} bags`} colors={colors} />
+              <Metric label={tx("All-time dispatch", "All-time dispatch")} value={`${fmt(outDispatchAll)} bags`} colors={colors} />
+              <Metric label={tx("Manual out", "Manual out")} value={`${fmt(outManual)} bags`} colors={colors} />
+              <Metric
+                label={tx("Total out (all-time)", "Total out (all-time)")}
+                value={`${fmt(outTotals?.totalOutBagsAllTime ?? Number(outDispatchAll) + Number(outManual))} bags`}
+                colors={colors}
+              />
+            </View>
+          </View>
           <Button
-            title={tx("Add Out", "Out Add")}
+            title={tx("Add Out — doosra farm", "Add Out — doosra farm")}
             onPress={() => setShowOutForm(true)}
-            style={{ marginBottom: spacing.base }}
+            style={{ marginBottom: 6 }}
           />
+          <Text
+            style={{
+              color: colors.textSecondary,
+              fontSize: 12,
+              marginBottom: spacing.base,
+            }}
+          >
+            {tx(
+              "Shed dispatch auto show hota hai — dobara add na karein.",
+              "Shed dispatch auto show hota hai — dobara add na karein.",
+            )}
+          </Text>
           <FormModal
             visible={showOutForm}
-            title={tx("Add Out", "Out Add")}
+            title={tx("Add Out — doosra farm", "Add Out — doosra farm")}
             onClose={() => setShowOutForm(false)}
           >
+            <Text
+              style={{
+                color: colors.textSecondary,
+                fontSize: 12,
+                marginBottom: 10,
+              }}
+            >
+              {tx(
+                "Shed dispatch auto show hota hai — dobara add na karein. Yeh sirf doosray farm ko bheji feed ke liye hai.",
+                "Shed dispatch auto show hota hai — dobara add na karein. Yeh sirf doosray farm ko bheji feed ke liye hai.",
+              )}
+            </Text>
             <DatePickerField
               label={tx("Out Date", "Out Tareekh")}
               value={date}
@@ -419,53 +514,6 @@ export default function FeedBagsSheetsScreen() {
               placeholder="Star Feed"
             />
 
-            <Text
-              style={{
-                fontSize: typography.sizes.sm,
-                fontWeight: typography.weights.semibold,
-                color: colors.text,
-                marginBottom: 8,
-              }}
-            >
-              {tx("Feed Type", "Feed Type")}
-            </Text>
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                gap: 8,
-                marginBottom: 14,
-              }}
-            >
-              {(FEED_TYPES as readonly string[]).map((ft) => (
-                <TouchableOpacity
-                  key={ft}
-                  onPress={() => setFeedType(ft)}
-                  style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: 10,
-                    borderWidth: 1.5,
-                    borderColor:
-                      feedType === ft ? colors.primary : colors.border,
-                    backgroundColor:
-                      feedType === ft ? colors.primary : colors.surface,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: feedType === ft ? "#fff" : colors.text,
-                      fontSize: 13,
-                      fontWeight: "700",
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {ft}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
             <Input
               label={tx("Bags out", "Bags out")}
               value={outBags}
@@ -480,7 +528,7 @@ export default function FeedBagsSheetsScreen() {
               placeholder="Chotiyan / emergency…"
             />
             <Button
-              title={tx("Add Out", "Out Add")}
+              title={tx("Add Out — doosra farm", "Add Out — doosra farm")}
               onPress={addOut}
               loading={submitting}
             />
@@ -493,13 +541,44 @@ export default function FeedBagsSheetsScreen() {
                 { borderColor: colors.border, backgroundColor: colors.card },
               ]}
             >
-              <Text style={{ color: colors.text, fontWeight: "700" }}>
-                {r.bags} bags → {r.partyName}
-              </Text>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <Text
+                  style={{ color: colors.text, fontWeight: "700", flex: 1 }}
+                >
+                  {r.bags} bags → {r.partyName}
+                </Text>
+                <Text
+                  style={{
+                    color: "#fff",
+                    backgroundColor:
+                      r.source === "dispatch"
+                        ? colors.primary
+                        : colors.warning,
+                    fontSize: 10,
+                    fontWeight: "700",
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 8,
+                    overflow: "hidden",
+                  }}
+                >
+                  {r.source === "dispatch" ? "Shed dispatch" : "Manual out"}
+                </Text>
+              </View>
               <Text
                 style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
               >
-                {r.date} · {r.feedType} · {r.brand}
+                {r.date}
+                {r.source === "dispatch"
+                  ? `${r.batchNumber ? ` · flock ${r.batchNumber}` : ""}${r.isCurrentFlock ? " · current flock" : ""}`
+                  : `${r.brand ? ` · ${r.brand}` : ""}`}
                 {r.notes ? ` · ${r.notes}` : ""}
               </Text>
             </View>
@@ -510,7 +589,31 @@ export default function FeedBagsSheetsScreen() {
   );
 }
 
+function Metric({
+  label,
+  value,
+  colors,
+}: {
+  label: string;
+  value: string;
+  colors: any;
+}) {
+  return (
+    <View style={{ width: "48%", marginBottom: 8 }}>
+      <Text style={{ color: colors.textMuted, fontSize: 11 }}>{label}</Text>
+      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
   rowCard: {
     borderWidth: 1,
     borderRadius: 10,

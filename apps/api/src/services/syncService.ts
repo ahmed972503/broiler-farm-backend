@@ -23,7 +23,10 @@ import {
   calculateLiftingBirds,
   isFlockRecord,
   recordMortality,
+  roundTo,
+  farmTodayStr,
 } from "@broiler/shared";
+import { ensureBuyer } from "./buyerService";
 import { logAuditEvent } from "./auditService";
 import { deriveFeedStockDay } from "../utils/feedStock";
 
@@ -1328,10 +1331,7 @@ export class SyncService {
     userId: string,
   ): Promise<string> {
     const payload = item.payload;
-    const date =
-      payload.date ||
-      payload.saleDate ||
-      new Date().toISOString().split("T")[0];
+    const date = payload.date || payload.saleDate || farmTodayStr();
     const averageWeightKg =
       payload.averageWeightKg ||
       (payload.birdsSold ? payload.totalLiveWeightKg / payload.birdsSold : 2.0);
@@ -1343,25 +1343,49 @@ export class SyncService {
     );
 
     const birdsSold = payload.birdsSold || liftingCalc.birds;
+    // Server recomputes the total whenever weight x rate is present;
+    // a client-sent totalAmount is never trusted unchecked.
+    const weightKg = Number(payload.totalLiveWeightKg) || 0;
+    const ratePerKg = Number(payload.ratePerKg) || 0;
+    const extraAmount = Math.max(0, Number(payload.extraAmount) || 0);
     const totalAmount =
-      payload.totalAmount || payload.totalLiveWeightKg * payload.ratePerKg;
-    const amountPaid = payload.amountPaid || 0;
-    const balanceAmount = totalAmount - amountPaid;
+      weightKg > 0 && ratePerKg > 0
+        ? roundTo(weightKg * ratePerKg + extraAmount, 2)
+        : roundTo(Number(payload.totalAmount) || 0, 2);
+    const amountPaid = roundTo(Number(payload.amountPaid) || 0, 2);
+    if (amountPaid < 0 || amountPaid > totalAmount) {
+      // Reject this mutation (sync error result) rather than clamp:
+      // silently changing cash received would corrupt the khata.
+      throw new Error(
+        `Amount paid Rs. ${amountPaid.toLocaleString("en-PK")} exceeds sale total Rs. ${totalAmount.toLocaleString("en-PK")}`,
+      );
+    }
+    const balanceAmount = roundTo(Math.max(0, totalAmount - amountPaid), 2);
+    const paymentStatus =
+      balanceAmount === 0 ? "paid" : amountPaid > 0 ? "partial" : "pending";
+    const buyerName = String(payload.buyerName || "").trim();
+    await ensureBuyer(buyerName, payload.buyerPhone, userId);
+
+    const computed = {
+      date,
+      buyerName,
+      averageWeightKg,
+      birdsSold,
+      extraAmount,
+      totalAmount,
+      amountPaid,
+      balanceAmount,
+      paymentStatus,
+      isManualBirdCountOverride: liftingCalc.isOverridden,
+      overrideReason: liftingCalc.overrideReason || payload.overrideReason,
+    };
 
     const existingSaleId = payload.id || payload._id || payload.serverId;
     if (item.action === "UPDATE") {
       if (!existingSaleId) throw new Error("SALE UPDATE requires a target id");
       const existing: any = await Sale.findById(existingSaleId);
       if (!existing) throw new Error("Sale not found");
-      Object.assign(existing, payload, {
-        date,
-        averageWeightKg,
-        birdsSold,
-        totalAmount,
-        balanceAmount,
-        isManualBirdCountOverride: liftingCalc.isOverridden,
-        overrideReason: liftingCalc.overrideReason || payload.overrideReason,
-      });
+      Object.assign(existing, payload, computed);
       delete existing.id;
       await existing.save();
       return existing._id.toString();
@@ -1373,13 +1397,7 @@ export class SyncService {
 
     const sale = await Sale.create({
       ...payload,
-      date,
-      averageWeightKg,
-      birdsSold,
-      totalAmount,
-      balanceAmount,
-      isManualBirdCountOverride: liftingCalc.isOverridden,
-      overrideReason: liftingCalc.overrideReason || payload.overrideReason,
+      ...computed,
       createdBy: userId,
     });
 

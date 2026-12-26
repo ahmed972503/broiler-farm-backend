@@ -363,37 +363,68 @@ export const CreateExpenseSchema = z.object({
 export type CreateExpenseInput = z.infer<typeof CreateExpenseSchema>;
 
 // Sale / Lifting Lots Schema
-export const CreateSaleSchema = z.object({
-  batchId: z.string().min(1, "Batch ID is required"),
-  shedId: z.string().min(1, "Shed ID is required"),
-  lotNumber: z.number().int().positive().optional(),
-  buyerName: z.string().min(2, "Buyer name is required"),
-  buyerPhone: z.string().optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
-  totalLiveWeightKg: z
+export const CreateSaleSchema = z
+  .object({
+    batchId: z.string().min(1, "Batch ID is required"),
+    shedId: z.string().min(1, "Shed ID is required"),
+    lotNumber: z.number().int().positive().optional(),
+    buyerName: z.string().min(2, "Buyer name is required"),
+    buyerPhone: z.string().optional(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
+    totalLiveWeightKg: z
     .number()
     .positive("Total live weight (kg) must be positive"),
-  averageWeightKg: z
+    averageWeightKg: z
     .number()
     .positive("Average weight (kg) must be positive")
     .optional(),
-  birdsSold: z
+    birdsSold: z
     .number()
     .int()
     .positive("Number of birds sold must be positive")
     .optional(), // Computed or manual
-  isManualBirdCountOverride: z.boolean().default(false),
-  overrideReason: z.string().optional(),
-  ratePerKg: z.number().positive("Rate per kg must be positive"), // Manually editable
-  /** Medicine / crates / other items buyer takes with lifting — added to Credit (جمع). */
-  extraAmount: z.number().min(0).optional().default(0),
-  extraDescription: z.string().optional(),
-  amountPaid: z.number().min(0).default(0),
-  paymentStatus: z.enum(["paid", "partial", "pending"]).default("pending"),
-  vehicleNo: z.string().optional(),
-  notes: z.string().optional(),
-});
+    isManualBirdCountOverride: z.boolean().default(false),
+    overrideReason: z.string().optional(),
+    ratePerKg: z.number().positive("Rate per kg must be positive"), // Manually editable
+    /** Medicine / crates / other items buyer takes with lifting — added to Credit (جمع). */
+    extraAmount: z.number().min(0).optional().default(0),
+    extraDescription: z.string().optional(),
+    amountPaid: z.number().min(0).default(0),
+    paymentStatus: z.enum(["paid", "partial", "pending"]).default("pending"),
+    vehicleNo: z.string().optional(),
+    notes: z.string().optional(),
+    /** Idempotency key: a retried submit returns the same sale. */
+    clientMutationId: z.string().min(1).max(200).optional(),
+  })
+  .refine(
+    (v) =>
+      (v.amountPaid || 0) <=
+      Math.round(
+        ((Number(v.totalLiveWeightKg) || 0) * (Number(v.ratePerKg) || 0) +
+          (Number(v.extraAmount) || 0)) *
+          100,
+      ) /
+        100,
+    {
+      message: "Amount paid cannot exceed the sale total",
+      path: ["amountPaid"],
+    },
+  )
+  .refine(
+    (v) =>
+      (Number(v.averageWeightKg) || 0) > 0 || (Number(v.birdsSold) || 0) > 0,
+    {
+      message: "Either average weight (kg) or birds sold count is required",
+      path: ["averageWeightKg"],
+    },
+  );
 export type CreateSaleInput = z.infer<typeof CreateSaleSchema>;
+
+export const CreateBuyerSchema = z.object({
+  buyerName: z.string().trim().min(2, "Buyer name is required"),
+  buyerPhone: z.string().optional(),
+});
+export type CreateBuyerInput = z.infer<typeof CreateBuyerSchema>;
 
 export const CreateBuyerPaymentSchema = z.object({
   buyerName: z.string().min(2, "Buyer name is required"),
@@ -406,6 +437,8 @@ export const CreateBuyerPaymentSchema = z.object({
     .default("cash"),
   receiptNo: z.string().optional(),
   notes: z.string().optional(),
+  /** Idempotency key: a retried submit returns the same payment. */
+  clientMutationId: z.string().min(1).max(200).optional(),
 });
 export type CreateBuyerPaymentInput = z.infer<typeof CreateBuyerPaymentSchema>;
 

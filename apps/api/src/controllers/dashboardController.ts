@@ -78,6 +78,7 @@ export class DashboardController {
         trendRecords,
         allFeedIssues,
         allFeedPurchases,
+        allBatches,
       ] = await Promise.all([
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
@@ -113,6 +114,7 @@ export class DashboardController {
             })
           : Promise.resolve([]),
         FeedPurchase.find(),
+        Batch.find({}),
       ]);
 
       const batchMap = new Map(
@@ -262,7 +264,21 @@ export class DashboardController {
         allKharcha as any[],
       );
 
-      const salesSummary = summarizeSales(allSales as any[]);
+      // Visible sales only (batch still exists) — same scope as
+      // GET /sales and Buyer Khata; orphan lots must not inflate
+      // dashboard revenue/receivables.
+      const existingBatchIds = new Set(
+        (allBatches as any[])
+          .map((b) => String(b._id || b.id))
+          .filter(Boolean),
+      );
+      const visibleSales = (allSales as any[]).filter((sale) => {
+        const bid = String(
+          sale.batchId?.id || sale.batchId?._id || sale.batchId || "",
+        );
+        return bid !== "" && existingBatchIds.has(bid);
+      });
+      const salesSummary = summarizeSales(visibleSales);
       const totalSalesRevenue = salesSummary.revenue;
       const totalCashReceived = salesSummary.cashReceived;
       const outstandingReceivables = salesSummary.receivables;

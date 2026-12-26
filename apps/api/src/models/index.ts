@@ -886,6 +886,28 @@ const BuyerPaymentSchema = new Schema<IBuyerPayment>(
   { timestamps: true },
 );
 
+// Buyer master record: a buyer exists even before/without any sale
+// (zero-row buyer in Buyer Khata). Identity is the normalized name
+// (nameKey); the row id is deterministic (buyer_<hash of nameKey>)
+// so concurrent creates/backfills converge on one row.
+export interface IBuyer extends Document {
+  buyerName: string;
+  nameKey: string;
+  buyerPhone?: string;
+  createdBy?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const BuyerSchema = new Schema<IBuyer>(
+  {
+    buyerName: { type: String, required: true, trim: true, index: true },
+    nameKey: { type: String, required: true, unique: true, index: true },
+    buyerPhone: { type: String, default: "" },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User" },
+  },
+  { timestamps: true },
+);
 // 12. Staff, Attendance & Advances
 export interface IStaff extends Document {
   name: string;
@@ -1237,6 +1259,7 @@ export const InventoryItem: NeonModel<IInventoryItem> = createNeonModel<IInvento
 export const Expense: NeonModel<IExpense> = createNeonModel<IExpense>("expenses");
 export const Sale: NeonModel<ISale> = createNeonModel<ISale>("sales");
 export const BuyerPayment: NeonModel<IBuyerPayment> = createNeonModel<IBuyerPayment>("buyer_payments");
+export const Buyer: NeonModel<IBuyer> = createNeonModel<IBuyer>("buyers");
 export const Staff: NeonModel<IStaff> = createNeonModel<IStaff>("staff");
 export const Attendance: NeonModel<IAttendance> = createNeonModel<IAttendance>("attendance");
 export const StaffAdvance: NeonModel<IStaffAdvance> = createNeonModel<IStaffAdvance>("staff_advances");

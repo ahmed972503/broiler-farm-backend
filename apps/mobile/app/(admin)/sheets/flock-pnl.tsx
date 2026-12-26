@@ -16,6 +16,17 @@ function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
 }
 
+/** Other expenses: server field, else residual total − blank − chick. */
+function otherExpenses(f: any) {
+  if (f.otherExpenses != null) return Number(f.otherExpenses) || 0;
+  return Math.max(
+    0,
+    (Number(f.totalCost) || 0) -
+      (Number(f.blankKharchaTotal) || 0) -
+      (Number(f.chickCost) || 0),
+  );
+}
+
 export default function FlockPnLScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
   const { i18n } = useTranslation();
@@ -118,6 +129,49 @@ export default function FlockPnLScreen() {
         ))}
       </View>
 
+      {filtered.length > 0 ? (
+        <Card style={{ marginBottom: spacing.md, padding: spacing.base }}>
+          <Text
+            style={{
+              color: colors.text,
+              fontWeight: "800",
+              fontSize: 14,
+              marginBottom: 6,
+            }}
+          >
+            {tx("Totals", "Total")} ({filtered.length}{" "}
+            {tx("flocks", "flock")})
+          </Text>
+          <Row
+            label={tx("Chick cost", "Chick cost")}
+            value={`Rs ${fmt(filtered.reduce((a, f) => a + (Number(f.chickCost) || 0), 0))}`}
+            colors={colors}
+          />
+          <Row
+            label={tx("Blank kharcha", "Blank kharcha")}
+            value={`Rs ${fmt(filtered.reduce((a, f) => a + (Number(f.blankKharchaTotal) || 0), 0))}`}
+            colors={colors}
+          />
+          <Row
+            label={tx("Other expenses", "Deegar kharchay")}
+            value={`Rs ${fmt(filtered.reduce((a, f) => a + otherExpenses(f), 0))}`}
+            colors={colors}
+          />
+          <Row
+            label={tx("Total cost", "Total cost")}
+            value={`Rs ${fmt(filtered.reduce((a, f) => a + (Number(f.totalCost) || 0), 0))}`}
+            colors={colors}
+            bold
+          />
+          <Row
+            label={tx("Sales revenue", "Sales")}
+            value={`Rs ${fmt(filtered.reduce((a, f) => a + (Number(f.salesRevenue) || 0), 0))}`}
+            colors={colors}
+            bold
+          />
+        </Card>
+      ) : null}
+
       {filtered.map((f) => {
         const profitPositive = Number(f.netProfit) >= 0;
         return (
@@ -207,8 +261,8 @@ export default function FlockPnLScreen() {
               colors={colors}
             />
             <Row
-              label={tx("Other expenses", "Categorized expenses")}
-              value={`Rs ${fmt(f.categorizedExpenseTotal)}`}
+              label={tx("Other expenses", "Deegar kharchay")}
+              value={`Rs ${fmt(otherExpenses(f))}`}
               colors={colors}
             />
             <Row

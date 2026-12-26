@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import {
 } from "../../../src/components/ui";
 import { apiFetch, subscribeToApiCache } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
+import { useLocalSearchParams } from "expo-router";
 
 function fmt(n: number) {
   const v = Number(n || 0);
@@ -43,7 +44,10 @@ export default function BuyerKhataSheetScreen() {
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
+  const params = useLocalSearchParams<{ buyer?: string | string[] }>();
   const [buyers, setBuyers] = useState<any[]>([]);
+  const [buyerSearch, setBuyerSearch] = useState("");
+  const [newBuyerPhone, setNewBuyerPhone] = useState("");
   const [flocks, setFlocks] = useState<any[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [khata, setKhata] = useState<any | null>(null);
@@ -163,6 +167,18 @@ export default function BuyerKhataSheetScreen() {
     await loadKhata(name);
   };
 
+  // Deep link from Sales: /(admin)/sheets/buyer-khata?buyer=NAME
+  const openedParamBuyer = useRef(false);
+  useEffect(() => {
+    if (openedParamBuyer.current) return;
+    const raw = Array.isArray(params.buyer) ? params.buyer[0] : params.buyer;
+    const name = String(raw || "").trim();
+    if (!name) return;
+    openedParamBuyer.current = true;
+    openBuyer(name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.buyer]);
+
   const startNewBuyer = () => {
     setShowNewBuyer(true);
     setSelected(null);
@@ -172,6 +188,41 @@ export default function BuyerKhataSheetScreen() {
     // first, then opened with the "+ Open entry form" button.
     setShowEntryForm(false);
     setEntryMode("sale");
+  };
+
+  const persistNewBuyerThenOpenForm = async () => {
+    const name = newBuyerName.trim();
+    if (name.length < 2) {
+      showToast({
+        type: "error",
+        title: tx("Enter buyer name", "Buyer ka naam likho"),
+      });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res: any = await apiFetch("/api/sales/buyers", {
+        method: "POST",
+        body: JSON.stringify({
+          buyerName: name,
+          buyerPhone: newBuyerPhone.trim(),
+        }),
+      });
+      if (!res.success) {
+        showToast({ type: "error", title: res.error || "Failed" });
+        return;
+      }
+      if (res.created === false) {
+        showToast({
+          type: "warning",
+          title: tx("Ye buyer pehle se hai", "Ye buyer pehle se hai"),
+        });
+      }
+      await loadBuyers();
+      setShowEntryForm(true);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const activeBuyerName = (
@@ -412,6 +463,30 @@ export default function BuyerKhataSheetScreen() {
     if (!amt || amt <= 0) {
       showToast({ type: "error", title: "Amount required" });
       return;
+    }
+    // Cap at what the buyer actually owes (server also caps with 400).
+    // Editing an existing payment is exempt: its amount is already
+    // counted inside balanceDue.
+    if (editingRow?.kind !== "payment") {
+      const row = buyers.find(
+        (b) =>
+          String(b.buyerName || "").toLowerCase() === name.toLowerCase(),
+      );
+      if (row) {
+        const due = Number(
+          row.balanceDue ?? row.owedToFarm ?? Math.max(0, -(Number(row.balance) || 0)),
+        );
+        if (amt > due) {
+          showToast({
+            type: "error",
+            title: tx(
+              `Payment balance Rs ${fmt(due)} se zyada nahi ho sakti`,
+              `Payment balance Rs ${fmt(due)} se zyada nahi ho sakti`,
+            ),
+          });
+          return;
+        }
+      }
     }
     setSubmitting(true);
     try {
@@ -882,6 +957,32 @@ export default function BuyerKhataSheetScreen() {
             style={{ marginBottom: spacing.base }}
           />
 
+          <Input
+            label={tx("Search buyer", "Buyer search")}
+            placeholder={tx("Name or phone…", "Naam ya phone…")}
+            value={buyerSearch}
+            onChangeText={setBuyerSearch}
+          />
+          <Text
+            style={{
+              color: colors.textSecondary,
+              fontSize: 12,
+              marginBottom: 10,
+            }}
+          >
+            {buyers.filter(
+              (b) =>
+                !buyerSearch.trim() ||
+                String(b.buyerName || "")
+                  .toLowerCase()
+                  .includes(buyerSearch.trim().toLowerCase()) ||
+                String(b.buyerPhone || "")
+                  .toLowerCase()
+                  .includes(buyerSearch.trim().toLowerCase()),
+            ).length}{" "}
+            / {buyers.length} {tx("buyers", "buyers")}
+          </Text>
+
           {buyers.length === 0 ? (
             <Text
               style={{
@@ -896,7 +997,18 @@ export default function BuyerKhataSheetScreen() {
               )}
             </Text>
           ) : (
-            buyers.map((b) => (
+            buyers
+              .filter(
+                (b) =>
+                  !buyerSearch.trim() ||
+                  String(b.buyerName || "")
+                    .toLowerCase()
+                    .includes(buyerSearch.trim().toLowerCase()) ||
+                  String(b.buyerPhone || "")
+                    .toLowerCase()
+                    .includes(buyerSearch.trim().toLowerCase()),
+              )
+              .map((b) => (
               <TouchableOpacity
                 key={b.buyerName}
                 onPress={() => openBuyer(b.buyerName)}
@@ -926,7 +1038,7 @@ export default function BuyerKhataSheetScreen() {
                   }}
                 >
                   Billed {fmt(b.totalBilled)} · Paid {fmt(b.totalPaid)} · Bal{" "}
-                  {fmt(b.balance)}
+                  {fmt(b.balanceDue ?? b.owedToFarm ?? b.balance)}
                   {Number(b.balance) < 0
                     ? tx(" (buyer owes)", " (buyer ka dena)")
                     : Number(b.balance) > 0
@@ -955,10 +1067,19 @@ export default function BuyerKhataSheetScreen() {
             onChangeText={setNewBuyerName}
             placeholder="Haji Aslam Chicken Trader"
           />
+          <Input
+            label={tx("Buyer phone (optional)", "Buyer phone (optional)")}
+            value={newBuyerPhone}
+            onChangeText={setNewBuyerPhone}
+            placeholder="0300-1234567"
+            keyboardType="phone-pad"
+          />
           <View style={{ marginTop: 10, gap: 10 }}>
             <Button
               title={tx("+ Open entry form", "+ Entry form kholo")}
-              onPress={() => setShowEntryForm(true)}
+              onPress={persistNewBuyerThenOpenForm}
+              loading={submitting}
+              disabled={submitting}
             />
             {showEntryForm ? renderEntryForm() : null}
           </View>

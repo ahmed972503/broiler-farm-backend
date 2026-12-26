@@ -13,7 +13,11 @@ import {
   recordDateKey,
   recordFeedBags,
   recordFeedKg,
+  summarizeBuyers,
+  calculateFlockPnLCost,
+  calculateMedicineSheetStock,
 } from "./index";
+import { CreateSaleSchema, CreateBuyerSchema } from "../schemas";
 
 /**
  * Strict guardrail invariants (2026-12-25). These encode the exact
@@ -393,5 +397,76 @@ describe("guardrails: one formula, one source", () => {
       expect(emptyShed.sfOpen).toBe(0);
       expect(emptyShed.sfClose).toBe(0);
     });
+  });
+});
+
+describe("guardrails: sheets + sales surfaces agree (2026-12-26)", () => {
+  const w = (shedId: string, batchId: string) => ({
+    shedId, batchId, placementDate: "2026-12-25", chicksPlaced: 6000, todayStr: "2026-12-26",
+  });
+  // Shed 1 shape: dispatch 20 AND worker Stock IN 20 = same bags once.
+  // Shed 3 shape: dispatch 10+10, worker Stock IN 0, used day2+night2.
+  const cases = [
+    { shed: "shed-1", batch: "cobb-02", issues: [{ id: "i1", shedId: "shed-1", batchId: "cobb-02", date: "2026-12-25", bags: 20 }],
+      records: [{ id: "r1", shedId: "shed-1", batchId: "cobb-02", date: "2026-12-26", feedReceivedBags: 20, feedUsedDayShiftBags: 0, feedUsedNightShiftBags: 0 }],
+      received: 20, used: 0, remaining: 20 },
+    { shed: "shed-3", batch: "cobb-04", issues: [
+        { id: "i2", shedId: "shed-3", batchId: "cobb-04", date: "2026-12-25", bags: 10 },
+        { id: "i3", shedId: "shed-3", batchId: "cobb-04", date: "2026-12-25", bags: 10 }],
+      records: [{ id: "r3", shedId: "shed-3", batchId: "cobb-04", date: "2026-12-26", feedReceivedBags: 0, feedUsedBags: 2, feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2 }],
+      received: 20, used: 4, remaining: 16 },
+  ];
+  for (const c of cases) {
+    it(`${c.shed}: Opening + Received - Used - Out = Remaining`, () => {
+      const s = summarizeShedFeed(c.issues, c.records, w(c.shed, c.batch));
+      expect(s.openingBags).toBe(0);
+      expect(s.inboundBags).toBe(c.received);
+      expect(s.usedBags).toBe(c.used); // shifts win over stale feedUsedBags
+      expect(s.openingBags + s.inboundBags - s.usedBags - s.transferredOutBags).toBe(s.remainingBags);
+      expect(s.remainingBags).toBe(c.remaining);
+    });
+  }
+
+  it("buyer union: zero-row buyer survives, billed-paid=balanceDue", () => {
+    const rows = summarizeBuyers(
+      [{ id: "buyer_ali", buyerName: "Ali", buyerPhone: "0300" }],
+      [{ buyerName: "Bilal", totalAmount: 1000 }],
+      [{ buyerName: " bilal ", amount: 400 }],
+    );
+    const ali = rows.find((r: any) => r.buyerName === "Ali");
+    const bilal = rows.find((r: any) => r.buyerName === "Bilal");
+    expect(ali).toMatchObject({ totalBilled: 0, totalPaid: 0, balanceDue: 0, lotsCount: 0 });
+    expect(bilal).toMatchObject({ totalBilled: 1000, totalPaid: 400, balanceDue: 600, balance: -600, lotsCount: 1 });
+  });
+
+  it("medicine stock splits by unit, totals reconcile", () => {
+    const stock = calculateMedicineSheetStock(
+      [
+        { medicineName: "Vitamin AD3", quantity: 20, unit: "bottle" },
+        { medicineName: "Electrolyte", quantity: 10, unit: "pack" },
+        { medicineName: "Electrolyte", quantity: 2, unit: "litre" },
+      ],
+      [{ medicineName: "Vitamin AD3", quantity: 2, unit: "bottle" }],
+    );
+    expect(stock).toHaveLength(3);
+    expect(stock.find((s: any) => s.medicineName === "Vitamin AD3")).toMatchObject({ received: 20, out: 2, balance: 18, unit: "bottle" });
+  });
+
+  it("flock P&L: Other never duplicates chick cost, lines sum to total", () => {
+    const c = calculateFlockPnLCost({ blankKharcha: 0, categorizedExpenses: 600000, chickExpense: 600000, chickCost: 600000 });
+    expect(c.otherExpenses).toBe(0);
+    expect(c.totalCost).toBe(600000);
+    const c2 = calculateFlockPnLCost({ blankKharcha: 50500, categorizedExpenses: 510000, chickExpense: 500000, chickCost: 500000 });
+    expect(c2.otherExpenses).toBe(10000);
+    expect(50500 + c2.otherExpenses + 500000).toBe(c2.totalCost);
+  });
+
+  it("catching lot schema: no sample sale, paid cannot exceed total", () => {
+    const base = { batchId: "b1", shedId: "s1", buyerName: "Ali", date: "2026-12-26", totalLiveWeightKg: 100, averageWeightKg: 2, ratePerKg: 300 };
+    expect(CreateSaleSchema.safeParse({ ...base, amountPaid: 30000 }).success).toBe(true);
+    expect(CreateSaleSchema.safeParse({ ...base, amountPaid: 30001 }).success).toBe(false);
+    expect(CreateSaleSchema.safeParse({ ...base, totalLiveWeightKg: 0, amountPaid: 0 }).success).toBe(false);
+    expect(CreateBuyerSchema.safeParse({ buyerName: "Ali" }).success).toBe(true);
+    expect(CreateBuyerSchema.safeParse({ buyerName: "A" }).success).toBe(false);
   });
 });

@@ -19,10 +19,12 @@ import {
 } from "../../../src/api/client";
 import { calculateLiftingBirds, summarizeSales } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
+import { useRouter } from "expo-router";
 import { showDialog } from "../../../src/components/ui/AppDialog";
 
 export default function SalesScreen() {
   const { colors, typography, spacing } = useTheme();
+  const router = useRouter();
   const { t, i18n } = useTranslation();
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
@@ -31,6 +33,18 @@ export default function SalesScreen() {
   const [sales, setSales] = useState<any[]>(cachedSales || []);
   const [sheds, setSheds] = useState<any[]>(getCachedApiData("/api/sheds") || []);
   const [loading, setLoading] = useState(!cachedSales);
+  // Buyers + headline summary come from the sheets buyers endpoint so a
+  // buyer with zero lots (e.g. just added) still appears here.
+  const [buyers, setBuyers] = useState<any[]>([]);
+  const [buyersSummary, setBuyersSummary] = useState<any>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "pending" | "partial" | "paid"
+  >("all");
+  const [showBuyerForm, setShowBuyerForm] = useState(false);
+  const [newBuyerName, setNewBuyerName] = useState("");
+  const [newBuyerPhone, setNewBuyerPhone] = useState("");
+  const [submittingBuyer, setSubmittingBuyer] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   // Lifting consistency state
@@ -57,13 +71,13 @@ export default function SalesScreen() {
   const [lotNumber, setLotNumber] = useState("1");
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
-  const [totalLiveWeightKg, setTotalLiveWeightKg] = useState("3475");
-  const [averageWeightKg, setAverageWeightKg] = useState("2.25");
+  const [totalLiveWeightKg, setTotalLiveWeightKg] = useState("");
+  const [averageWeightKg, setAverageWeightKg] = useState("");
   const [isManualOverride, setIsManualOverride] = useState(false);
   const [overrideBirdCount, setOverrideBirdCount] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
-  const [ratePerKg, setRatePerKg] = useState("380"); // Manually editable
-  const [amountPaid, setAmountPaid] = useState("1000000");
+  const [ratePerKg, setRatePerKg] = useState(""); // Manually editable
+  const [amountPaid, setAmountPaid] = useState("");
   const [vehicleNo, setVehicleNo] = useState("");
   const [submittingSale, setSubmittingSale] = useState(false);
 
@@ -72,6 +86,9 @@ export default function SalesScreen() {
   const [paymentSaleId, setPaymentSaleId] = useState("");
   const [payBuyerName, setPayBuyerName] = useState("");
   const [payAmount, setPayAmount] = useState("");
+  // Balance cap for the open payment modal (lot balance or buyer
+  // balanceDue); null = unknown, server still caps.
+  const [payBalanceDue, setPayBalanceDue] = useState<number | null>(null);
   const [submittingPay, setSubmittingPay] = useState(false);
 
   // Real-time calculated birds using shared formula
@@ -86,15 +103,54 @@ export default function SalesScreen() {
   const finalBirdsSold = liftingCalc.birds;
   const totalCalculatedAmount = numTotalWeight * (parseFloat(ratePerKg) || 0);
 
+  const resetSaleForm = () => {
+    setBuyerName("");
+    setBuyerPhone("");
+    setTotalLiveWeightKg("");
+    setAverageWeightKg("");
+    setIsManualOverride(false);
+    setOverrideBirdCount("");
+    setOverrideReason("");
+    setRatePerKg("");
+    setAmountPaid("");
+    setVehicleNo("");
+    setLotNumber(nextLotForShed(selectedShedId));
+  };
+
+  const saleError = (() => {
+    if (buyerName.trim().length < 2)
+      return tx("Buyer naam zaroori hai (kam az kam 2 harf)", "Buyer naam zaroori hai");
+    if (!(numTotalWeight > 0)) return tx("Total weight 0 se zyada ho", "Total weight 0 se zyada ho");
+    if (!((parseFloat(ratePerKg) || 0) > 0))
+      return tx("Rate per kg 0 se zyada ho", "Rate per kg 0 se zyada ho");
+    if (isManualOverride) {
+      if (!((parseInt(overrideBirdCount, 10) || 0) > 0))
+        return tx("Bird count 0 se zyada ho", "Bird count 0 se zyada ho");
+    } else if (!(numAvgWeight > 0) || !(finalBirdsSold > 0)) {
+      return tx("Average weight zaroori hai", "Average weight zaroori hai");
+    }
+    if ((parseFloat(amountPaid) || 0) > totalCalculatedAmount)
+      return tx("Paid raqam total se zyada nahi ho sakti", "Paid raqam total se zyada nahi ho sakti");
+    if ((parseFloat(amountPaid) || 0) < 0)
+      return tx("Paid raqam ghalat hai", "Paid raqam ghalat hai");
+    return null;
+  })();
+
   const loadData = async () => {
     try {
       // Force fresh: a deleted khata sale must never reappear here from
       // the persistent cache as an orphan lot.
-      const [salesRes, shedRes] = await Promise.all([
+      const [salesRes, shedRes, buyersRes] = await Promise.all([
         apiFetch("/api/sales", { forceRefresh: true }),
         apiFetch("/api/sheds"),
+        apiFetch("/api/sheets/buyers", { forceRefresh: true }),
       ]);
       if (salesRes.success && salesRes.data) setSales(salesRes.data);
+      if (buyersRes.success) {
+        setBuyers(buyersRes.data || []);
+        if ((buyersRes as any).summary)
+          setBuyersSummary((buyersRes as any).summary);
+      }
       if (shedRes.success && shedRes.data) {
         setSheds(shedRes.data);
         const activeShed = shedRes.data[0];
@@ -130,7 +186,17 @@ export default function SalesScreen() {
     const unsub = subscribeToApiCache("/api/sales", (data) => {
       if (Array.isArray(data)) setSales(data);
     });
-    return unsub;
+    const unsubBuyers = subscribeToApiCache(
+      "/api/sheets/buyers",
+      (data, extras) => {
+        if (Array.isArray(data)) setBuyers(data);
+        if (extras?.summary) setBuyersSummary(extras.summary);
+      },
+    );
+    return () => {
+      unsub();
+      unsubBuyers();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -211,13 +277,9 @@ export default function SalesScreen() {
       );
       return;
     }
-    if (!buyerName.trim()) {
-      showToast({
-        type: "warning",
-        title: "Required Field",
-        message: "Buyer name is required.",
-      });
-      showDialog("Required", "Buyer name is required.");
+    if (saleError) {
+      showToast({ type: "warning", title: saleError });
+      showDialog(tx("Check karein", "Check karein"), saleError);
       return;
     }
 
@@ -254,6 +316,7 @@ export default function SalesScreen() {
           `Lot #${lotNumber} recorded for ${finalBirdsSold} birds (${numTotalWeight} kg).`,
         );
         setShowSaleForm(false);
+        resetSaleForm();
         loadData();
         fetchConsistency(batchId);
       } else {
@@ -276,8 +339,56 @@ export default function SalesScreen() {
     }
   };
 
+  const handleAddBuyer = async () => {
+    const name = newBuyerName.trim();
+    if (name.length < 2) {
+      showToast({
+        type: "warning",
+        title: tx("Buyer naam zaroori hai", "Buyer naam zaroori hai"),
+      });
+      return;
+    }
+    setSubmittingBuyer(true);
+    try {
+      const res: any = await apiFetch("/api/sales/buyers", {
+        method: "POST",
+        body: JSON.stringify({
+          buyerName: name,
+          buyerPhone: newBuyerPhone.trim(),
+        }),
+      });
+      if (res.success) {
+        showToast({
+          type: res.created === false ? "warning" : "success",
+          title:
+            res.created === false
+              ? tx("Ye buyer pehle se hai", "Ye buyer pehle se hai")
+              : tx("Buyer add ho gaya", "Buyer add ho gaya"),
+        });
+        setShowBuyerForm(false);
+        setNewBuyerName("");
+        setNewBuyerPhone("");
+        loadData();
+      } else {
+        showToast({ type: "error", title: res.error || "Failed" });
+      }
+    } finally {
+      setSubmittingBuyer(false);
+    }
+  };
+
+  const openBuyerPayment = (buyer: any) => {
+    const due = Number(buyer.balanceDue ?? buyer.owedToFarm ?? 0);
+    setPaymentSaleId("");
+    setPayBuyerName(buyer.buyerName);
+    setPayBalanceDue(due);
+    setPayAmount(due > 0 ? String(due) : "");
+    setShowPaymentModal(true);
+  };
+
   const handleRecordPayment = async () => {
-    if (!payAmount || parseFloat(payAmount) <= 0) {
+    const amt = parseFloat(payAmount);
+    if (!amt || amt <= 0) {
       showToast({
         type: "warning",
         title: "Required Amount",
@@ -286,16 +397,26 @@ export default function SalesScreen() {
       showDialog("Required", "Please enter valid payment amount.");
       return;
     }
+    if (payBalanceDue != null && amt > payBalanceDue) {
+      const msg = tx(
+        `Payment balance Rs. ${payBalanceDue.toLocaleString()} se zyada nahi ho sakti`,
+        `Payment balance Rs. ${payBalanceDue.toLocaleString()} se zyada nahi ho sakti`,
+      );
+      showToast({ type: "warning", title: msg });
+      showDialog(tx("Zyada raqam", "Zyada raqam"), msg);
+      return;
+    }
 
     setSubmittingPay(true);
     try {
       const res = await apiFetch("/api/sales/payment", {
         method: "POST",
         body: JSON.stringify({
-          saleId: paymentSaleId,
+          // Buyer-level payment has no saleId; lot payment keeps it.
+          ...(paymentSaleId ? { saleId: paymentSaleId } : {}),
           buyerName: payBuyerName,
           date: new Date().toISOString().split("T")[0],
-          amount: parseFloat(payAmount),
+          amount: amt,
           paymentMethod: "cash",
         }),
       });
@@ -312,6 +433,7 @@ export default function SalesScreen() {
         );
         setShowPaymentModal(false);
         setPayAmount("");
+        setPayBalanceDue(null);
         loadData();
       } else {
         showToast({
@@ -341,6 +463,50 @@ export default function SalesScreen() {
       />
     );
   }
+
+  const q = search.trim().toLowerCase();
+  const filteredBuyers = buyers.filter(
+    (b) =>
+      !q ||
+      String(b.buyerName || "").toLowerCase().includes(q) ||
+      String(b.buyerPhone || "").toLowerCase().includes(q),
+  );
+  const filteredSales = sales.filter((sale) => {
+    if (
+      statusFilter !== "all" &&
+      String(sale.paymentStatus || "pending") !== statusFilter
+    )
+      return false;
+    if (!q) return true;
+    return [sale.buyerName, sale.buyerPhone, sale.lotNumber, sale.vehicleNo, sale.date]
+      .map((v) => String(v ?? "").toLowerCase())
+      .some((v) => v.includes(q));
+  });
+  const totals = {
+    lotsCount: buyersSummary?.lotsCount ?? sales.length,
+    revenue:
+      buyersSummary?.revenue ??
+      sales.reduce((a, x) => a + (Number(x.totalAmount) || 0), 0),
+    cashReceived:
+      buyersSummary?.cashReceived ??
+      sales.reduce((a, x) => a + (Number(x.amountPaid) || 0), 0),
+    receivables:
+      buyersSummary?.receivables ??
+      Math.max(
+        0,
+        sales.reduce((a, x) => a + (Number(x.totalAmount) || 0), 0) -
+          sales.reduce((a, x) => a + (Number(x.amountPaid) || 0), 0),
+      ),
+  };
+  const buyerSuggestions = buyers
+    .filter(
+      (b) =>
+        !buyerName.trim() ||
+        String(b.buyerName || "")
+          .toLowerCase()
+          .includes(buyerName.trim().toLowerCase()),
+    )
+    .slice(0, 8);
 
   return (
     <ScrollView
@@ -393,11 +559,171 @@ export default function SalesScreen() {
           title="+ New Catching Lot"
           size="sm"
           onPress={() => {
-            setLotNumber(nextLotForShed(selectedShedId));
+            resetSaleForm();
             setShowSaleForm(true);
           }}
         />
       </View>
+
+      <Card elevated style={{ marginVertical: spacing.sm }}>
+        <View style={styles.reconGrid}>
+          <View style={styles.reconCell}>
+            <Text style={styles.reconVal}>{totals.lotsCount}</Text>
+            <Text style={styles.reconLbl}>{tx("Lots", "Lots")}</Text>
+          </View>
+          <View style={styles.reconCell}>
+            <Text style={styles.reconVal}>
+              Rs. {Number(totals.revenue || 0).toLocaleString()}
+            </Text>
+            <Text style={styles.reconLbl}>{tx("Revenue", "Revenue")}</Text>
+          </View>
+          <View style={styles.reconCell}>
+            <Text style={[styles.reconVal, { color: colors.primary }]}>
+              Rs. {Number(totals.cashReceived || 0).toLocaleString()}
+            </Text>
+            <Text style={styles.reconLbl}>
+              {tx("Cash received", "Cash wasool")}
+            </Text>
+          </View>
+          <View style={styles.reconCell}>
+            <Text style={[styles.reconVal, { color: colors.danger }]}>
+              Rs. {Number(totals.receivables || 0).toLocaleString()}
+            </Text>
+            <Text style={styles.reconLbl}>
+              {tx("Receivables", "Baqaya (lene hain)")}
+            </Text>
+          </View>
+        </View>
+      </Card>
+
+      <Input
+        label={tx("Search", "Search")}
+        placeholder={tx(
+          "Buyer, phone, lot, vehicle, date…",
+          "Buyer, phone, lot, gaari, tareekh…",
+        )}
+        value={search}
+        onChangeText={setSearch}
+      />
+
+      {/* Buyers (including zero-lot buyers) */}
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginVertical: 8,
+        }}
+      >
+        <Text
+          style={{
+            color: colors.text,
+            fontSize: typography.sizes.md,
+            fontWeight: typography.weights.bold,
+          }}
+        >
+          {tx("Buyers", "Buyers")} ({filteredBuyers.length})
+        </Text>
+        <Button
+          title={tx("+ Add Buyer", "+ Buyer Add")}
+          size="sm"
+          variant="outline"
+          onPress={() => setShowBuyerForm(true)}
+        />
+      </View>
+
+      {filteredBuyers.length === 0 ? (
+        <Text style={{ color: colors.textMuted, marginBottom: 8 }}>
+          {q
+            ? tx("Search se koi buyer nahi mila", "Search se koi buyer nahi mila")
+            : tx("Abhi koi buyer nahi — Add Buyer se pehla add karein", "Abhi koi buyer nahi")}
+        </Text>
+      ) : null}
+
+      {filteredBuyers.map((b) => {
+        const due = Number(b.balanceDue ?? b.owedToFarm ?? 0);
+        return (
+          <Card
+            key={b.id || b.buyerName}
+            elevated
+            style={{ marginVertical: 6 }}
+          >
+            <Text
+              style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}
+            >
+              {b.buyerName}
+              {b.buyerPhone ? (
+                <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                  {"  "}
+                  {b.buyerPhone}
+                </Text>
+              ) : null}
+            </Text>
+            <Text
+              style={{ color: colors.textSecondary, fontSize: 12, marginTop: 4 }}
+            >
+              Billed Rs. {Number(b.totalBilled || 0).toLocaleString()} · Paid
+              Rs. {Number(b.totalPaid || 0).toLocaleString()} ·{" "}
+              <Text
+                style={{
+                  color: due > 0 ? colors.danger : colors.textSecondary,
+                  fontWeight: "700",
+                }}
+              >
+                Balance Rs. {due.toLocaleString()}
+              </Text>
+              {b.lotsCount != null ? ` · ${b.lotsCount} lots` : ""}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+              <Button
+                title={tx("Receive Payment", "Payment Wasool")}
+                variant="outline"
+                size="sm"
+                disabled={due <= 0}
+                onPress={() => openBuyerPayment(b)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={tx("Khata", "Khata")}
+                variant="outline"
+                size="sm"
+                onPress={() =>
+                  router.push(
+                    `/(admin)/sheets/buyer-khata?buyer=${encodeURIComponent(b.buyerName)}` as any,
+                  )
+                }
+                style={{ flex: 1 }}
+              />
+            </View>
+          </Card>
+        );
+      })}
+
+      <FormModal
+        visible={showBuyerForm}
+        title={tx("Add Buyer", "Buyer Add")}
+        onClose={() => setShowBuyerForm(false)}
+      >
+        <Input
+          label={tx("Buyer / Dealer Name", "Buyer ka naam")}
+          placeholder="e.g. Ali"
+          value={newBuyerName}
+          onChangeText={setNewBuyerName}
+        />
+        <Input
+          label={tx("Buyer Phone", "Buyer phone")}
+          placeholder="0300-1234567"
+          value={newBuyerPhone}
+          onChangeText={setNewBuyerPhone}
+          keyboardType="phone-pad"
+        />
+        <Button
+          title={tx("Add Buyer", "Buyer Add")}
+          onPress={handleAddBuyer}
+          loading={submittingBuyer}
+          disabled={newBuyerName.trim().length < 2 || submittingBuyer}
+        />
+      </FormModal>
 
       {/* Flock Reconciliation & Consistency Card */}
       {consistencyData && (
@@ -551,6 +877,46 @@ export default function SalesScreen() {
             </View>
           </View>
 
+          {buyerSuggestions.length > 0 ? (
+            <View
+              style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 10 }}
+            >
+              {buyerSuggestions.map((b) => (
+                <TouchableOpacity
+                  key={b.id || b.buyerName}
+                  onPress={() => {
+                    setBuyerName(b.buyerName);
+                    if (b.buyerPhone) setBuyerPhone(b.buyerPhone);
+                  }}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor:
+                        buyerName === b.buyerName
+                          ? colors.primary
+                          : colors.surface,
+                      borderColor:
+                        buyerName === b.buyerName
+                          ? colors.primary
+                          : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color:
+                        buyerName === b.buyerName ? colors.white : colors.text,
+                      fontSize: 12,
+                      fontWeight: "600",
+                    }}
+                  >
+                    {b.buyerName}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
+
           <Input
             testID="buyer-phone-input"
             label="Buyer Phone"
@@ -693,11 +1059,19 @@ export default function SalesScreen() {
             onChangeText={setVehicleNo}
           />
 
+          {saleError ? (
+            <Text
+              style={{ color: colors.danger, fontSize: 12, marginBottom: 8 }}
+            >
+              {saleError}
+            </Text>
+          ) : null}
           <Button
             testID="submit-sale-btn"
             title="Confirm Catching Lot Sale"
             onPress={handleCreateSale}
             loading={submittingSale}
+            disabled={Boolean(saleError) || submittingSale}
           />
         </View>
       </FormModal>
@@ -719,14 +1093,16 @@ export default function SalesScreen() {
               marginBottom: 8,
             }}
           >
-            {tx("Buyer total due (Khata)", "Buyer total baqi (Khata)")}: Rs.{" "}
-            {summarizeSales(
-              sales.filter(
-                (s) =>
-                  String(s.buyerName || "").toLowerCase() ===
-                  String(payBuyerName || "").toLowerCase(),
-              ),
-            ).receivables.toLocaleString()}
+            {tx("Balance due", "Baqaya")}: Rs.{" "}
+            {(payBalanceDue ??
+              summarizeSales(
+                sales.filter(
+                  (s) =>
+                    String(s.buyerName || "").toLowerCase() ===
+                    String(payBuyerName || "").toLowerCase(),
+                ),
+              ).receivables
+            ).toLocaleString()}
           </Text>
 
           <Input
@@ -766,10 +1142,48 @@ export default function SalesScreen() {
           marginVertical: 8,
         }}
       >
-        Recent Catching Lots & Invoices ({sales.length})
+        Recent Catching Lots & Invoices ({filteredSales.length}
+        {filteredSales.length !== sales.length ? ` / ${sales.length}` : ""})
       </Text>
 
-      {sales.map((sale) => (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 4 }}>
+        {(["all", "pending", "partial", "paid"] as const).map((f) => (
+          <TouchableOpacity
+            key={f}
+            onPress={() => setStatusFilter(f)}
+            style={[
+              styles.chip,
+              {
+                backgroundColor:
+                  statusFilter === f ? colors.primary : colors.surface,
+                borderColor:
+                  statusFilter === f ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                color: statusFilter === f ? colors.white : colors.text,
+                fontSize: 12,
+                fontWeight: "600",
+                textTransform: "capitalize",
+              }}
+            >
+              {f}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {filteredSales.length === 0 ? (
+        <Text style={{ color: colors.textMuted, marginVertical: 8 }}>
+          {sales.length === 0
+            ? tx("Abhi koi catching lot nahi", "Abhi koi catching lot nahi")
+            : tx("Search/filter se koi lot nahi mila", "Search/filter se koi lot nahi mila")}
+        </Text>
+      ) : null}
+
+      {filteredSales.map((sale) => (
         <Card key={sale._id} elevated style={{ marginVertical: 6 }}>
           <View
             style={{
@@ -890,8 +1304,9 @@ export default function SalesScreen() {
                   variant="outline"
                   size="sm"
                   onPress={() => {
-                    setPaymentSaleId(sale._id);
+                    setPaymentSaleId(sale._id || sale.id);
                     setPayBuyerName(sale.buyerName);
+                    setPayBalanceDue(Number(sale.balanceAmount) || 0);
                     setPayAmount(sale.balanceAmount.toString());
                     setShowPaymentModal(true);
                   }}

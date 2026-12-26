@@ -77,8 +77,8 @@ export default function ShedFeedStockScreen() {
         }}
       >
         {tx(
-          "Per shed: issued − used = estimated bags remaining (current flock).",
-          "Har shed: issue − use = baqi bags (current flock).",
+          "Current flock (placement to today): Opening + Received - Used - Out = Remaining",
+          "Current flock (placement to today): Opening + Received - Used - Out = Remaining",
         )}
       </Text>
 
@@ -89,9 +89,18 @@ export default function ShedFeedStockScreen() {
       ) : null}
 
       {rows.map((s) => {
-        const remaining = s.estimatedRemainingBags;
-        const low = Number(remaining) < 20;
-        const types = Object.entries(s.byFeedType || {}) as [string, number][];
+        const hasFlock = Boolean(s.currentBatchId);
+        // New contract fields, with aliases as old-backend fallback.
+        const opening = Number(s.openingBags ?? 0);
+        const received = Number(
+          s.receivedBags ?? s.receivedOnShed ?? s.issuedBags ?? 0,
+        );
+        const used = Number(s.usedBags ?? 0);
+        const out = Number(s.transferredOutBags ?? s.transferredOut ?? 0);
+        const remaining = Number(
+          s.remainingBags ?? s.estimatedRemainingBags ?? opening + received - used - out,
+        );
+        const low = hasFlock && remaining < 20;
 
         return (
           <Card
@@ -118,7 +127,12 @@ export default function ShedFeedStockScreen() {
                 </Text>
                 <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
                   #{s.shedNumber} · {s.status}
-                  {s.currentBatchId ? " · active flock" : " · no flock"}
+                  {hasFlock
+                    ? " · active flock"
+                    : tx(" · no flock — 0 bags", " · flock nahi — 0 bags")}
+                  {s.period?.from
+                    ? `\n${s.period.from} → ${s.period.to || tx("today", "aaj")}`
+                    : ""}
                 </Text>
               </View>
               <View
@@ -145,48 +159,53 @@ export default function ShedFeedStockScreen() {
 
             <View style={styles.grid}>
               <Metric
-                label={tx("Issued", "Issue")}
-                value={fmt(s.issuedBags)}
+                label={tx("Opening (flock start)", "Opening (flock start)")}
+                value={fmt(opening)}
+                colors={colors}
+              />
+              <Metric
+                label={tx(
+                  "Received (dispatch/stock-in)",
+                  "Received (dispatch/stock-in)",
+                )}
+                value={fmt(received)}
                 colors={colors}
               />
               <Metric
                 label={tx("Used", "Use")}
-                value={fmt(s.usedBags)}
-                colors={colors}
-              />
-              <Metric
-                label={tx("Received", "Receive")}
-                value={fmt(s.receivedOnShed)}
+                value={fmt(used)}
                 colors={colors}
               />
               <Metric
                 label={tx("Out", "Transfer out")}
-                value={fmt(s.transferredOut)}
+                value={fmt(out)}
                 colors={colors}
               />
             </View>
 
-            {types.length > 0 ? (
-              <View style={{ marginTop: 10 }}>
-                <Text
-                  style={{
-                    color: colors.textMuted,
-                    fontSize: 11,
-                    fontWeight: "700",
-                    marginBottom: 4,
-                  }}
-                >
-                  {tx("By feed type (issued)", "Feed type (issued)")}
-                </Text>
-                {types.map(([ft, bags]) => (
-                  <Text
-                    key={ft}
-                    style={{ color: colors.text, fontSize: 13, marginTop: 2 }}
-                  >
-                    {ft}: {fmt(bags)} bags
-                  </Text>
-                ))}
-              </View>
+            {s.issuedBags != null || s.workerReceivedBags != null ? (
+              <Text
+                style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
+              >
+                Dispatch {fmt(s.issuedBags ?? 0)} · Worker Stock IN{" "}
+                {fmt(s.workerReceivedBags ?? 0)}{" "}
+                {tx(
+                  "(same bags counted once)",
+                  "(wohii bags, ek dafa count)",
+                )}
+              </Text>
+            ) : null}
+
+            {s.today ? (
+              <Text
+                style={{ color: colors.textSecondary, fontSize: 12, marginTop: 4 }}
+              >
+                {tx("Today", "Aaj")}: SF Open {fmt(s.today.sfOpen ?? 0)} ·
+                Stock IN {fmt(s.today.stockInBags ?? 0)} · Used{" "}
+                {fmt(s.today.usedBags ?? 0)} · Out{" "}
+                {fmt(s.today.transferredOutBags ?? 0)} · SF Close{" "}
+                {fmt(s.today.sfClose ?? 0)}
+              </Text>
             ) : null}
 
             {s.latestRecordDate ? (

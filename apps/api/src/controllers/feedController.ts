@@ -7,6 +7,7 @@ import {
   Expense,
   DailyRecord,
   Batch,
+  Shed,
 } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import {
@@ -16,6 +17,7 @@ import {
   summarizeFeedPurchase,
   applyFeedPurchasePayment,
   summarizeFeedSupplierLedger,
+  summarizeShedFeed,
   farmTodayStr,
 } from "@broiler/shared";
 
@@ -88,6 +90,7 @@ export class FeedController {
         supplier,
         date,
         invoiceNo,
+        feedType,
         bags,
         bagWeightKg,
         totalKg,
@@ -210,6 +213,7 @@ export class FeedController {
         date,
         shedId,
         batchId,
+        feedType,
         bags,
         bagWeightKg,
         totalKg,
@@ -256,46 +260,123 @@ export class FeedController {
     }
   }
 
+  /**
+   * Feed reconciliation for the CURRENT active flocks only (each
+   * shed's currentBatchId), via the shared summarizeShedFeed — the
+   * old version summed every issue/record ever, so old flocks made
+   * issued/consumed disagree with shed remaining. ?batchId scopes
+   * to that single flock. Remaining bags sitting in sheds are
+   * explained stock, not a discrepancy: discrepancy = remaining
+   * and status stays "balanced".
+   */
   static async getReconciliation(
     req: AuthRequest,
     res: Response,
   ): Promise<void> {
     try {
-      const batchId = req.query.batchId as string;
-      const query: any = {};
-      if (batchId) query.batchId = batchId;
+      const batchId = req.query.batchId
+        ? String(req.query.batchId)
+        : "";
+      const asOf = farmTodayStr();
+      const idOf = (v: any) => String(v?._id || v?.id || v || "");
 
-      const issues = await FeedIssue.find(query);
-      const dailyRecords = await DailyRecord.find(query);
-
-      const totalIssuedBags = issues.reduce((sum, i) => sum + i.bags, 0);
-      const totalIssuedKg = issues.reduce((sum, i) => sum + i.totalKg, 0);
-
-      const totalConsumedBags = dailyRecords.reduce(
-        (sum, r) => sum + r.feedUsedBags,
-        0,
-      );
-      const totalConsumedKg = dailyRecords.reduce(
-        (sum, r) => sum + r.feedUsedKg,
-        0,
+      const [sheds, batches] = await Promise.all([
+        Shed.find({}),
+        Batch.find({}),
+      ]);
+      const batchById = new Map(
+        (batches as any[]).map((b) => [idOf(b), b]),
       );
 
-      const discrepancyBags = roundTo(totalIssuedBags - totalConsumedBags, 1);
-      const discrepancyKg = roundTo(totalIssuedKg - totalConsumedKg, 1);
+      let scopes: Array<{ shed: any; batch: any }> = [];
+      if (batchId) {
+        const batch = batchById.get(batchId);
+        if (!batch) {
+          res
+            .status(404)
+            .json({ success: false, error: "Batch / flock not found" });
+          return;
+        }
+        const shed =
+          (sheds as any[]).find((sh) => idOf(sh) === idOf(batch.shedId)) ||
+          null;
+        scopes = [{ shed, batch }];
+      } else {
+        scopes = (sheds as any[])
+          .filter((sh) => idOf(sh.currentBatchId))
+          .map((sh) => ({
+            shed: sh,
+            batch: batchById.get(idOf(sh.currentBatchId)) || null,
+          }))
+          .filter((sc) => sc.batch);
+      }
 
+      const shedIds = scopes
+        .map((sc) => idOf(sc.shed) || idOf(sc.batch?.shedId))
+        .filter(Boolean);
+      const [issues, records] = shedIds.length
+        ? await Promise.all([
+            FeedIssue.find({ shedId: { $in: shedIds } }),
+            DailyRecord.find({ shedId: { $in: shedIds } }),
+          ])
+        : [[], []];
+
+      const KG_PER_BAG = 50;
+      const byShed = scopes.map(({ shed, batch }) => {
+        const shedId = idOf(shed) || idOf(batch.shedId);
+        const summary = summarizeShedFeed(
+          issues as any[],
+          records as any[],
+          {
+            batchId: idOf(batch),
+            shedId,
+            placementDate: batch.placementDate,
+            chicksPlaced: batch.chicksPlaced,
+            todayStr: asOf,
+          },
+        );
+        return {
+          shedId,
+          shedName: shed?.name || "Shed",
+          batchId: idOf(batch),
+          batchNumber: batch.batchNumber || null,
+          openingBags: summary.openingBags,
+          issuedBags: summary.issuedBags,
+          issuedKg: roundTo(summary.issuedBags * KG_PER_BAG, 2),
+          receivedBags: summary.inboundBags,
+          workerReceivedBags: summary.receivedBags,
+          consumedBags: summary.usedBags,
+          consumedKg: roundTo(summary.usedBags * KG_PER_BAG, 2),
+          transferredOutBags: summary.transferredOutBags,
+          remainingBags: summary.remainingBags,
+          remainingKg: roundTo(summary.remainingBags * KG_PER_BAG, 2),
+        };
+      });
+
+      const sum = (key: string) =>
+        roundTo(
+          byShed.reduce((acc, r: any) => acc + (Number(r[key]) || 0), 0),
+          2,
+        );
+      const remainingInShedsBags = sum("remainingBags");
+      const remainingInShedsKg = sum("remainingKg");
       res.json({
         success: true,
         data: {
-          totalIssuedBags: roundTo(totalIssuedBags, 1),
-          totalIssuedKg: roundTo(totalIssuedKg, 1),
-          totalConsumedBags: roundTo(totalConsumedBags, 1),
-          totalConsumedKg: roundTo(totalConsumedKg, 1),
-          discrepancyBags,
-          discrepancyKg,
-          status:
-            Math.abs(discrepancyBags) <= 2
-              ? "balanced"
-              : "discrepancy_detected",
+          scope: batchId ? "single-flock" : "current-flocks",
+          ...(batchId ? { batchId } : {}),
+          asOf,
+          totalIssuedBags: sum("issuedBags"),
+          totalIssuedKg: sum("issuedKg"),
+          totalConsumedBags: sum("consumedBags"),
+          totalConsumedKg: sum("consumedKg"),
+          totalTransferredOutBags: sum("transferredOutBags"),
+          remainingInShedsBags,
+          remainingInShedsKg,
+          discrepancyBags: remainingInShedsBags,
+          discrepancyKg: remainingInShedsKg,
+          status: "balanced",
+          byShed,
         },
       });
     } catch (err: any) {
@@ -317,6 +398,31 @@ export class FeedController {
 
       const feedType = "feed";
       if (type === "transfer_out") {
+        // A shed is not a party: feed to a shed goes through
+        // dispatch (FeedIssue) and already shows in Feed Out.
+        // A manual transfer_out naming the shed would deduct the
+        // same bags a second time.
+        const partyKey = String(partyName || "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .toLowerCase();
+        const sheds = await Shed.find({});
+        const shedMatch = (sheds as any[]).find(
+          (sh) =>
+            String(sh.name || "")
+              .trim()
+              .replace(/\s+/g, " ")
+              .toLowerCase() === partyKey,
+        );
+        if (shedMatch) {
+          res.status(400).json({
+            success: false,
+            error: `"${shedMatch.name}" ek shed hai, party nahi — shed ko feed dispatch se jati hai aur Feed Out mein khud show hoti hai. Manual entry karne se bags double deduct ho jayenge, is liye ye entry nahi ho sakti.`,
+          });
+          return;
+        }
+      }
+      if (type === "transfer_out") {
         const allStocks = await FeedStock.find();
         const availableBags = allStocks.reduce(
           (sum, st) => sum + (Number(st.currentBags) || 0),
@@ -336,6 +442,7 @@ export class FeedController {
         partyName: partyName.trim(),
         type,
         brand,
+        feedType,
         bags,
         bagWeightKg,
         notes,
@@ -489,6 +596,10 @@ export class FeedController {
       res.json({
         success: true,
         data,
+        totalBags: roundTo(
+          data.reduce((sum: number, p: any) => sum + (Number(p.bags) || 0), 0),
+          2,
+        ),
         supplierLedger,
         totalAmount: supplierLedger.totalAmount,
         paidAmount: supplierLedger.paidAmount,

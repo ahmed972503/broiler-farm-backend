@@ -340,32 +340,47 @@ export function buildKharchaRunningTotals(
   return { rows, grandTotal: running };
 }
 
-/** Medicine stock = received − out (by medicine name, case-insensitive). */
+/**
+ * Medicine stock = received − out, keyed by name|unit (both trimmed /
+ * lowercased): the same medicine in litres and in bottles is two
+ * stocks and must never merge into one balance.
+ */
 export function calculateMedicineSheetStock(
-  receives: Array<{ medicineName: string; quantity: number }>,
-  outs: Array<{ medicineName: string; quantity: number }>,
-): Array<{ medicineName: string; received: number; out: number; balance: number }> {
+  receives: Array<{ medicineName: string; quantity: number; unit?: string }>,
+  outs: Array<{ medicineName: string; quantity: number; unit?: string }>,
+): Array<{
+  medicineName: string;
+  unit: string;
+  received: number;
+  out: number;
+  balance: number;
+}> {
   const map = new Map<
     string,
-    { medicineName: string; received: number; out: number }
+    { medicineName: string; unit: string; received: number; out: number }
   >();
-  const keyOf = (n: string) => n.trim().toLowerCase();
-  for (const r of receives) {
-    const k = keyOf(r.medicineName || "");
-    if (!k) continue;
+  const keyOf = (n: string, u?: string) =>
+    `${String(n || "").trim().toLowerCase()}|${String(u || "").trim().toLowerCase()}`;
+  for (const r of receives || []) {
+    const name = String(r.medicineName || "").trim();
+    if (!name) continue;
+    const k = keyOf(name, r.unit);
     const cur = map.get(k) || {
-      medicineName: r.medicineName.trim(),
+      medicineName: name,
+      unit: String(r.unit || "").trim(),
       received: 0,
       out: 0,
     };
     cur.received += Number(r.quantity) || 0;
     map.set(k, cur);
   }
-  for (const o of outs) {
-    const k = keyOf(o.medicineName || "");
-    if (!k) continue;
+  for (const o of outs || []) {
+    const name = String(o.medicineName || "").trim();
+    if (!name) continue;
+    const k = keyOf(name, o.unit);
     const cur = map.get(k) || {
-      medicineName: o.medicineName.trim(),
+      medicineName: name,
+      unit: String(o.unit || "").trim(),
       received: 0,
       out: 0,
     };
@@ -374,10 +389,147 @@ export function calculateMedicineSheetStock(
   }
   return Array.from(map.values()).map((v) => ({
     medicineName: v.medicineName,
+    unit: v.unit,
     received: roundTo(v.received, 3),
     out: roundTo(v.out, 3),
     balance: roundTo(v.received - v.out, 3),
   }));
+}
+
+/** Canonical buyer identity key: trim, collapse inner spaces, lowercase. */
+export function normalizeBuyerName(name: any): string {
+  return String(name || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+export interface BuyerBalanceRow {
+  id?: string;
+  buyerName: string;
+  buyerPhone: string;
+  totalBilled: number;
+  totalPaid: number;
+  /** billed − paid: what the buyer still owes the farm. */
+  balanceDue: number;
+  /** paid − billed (khata sign: negative = buyer owes farm). */
+  balance: number;
+  owedToFarm: number;
+  lotsCount: number;
+}
+
+/**
+ * THE buyer balances: union of the buyers list (zero-row buyers with
+ * no sale/payment yet still appear), sales (billed) and payments
+ * (paid), merged by normalized name so "Ali  Raza" / "ali raza" are
+ * one buyer on every screen.
+ */
+export function summarizeBuyers(
+  buyers: any[] = [],
+  sales: any[] = [],
+  payments: any[] = [],
+): BuyerBalanceRow[] {
+  const map = new Map<
+    string,
+    {
+      id?: string;
+      buyerName: string;
+      buyerPhone: string;
+      totalBilled: number;
+      totalPaid: number;
+      lotsCount: number;
+    }
+  >();
+  const ensure = (nameRaw: any, phoneRaw?: any, idRaw?: any) => {
+    const key = normalizeBuyerName(nameRaw);
+    if (!key) return null;
+    let cur = map.get(key);
+    if (!cur) {
+      cur = {
+        buyerName: String(nameRaw || "").trim().replace(/\s+/g, " "),
+        buyerPhone: String(phoneRaw || "").trim(),
+        totalBilled: 0,
+        totalPaid: 0,
+        lotsCount: 0,
+      };
+      const id = String(idRaw?._id || idRaw?.id || idRaw || "").trim();
+      if (id) cur.id = id;
+      map.set(key, cur);
+    } else {
+      if (!cur.id) {
+        const id = String(idRaw?._id || idRaw?.id || idRaw || "").trim();
+        if (id) cur.id = id;
+      }
+      if (!cur.buyerPhone && phoneRaw) {
+        cur.buyerPhone = String(phoneRaw).trim();
+      }
+    }
+    return cur;
+  };
+  for (const b of buyers || []) {
+    ensure(b?.buyerName ?? b?.name, b?.buyerPhone ?? b?.phone, b);
+  }
+  for (const s of sales || []) {
+    const cur = ensure(s?.buyerName, s?.buyerPhone);
+    if (!cur) continue;
+    cur.totalBilled += Number(s?.totalAmount) || 0;
+    cur.lotsCount += 1;
+  }
+  for (const p of payments || []) {
+    const cur = ensure(p?.buyerName, p?.buyerPhone);
+    if (!cur) continue;
+    cur.totalPaid += Number(p?.amount) || 0;
+  }
+  return Array.from(map.values())
+    .map((b) => {
+      const totalBilled = roundTo(b.totalBilled, 2);
+      const totalPaid = roundTo(b.totalPaid, 2);
+      const balanceDue = roundTo(totalBilled - totalPaid, 2);
+      return {
+        ...(b.id ? { id: b.id } : {}),
+        buyerName: b.buyerName,
+        buyerPhone: b.buyerPhone,
+        totalBilled,
+        totalPaid,
+        balanceDue,
+        balance: roundTo(totalPaid - totalBilled, 2),
+        owedToFarm: balanceDue,
+        lotsCount: b.lotsCount,
+      };
+    })
+    .sort((a, b) => a.buyerName.localeCompare(b.buyerName));
+}
+
+/**
+ * THE flock P&L cost split. Chick cost is already an auto Expense
+ * (category chicks) inside categorizedExpenses, so only the part not
+ * present as a chick expense (chickMissing, legacy flocks) is added —
+ * adding full chickCost again double-counts. A closed flock's stored
+ * close total wins when present. otherExpenses is the remainder
+ * after blank kharcha + chick cost, deliberately unclamped so a
+ * negative remainder stays visible instead of hiding as 0.
+ */
+export function calculateFlockPnLCost(params: {
+  blankKharcha?: number | null;
+  categorizedExpenses?: number | null;
+  chickExpense?: number | null;
+  chickCost?: number | null;
+  closeTotalCost?: number | null;
+}): { chickMissing: number; otherExpenses: number; totalCost: number } {
+  const blankKharcha = Number(params?.blankKharcha) || 0;
+  const categorizedExpenses = Number(params?.categorizedExpenses) || 0;
+  const chickExpense = Number(params?.chickExpense) || 0;
+  const chickCost = Number(params?.chickCost) || 0;
+  const chickMissing = Math.max(0, chickCost - chickExpense);
+  const totalCost =
+    params?.closeTotalCost != null
+      ? Number(params.closeTotalCost) || 0
+      : blankKharcha + categorizedExpenses + chickMissing;
+  return {
+    chickMissing: roundTo(chickMissing, 2),
+    otherExpenses: roundTo(totalCost - blankKharcha - chickCost, 2),
+    totalCost: roundTo(totalCost, 2),
+  };
 }
 
 /**
@@ -1071,10 +1223,10 @@ export function summarizeShedFeed(
     return true;
   });
   const rows = summarizeFlock(records || [], w).records;
-  const usedOf = (r: any) =>
-    Number(r?.feedUsedBags) ||
-    (Number(r?.feedUsedDayShiftBags) || 0) +
-      (Number(r?.feedUsedNightShiftBags) || 0);
+  // Canonical day feed: day+night shifts win (recordFeedBags). The
+  // stored 24h/total alias must never override the shifts — a stale
+  // feedUsedBags once hid the real shift usage from remaining stock.
+  const usedOf = (r: any) => recordFeedBags(r);
   const issuedBags = issueRows.reduce((s, i) => s + (Number(i.bags) || 0), 0);
   const receivedBags = rows.reduce(
     (s, r) => s + (Number(r.feedReceivedBags) || 0),
@@ -1132,6 +1284,7 @@ export function summarizeShedFeed(
     totalInBags: roundTo((Number(openingBags) || 0) + inboundBags, 2),
     totalOutBags: roundTo(usedBags + transferredOutBags, 2),
     availableBags: roundTo(remainingBags, 2),
+    openingBags: roundTo(Number(openingBags) || 0, 2),
     issuedBags: roundTo(issuedBags, 2),
     receivedBags: roundTo(receivedBags, 2),
     inboundBags: roundTo(inboundBags, 2),
@@ -1201,11 +1354,7 @@ export function feedStockForDate(
   // no entry yet): opening is the last ledger close before it.
   const prev = [...ledger].reverse().find((l) => l.date < dateKey);
   const sfOpen = prev ? prev.sfClose : 0;
-  const usedBags = candidate
-    ? Number(candidate.feedUsedBags) ||
-      (Number(candidate.feedUsedDayShiftBags) || 0) +
-        (Number(candidate.feedUsedNightShiftBags) || 0)
-    : 0;
+  const usedBags = candidate ? recordFeedBags(candidate) : 0;
   const transferredOutBags = Number(candidate?.feedTransferredOutBags) || 0;
   return {
     date: dateKey,
