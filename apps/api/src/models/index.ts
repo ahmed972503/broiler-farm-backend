@@ -1134,6 +1134,8 @@ export interface IMedicineReceive extends Document {
   receivedBy?: string;
   signed?: boolean;
   notes?: string;
+  /** Linked farm expense posted when this receive is recorded. */
+  expenseId?: string | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -1150,6 +1152,7 @@ const MedicineReceiveSchema = new Schema<IMedicineReceive>(
     receivedBy: { type: String, default: "" },
     signed: { type: Boolean, default: false },
     notes: { type: String, default: "" },
+    expenseId: { type: String, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true },

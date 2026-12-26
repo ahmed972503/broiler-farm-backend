@@ -469,6 +469,12 @@ export async function apiFetch<T = any>(
           invalidateApiCache("/api/dashboard");
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/reports");
+        } else if (normPath.includes("/sheets")) {
+          invalidateApiCache("/api/sheets");
+          invalidateApiCache("/api/expenses");
+          invalidateApiCache("/api/dashboard");
+          invalidateApiCache("/api/batches");
+          invalidateApiCache("/api/reports");
         } else if (normPath.includes("/batches")) {
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/sheds");

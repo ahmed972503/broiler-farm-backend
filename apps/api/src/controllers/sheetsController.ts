@@ -27,6 +27,11 @@ import { FeedController } from "./feedController";
 import { recalculateBuyerSaleBalances } from "./saleController";
 import { getPostgresPool } from "../config/postgres";
 import { ensureJsonbTable } from "../config/neonModel";
+import {
+  backfillMedicineReceiveExpenses,
+  deleteMedicineReceiveExpense,
+  ensureMedicineReceiveExpense,
+} from "../services/medicineReceiveExpense";
 
 function idOf(v: any): string {
   if (!v) return "";
@@ -231,6 +236,7 @@ export class SheetsController {
     res: Response,
   ): Promise<void> {
     try {
+      await backfillMedicineReceiveExpenses(req.user?._id);
       const data = await MedicineReceive.find({}).sort({ date: -1 });
       res.json({ success: true, data });
     } catch (err: any) {
@@ -247,14 +253,16 @@ export class SheetsController {
         ...req.body,
         createdBy: req.user!._id,
       });
+      await ensureMedicineReceiveExpense(row, req.user!._id);
+      const saved = (await MedicineReceive.findById(row._id)) || row;
       logAuditEvent({
         entityType: "MedicineReceive",
         entityId: row._id.toString(),
         action: "CREATE",
         performedBy: req.user!._id,
-        newState: row.toObject(),
+        newState: saved.toObject ? saved.toObject() : saved,
       });
-      res.status(201).json({ success: true, data: row });
+      res.status(201).json({ success: true, data: saved });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -265,11 +273,13 @@ export class SheetsController {
     res: Response,
   ): Promise<void> {
     try {
-      const row = await MedicineReceive.findByIdAndDelete(req.params.id);
+      const row = await MedicineReceive.findById(req.params.id);
       if (!row) {
         res.status(404).json({ success: false, error: "Not found" });
         return;
       }
+      await deleteMedicineReceiveExpense(row);
+      await MedicineReceive.findByIdAndDelete(req.params.id);
       res.json({ success: true, message: "Deleted" });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });

@@ -3,10 +3,16 @@ import { Expense, DailyKharchaEntry } from "../models";
 import { sumExpenses } from "@broiler/shared";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
+import { backfillMedicineReceiveExpenses } from "../services/medicineReceiveExpense";
 
 export class ExpenseController {
   static async getExpenses(req: AuthRequest, res: Response): Promise<void> {
     try {
+      try {
+        await backfillMedicineReceiveExpenses(req.user?._id);
+      } catch (backfillErr) {
+        console.error("Medicine receive expense backfill failed", backfillErr);
+      }
       const query: any = {};
       if (req.query.batchId) query.batchId = req.query.batchId;
       if (req.query.category) query.category = req.query.category;

@@ -201,8 +201,8 @@ export default function MedicineSheetsScreen() {
         }}
       >
         {tx(
-          "Separate from daily water-medicine sheet — stock only.",
-          "Rozana peene wali dawai alag hai — yeh stock sheets hain.",
+          "Separate from daily water-medicine sheet. Receive amount posts to Expenses.",
+          "Rozana peene wali dawai alag hai. Receive ki raqam Expenses mein jati hai.",
         )}
       </Text>
 

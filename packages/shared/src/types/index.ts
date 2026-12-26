@@ -387,6 +387,7 @@ export interface MedicineReceive {
   receivedBy?: string;
   signed?: boolean;
   notes?: string;
+  expenseId?: string | null;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;

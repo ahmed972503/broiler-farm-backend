@@ -349,6 +349,37 @@ describe("Comprehensive End-to-End API Integration & RBAC Tests", () => {
         .set("Authorization", `Bearer ${workerToken}`);
       expect(res.status).toBe(403);
     });
+
+    it("POST /api/sheets/medicine-receive also posts a Medicine expense", async () => {
+      const today = new Date().toISOString().split("T")[0];
+      const receive = await request(app)
+        .post("/api/sheets/medicine-receive")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({
+          date: today,
+          supplier: "Ahmed",
+          medicineName: "BioZyme",
+          quantity: 10,
+          unit: "Packs",
+          amount: 10000,
+          receivedBy: "Ali",
+        });
+      expect(receive.status).toBe(201);
+      expect(receive.body.data.medicineName).toBe("BioZyme");
+
+      const expenses = await request(app)
+        .get("/api/expenses")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(expenses.status).toBe(200);
+      const posted = (expenses.body.data || []).find(
+        (e: any) =>
+          e.category === "medicine" &&
+          Number(e.amount) === 10000 &&
+          String(e.description || "").includes("BioZyme"),
+      );
+      expect(posted).toBeTruthy();
+      expect(posted.paidTo).toBe("Ahmed");
+    });
   });
 
   // 9. Sales, Buyers & RBAC
