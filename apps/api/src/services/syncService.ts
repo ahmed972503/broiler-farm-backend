@@ -13,6 +13,7 @@ import {
   Batch,
   Sale,
   Shed,
+  DailyKharchaEntry,
 } from "../models";
 import {
   SyncPacketInput,
@@ -62,7 +63,34 @@ export class SyncService {
 
         let serverId: string | undefined;
 
-        switch (item.entityType) {
+        // DELETE for every entity except DAILY_RECORD (which has
+        // its own cascade below): previously these fell through to
+        // create/update handlers — an EXPENSE delete failed amount
+        // validation and a SALE delete created a sale — so the
+        // offline queue never cleared. Delete is idempotent: a
+        // missing row is already deleted, resolve as synced.
+        if (item.action === "DELETE" && item.entityType !== "DAILY_RECORD") {
+          const deleteModels: Record<string, any> = {
+            WEIGHT_RECORD: WeightRecord,
+            VACCINATION_TASK: VaccinationTask,
+            MEDICINE_RECORD: MedicineRecord,
+            DAILY_MEDICINE: DailyMedicineSheet,
+            FEED_ISSUE: FeedIssue,
+            FEED_TRANSFER: FeedTransfer,
+            EXPENSE: Expense,
+            ATTENDANCE: Attendance,
+            SALE: Sale,
+            KHARCHA: DailyKharchaEntry,
+            DAILY_KHARCHA: DailyKharchaEntry,
+          };
+          const model = deleteModels[item.entityType];
+          if (!model) throw new Error(`Unsupported entity type: ${item.entityType}`);
+          const payload: any = item.payload || {};
+          const targetId =
+            payload.id || payload._id || payload.serverId || payload.taskId;
+          if (targetId) await model.findByIdAndDelete(String(targetId));
+          serverId = String(targetId || item.clientMutationId);
+        } else switch (item.entityType) {
           case "DAILY_RECORD": {
             serverId = await this.handleDailyRecordSync(item, userId);
             break;
@@ -233,6 +261,23 @@ export class SyncService {
               SyncService.dateKey(r.date) ===
               SyncService.dateKey(payload.date),
           ) || null;
+      }
+      if (!target && payload.date) {
+        // Queued deletes may carry only {id: localId, date}: fall
+        // back to the unique row on that calendar date (scoped by
+        // batch/shed when present). Ambiguous => delete nothing.
+        const all = (await DailyRecord.find(
+          payload.batchId
+            ? { batchId: payload.batchId }
+            : payload.shedId
+              ? { shedId: payload.shedId }
+              : {},
+        )) as any[];
+        const matches = all.filter(
+          (r) =>
+            SyncService.dateKey(r.date) === SyncService.dateKey(payload.date),
+        );
+        if (matches.length === 1) target = matches[0];
       }
       if (!target) return String(targetId || payload.date || "deleted");
       const deletedId = String(target._id || target.id);

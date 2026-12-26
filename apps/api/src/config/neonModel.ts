@@ -494,6 +494,7 @@ export class NeonQuery<T = any> implements PromiseLike<T> {
   private limitNum: number = 0;
   private skipNum: number = 0;
   private populateList: Array<{ path: string; select?: string }> = [];
+  private execPromise: Promise<any> | null = null;
 
   constructor(tableName: string, filter: any = {}, isSingle: boolean = false) {
     this.tableName = tableName;
@@ -529,7 +530,15 @@ export class NeonQuery<T = any> implements PromiseLike<T> {
     return this;
   }
 
-  async exec(): Promise<any> {
+  exec(): Promise<any> {
+    // One execution per query, like a real Promise: then/catch/
+    // finally/await on the same findById(...) must not each re-run
+    // the SQL (and a .catch chain must exist — it does, below).
+    if (!this.execPromise) this.execPromise = this.runExec();
+    return this.execPromise;
+  }
+
+  private async runExec(): Promise<any> {
     const p = getPostgresPool();
     if (!p) {
       return this.isSingle ? null : [];

@@ -32,55 +32,221 @@ import {
   calculateStaffWage,
   TARGET_WEIGHTS_BY_DAY,
   WeeklyFlockSummaryRow,
+  recordDateKey,
 } from "@broiler/shared";
 import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, farmTodayStr } from "../utils/flockRecords";
 
+
+/** Invalid/unknown report id: controllers map this to 404 JSON, never 500. */
+export class ReportNotFoundError extends Error {
+  statusCode = 404;
+  constructor(message = "Batch not found") {
+    super(message);
+    this.name = "ReportNotFoundError";
+  }
+}
+
+const idOf = (v: any): string => String(v?.id || v?._id || v || "").trim();
+
+/**
+ * Strict batchId scope for money/weight rows (P&L ledger, sales,
+ * kharcha): a row carrying another flock's batchId NEVER belongs to
+ * this flock's report, and a row with no batchId is not silently
+ * adopted either. (Daily records are different: legacy/stale-id rows
+ * go through shared summarizeFlock/filterFlockRecords below.)
+ */
+export function strictBatchRows<T>(rows: T[], batchId: string): T[] {
+  return (rows || []).filter((r: any) => idOf(r?.batchId) === String(batchId));
+}
+
+/** One day's feed in bags, whatever fields the row was saved with. */
+export function recordFeedBags(r: any, bagWeightKg = 50): number {
+  const direct =
+    Number(r?.feedUsed24hBags) ||
+    Number(r?.feedUsedBags) ||
+    (Number(r?.feedUsedDayShiftBags) || 0) +
+      (Number(r?.feedUsedNightShiftBags) || 0);
+  if (direct > 0) return direct;
+  const kg = Number(r?.feedUsedKg) || 0;
+  return kg > 0 && bagWeightKg > 0 ? kg / bagWeightKg : 0;
+}
+
+interface FlockReportContext {
+  batch: any;
+  batchId: string;
+  shedId: string;
+  summary: ReturnType<typeof summarizeFlock>;
+  records: any[];
+  sales: any[];
+  totalBirdsSold: number;
+  /** Placement = Day 1; closed flocks stop at closedAt, active at farm today. */
+  elapsedDays: number;
+  endDateStr: string;
+}
+
 export class ReportService {
+
+  /**
+   * THE report flock scope, shared by batch P&L / daily register /
+   * weekly summary / HTML / CSV so they can never disagree:
+   * batch + shed daily rows through shared summarizeFlock (old-flock
+   * row dated before placement / opening above placed is excluded,
+   * one row per calendar day), sales strict by batchId. A CLOSED
+   * flock is stricter still: only its own batchId (or legacy no-id)
+   * rows and nothing after closedAt — the next flock in the same
+   * shed must not leak into the closed flock's P&L.
+   */
+  private static async flockContext(
+    batchId: string,
+  ): Promise<FlockReportContext> {
+    if (!batchId || !String(batchId).trim()) throw new ReportNotFoundError();
+    const batch: any = await Batch.findById(batchId).populate("shedId");
+    if (!batch) throw new ReportNotFoundError();
+    const bid = String(batch._id || batch.id || batchId);
+    const shedId = String(
+      batch.shedId?.id || batch.shedId?._id || batch.shedId || "",
+    );
+    const closed = String(batch.status || "") === "closed";
+    const endDateStr = closed
+      ? recordDateKey(batch.closedAt || batch.closeSummary?.closedAt) ||
+        farmTodayStr()
+      : farmTodayStr();
+    const [batchRecs, shedRecs, salesRaw] = await Promise.all([
+      DailyRecord.find({ batchId: bid }).sort({ date: 1 }),
+      shedId
+        ? DailyRecord.find({ shedId }).sort({ date: 1 })
+        : Promise.resolve([]),
+      Sale.find({ batchId: bid }).sort({ date: 1 }),
+    ]);
+    const sales = strictBatchRows(salesRaw as any[], bid);
+    const totalBirdsSold = sales.reduce(
+      (sum, s) => sum + (Number(s.birdsSold) || 0),
+      0,
+    );
+    let recs = [...(batchRecs as any[]), ...(shedRecs as any[])];
+    if (closed) {
+      recs = recs.filter((r) => {
+        const rb = idOf(r.batchId);
+        return !rb || rb === bid;
+      });
+    }
+    const summary = summarizeFlock(recs, {
+      batchId: bid,
+      shedId: shedId || undefined,
+      placementDate: batch.placementDate,
+      chicksPlaced: batch.chicksPlaced,
+      todayStr: endDateStr,
+      salesLiftedBirds: totalBirdsSold,
+    });
+    const elapsedDays =
+      flockDayNumber(batch.placementDate, endDateStr) ??
+      Math.max(1, summary.records.length);
+    return {
+      batch,
+      batchId: bid,
+      shedId,
+      summary,
+      records: summary.records,
+      sales,
+      totalBirdsSold,
+      elapsedDays,
+      endDateStr,
+    };
+  }
+
   /**
    * Generates comprehensive Batch Performance Report
    */
   static async getBatchReport(batchId: string) {
-    const batch = await Batch.findById(batchId).populate("shedId");
-    if (!batch) throw new Error("Batch not found");
-
-    const shedIdOfBatch = String(
-      (batch.shedId as any)?.id || (batch.shedId as any)?._id || batch.shedId || "",
-    );
-    const [batchRecs, shedRecs] = await Promise.all([
-      DailyRecord.find({ batchId }).sort({ date: 1 }),
-      shedIdOfBatch
-        ? DailyRecord.find({ shedId: shedIdOfBatch }).sort({ date: 1 })
-        : Promise.resolve([]),
+    const ctx = await this.flockContext(batchId);
+    const { batch, summary: flockSummary } = ctx;
+    const bid = ctx.batchId;
+    const [weightRaw, expensesRaw, kharchaRaw] = await Promise.all([
+      WeightRecord.find({ batchId: bid }).sort({ ageInDays: 1 }),
+      Expense.find({ batchId: bid }).sort({ date: 1 }),
+      DailyKharchaEntry.find({ batchId: bid }).sort({ date: 1 }),
     ]);
-    const weightRecords = await WeightRecord.find({ batchId }).sort({
-      ageInDays: 1,
-    });
-    const sales = await Sale.find({ batchId }).sort({ date: 1 });
-    const expenses = await Expense.find({ batchId }).sort({ date: 1 });
-    const kharcha = await DailyKharchaEntry.find({ batchId });
-
-    const totalBirdsSold = sales.reduce((sum, s) => sum + (Number(s.birdsSold) || 0), 0);
-    const flockSummary = summarizeFlock(
-      [...(batchRecs as any[]), ...(shedRecs as any[])],
-      {
-        batchId: String(batch._id || (batch as any).id || ""),
-        shedId: shedIdOfBatch || undefined,
-        placementDate: batch.placementDate,
-        chicksPlaced: batch.chicksPlaced,
-        todayStr: farmTodayStr(),
-        salesLiftedBirds: totalBirdsSold,
-      },
-    );
+    // Strict batchId scope: other flock rows never enter this P&L.
+    const weightRecords = strictBatchRows(weightRaw as any[], bid);
+    const expenseRows = strictBatchRows(expensesRaw as any[], bid);
+    const kharchaRows = strictBatchRows(kharchaRaw as any[], bid);
+    const sales = ctx.sales;
+    const totalBirdsSold = ctx.totalBirdsSold;
     const dailyRecords = flockSummary.records;
     const totalMortality = flockSummary.totalMortality;
     const totalCulls = flockSummary.totalCulls;
-    const totalFeedKg = flockSummary.totalFeedKg;
+    const totalFeedBags = roundTo(
+      dailyRecords.reduce((s, r) => s + recordFeedBags(r), 0),
+      2,
+    );
+    const totalFeedKg =
+      flockSummary.totalFeedKg > 0
+        ? flockSummary.totalFeedKg
+        : roundTo(totalFeedBags * 50, 2);
     const totalLiveWeightSoldKg = sales.reduce(
-      (sum, s) => sum + s.totalLiveWeightKg,
+      (sum, s) => sum + (Number(s.totalLiveWeightKg) || 0),
       0,
     );
     const totalSalesRevenue = summarizeSales(sales as any[]).revenue;
-    const totalBatchCost = sumExpenses(expenses as any[], kharcha as any[]);
+
+    // P&L expense ledger = admin expenses + daily kharcha (+ chick
+    // cost only for the part not already an expense row, same rule
+    // as sheets flock P&L). totalBatchCost IS the ledger sum, so the
+    // ledger on screen always adds up to the total.
+    const chickCost =
+      Number(batch.initialCost) ||
+      roundTo(
+        Number(batch.chicksPlaced || 0) * Number(batch.chickRate || 0),
+        2,
+      );
+    const chickExpenseTotal = expenseRows
+      .filter((e: any) => String(e.category || "").toLowerCase() === "chicks")
+      .reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0);
+    const chickMissing = roundTo(Math.max(0, chickCost - chickExpenseTotal), 2);
+    const expenseLedger: any[] = [
+      ...expenseRows.map((e: any) => ({
+        ...e,
+        id: idOf(e),
+        _id: idOf(e),
+        batchId: bid,
+        amount: Number(e.amount) || 0,
+        source: "expense",
+      })),
+      ...kharchaRows.map((k: any) => ({
+        ...k,
+        id: idOf(k),
+        _id: idOf(k),
+        batchId: bid,
+        category: k.category || "kharcha",
+        description: k.description || k.notes || "Daily kharcha",
+        amount: Number(k.amount) || 0,
+        source: "kharcha",
+      })),
+      ...(chickMissing > 0
+        ? [
+            {
+              id: `chick-cost-${bid}`,
+              _id: `chick-cost-${bid}`,
+              batchId: bid,
+              date: recordDateKey(batch.placementDate),
+              category: "chicks",
+              description: "Chick purchase cost",
+              amount: chickMissing,
+              source: "batch",
+            },
+          ]
+        : []),
+    ].sort((a, b) =>
+      String(a.date || "").localeCompare(String(b.date || "")),
+    );
+    const totalBatchCost = roundTo(
+      expenseLedger.reduce((s, e) => s + (Number(e.amount) || 0), 0),
+      2,
+    );
+    const kharchaTotal = roundTo(
+      kharchaRows.reduce((s: number, k: any) => s + (Number(k.amount) || 0), 0),
+      2,
+    );
 
     const birdsRemaining = flockSummary.liveBirds;
     const mortalityRate = calculateMortalityPercent(
@@ -93,7 +259,14 @@ export class ReportService {
       birdsRemaining,
       totalBirdsSold,
     );
-    const fcr = calculateFCR(totalFeedKg, totalLiveWeightSoldKg);
+    // One FCR definition everywhere: fcr === trueFcr (feed kg / live
+    // kg); farmMethodFcr is the separate legacy kg-per-bag metric.
+    const trueFcr = calculateTrueFCR(totalFeedKg, totalLiveWeightSoldKg, false);
+    const farmMethodFcr = calculateFarmMethodMetric(
+      totalLiveWeightSoldKg,
+      totalFeedBags,
+    );
+    const fcr = trueFcr;
     const costPerKg = calculateCostPerKg(totalBatchCost, totalLiveWeightSoldKg);
     const netProfit = calculateBatchProfit(totalSalesRevenue, totalBatchCost);
 
@@ -109,12 +282,7 @@ export class ReportService {
         supplier: batch.supplier,
         breed: batch.breed,
         chickRate: batch.chickRate,
-        initialCost:
-          Number(batch.initialCost) ||
-          roundTo(
-            Number(batch.chicksPlaced || 0) * Number(batch.chickRate || 0),
-            2,
-          ),
+        initialCost: chickCost,
         status: batch.status,
         closedAt: batch.closedAt,
         closeSummary: batch.closeSummary || null,
@@ -125,6 +293,7 @@ export class ReportService {
         mortalityRate,
         totalCulls,
         totalFeedKg: roundTo(totalFeedKg, 2),
+        totalFeedBags,
         totalBirdsSold,
         totalLiveWeightSoldKg: roundTo(totalLiveWeightSoldKg, 2),
         averageLiveWeightSoldKg:
@@ -132,13 +301,12 @@ export class ReportService {
             ? roundTo(totalLiveWeightSoldKg / totalBirdsSold, 3)
             : 0,
         fcr,
-        chickCost:
-          Number(batch.initialCost) ||
-          roundTo(
-            Number(batch.chicksPlaced || 0) * Number(batch.chickRate || 0),
-            2,
-          ),
-        totalBatchCost: roundTo(totalBatchCost, 2),
+        trueFcr,
+        farmMethodFcr,
+        chickCost,
+        kharchaTotal,
+        expenseLedgerTotal: totalBatchCost,
+        totalBatchCost,
         costPerKg,
         totalSalesRevenue: roundTo(totalSalesRevenue, 2),
         netProfit,
@@ -147,7 +315,10 @@ export class ReportService {
       dailyRecords,
       weightRecords,
       sales,
-      expenses,
+      // Ledger shown in P&L: expenses + kharcha (+ chick cost row).
+      expenses: expenseLedger,
+      expenseLedger,
+      kharcha: kharchaRows,
     };
   }
 
@@ -169,7 +340,10 @@ export class ReportService {
       const weights = await WeightRecord.find({ batchId: batch._id })
         .sort({ ageInDays: -1 })
         .limit(1);
-      const sales = await Sale.find({ batchId: batch._id });
+      const sales = strictBatchRows(
+        (await Sale.find({ batchId: batch._id })) as any[],
+        String(batch._id || (batch as any).id || ""),
+      );
 
       const sold = sales.reduce((sum, s) => sum + (Number(s.birdsSold) || 0), 0);
       const cmpSummary = summarizeFlock(
@@ -263,7 +437,10 @@ export class ReportService {
     if (batchId) query.batchId = batchId;
     if (startDate && endDate) query.date = { $gte: startDate, $lte: endDate };
 
-    const expenses = await Expense.find(query).sort({ date: -1 });
+    const expensesRaw = await Expense.find(query).sort({ date: -1 });
+    const expenses = batchId
+      ? strictBatchRows(expensesRaw as any[], String(batchId))
+      : expensesRaw;
 
     const byCategory: Record<string, number> = {};
     let totalExpense = 0;
@@ -395,67 +572,76 @@ export class ReportService {
     batch: any;
     weeks: WeeklyFlockSummaryRow[];
   }> {
-    const batch = await Batch.findById(batchId).populate("shedId");
-    if (!batch) throw new Error("Batch not found");
-
+    const ctx = await this.flockContext(batchId);
+    const { batch } = ctx;
     const settings = await FarmSettings.findOne();
     const bagWeightKg = settings?.defaultFeedBagWeightKg || 50.0;
-
-    const dailyRecords = await DailyRecord.find({ batchId }).sort({
-      ageInDays: 1,
-      date: 1,
-    });
-    const weightRecords = await WeightRecord.find({ batchId }).sort({
-      ageInDays: 1,
-    });
-    const sales = await Sale.find({ batchId });
-
-    const totalLiftedBirds = sales.reduce(
-      (sum, s) => sum + (s.birdsSold || 0),
-      0,
+    const dailyRecords = ctx.records;
+    const weightRecords = strictBatchRows(
+      (await WeightRecord.find({ batchId: ctx.batchId }).sort({
+        ageInDays: 1,
+      })) as any[],
+      ctx.batchId,
     );
+    const sales = ctx.sales;
+    const dayOf = (r: any): number =>
+      flockDayNumber(batch.placementDate, r.date) ??
+      (Number(r.ageInDays) || Number(r.dayNumber) || 0);
 
+    // Elapsed weeks only: a Day-5 flock has Week 1, never Weeks 2-6
+    // fabricated from the same first records. Closed flocks stop at
+    // their closing week.
+    const elapsedWeeks = Math.min(6, Math.max(0, Math.ceil(ctx.elapsedDays / 7)));
     const weeks: WeeklyFlockSummaryRow[] = [];
     let prevCumFeed = 0;
     let prevCumMort = 0;
 
-    for (let w = 1; w <= 6; w++) {
+    for (let w = 1; w <= elapsedWeeks; w++) {
       const endAge = w * 7;
-      // Records up to end of week
-      const recordsUpToWeek = dailyRecords.filter((r) => r.ageInDays <= endAge);
-      if (recordsUpToWeek.length === 0) continue;
-
+      const recordsUpToWeek = dailyRecords.filter((r) => dayOf(r) <= endAge);
       const currentCumFeed = recordsUpToWeek.reduce(
-        (sum, r) => sum + (r.feedUsed24hBags || r.feedUsedBags || 0),
+        (sum, r) => sum + recordFeedBags(r, bagWeightKg),
         0,
       );
       const currentCumMort = recordsUpToWeek.reduce(
-        (sum, r) => sum + (r.mortality24h || r.mortalityCount || 0),
+        (sum, r) => sum + recordMortality(r),
         0,
       );
-
-      // Find closest sample weight for this week
       const sampleWeight = weightRecords
-        .filter((wr) => wr.ageInDays <= endAge && wr.ageInDays >= endAge - 6)
+        .filter((wr: any) => {
+          const d =
+            flockDayNumber(batch.placementDate, wr.date) ??
+            Number(wr.ageInDays) ??
+            0;
+          return d <= endAge && d >= endAge - 6;
+        })
         .pop();
+      const ageDays = Math.min(endAge, ctx.elapsedDays);
       const avgWeightGrams =
         sampleWeight?.averageWeightGrams ||
+        TARGET_WEIGHTS_BY_DAY[ageDays] ||
         TARGET_WEIGHTS_BY_DAY[endAge] ||
         200;
+      // Birds lifted up to this week's end (not only in week 6).
+      const liftedUpToWeek = sales
+        .filter((s: any) => {
+          const d = flockDayNumber(batch.placementDate, s.date);
+          return d == null ? w === elapsedWeeks : d <= endAge;
+        })
+        .reduce((sum: number, s: any) => sum + (Number(s.birdsSold) || 0), 0);
 
       const row = calculateWeeklyFlockSummaryRow({
         weekNumber: w,
-        ageDays: endAge,
+        ageDays,
         totalChicksPlaced: batch.chicksPlaced,
         currentCumulativeFeedBags: currentCumFeed,
         previousCumulativeFeedBags: prevCumFeed,
         currentCumulativeMortality: currentCumMort,
         previousCumulativeMortality: prevCumMort,
         averageWeightGrams: avgWeightGrams,
-        totalLiftedBirds: w === 6 ? totalLiftedBirds : 0,
+        totalLiftedBirds: liftedUpToWeek,
         bagWeightKg,
       });
-
       weeks.push(row);
       prevCumFeed = currentCumFeed;
       prevCumMort = currentCumMort;
@@ -463,13 +649,15 @@ export class ReportService {
 
     return {
       batch: {
-        id: batch._id,
+        id: batch._id || batch.id,
         batchNumber: batch.batchNumber,
         shedName: (batch.shedId as any)?.name || "Shed",
         shedNumber: (batch.shedId as any)?.shedNumber || 1,
         chicksPlaced: batch.chicksPlaced,
         placementDate: batch.placementDate,
         expectedCloseDate: batch.expectedCloseDate,
+        status: batch.status,
+        closedAt: batch.closedAt,
       },
       weeks,
     };
@@ -479,30 +667,67 @@ export class ReportService {
    * JSON Daily Register for admin Reports UI (paper-register column order).
    */
   static async getDailyRegisterReport(batchId: string) {
-    const batch = await Batch.findById(batchId).populate("shedId");
-    if (!batch) throw new Error("Batch not found");
-
-    const dailyRecords = await DailyRecord.find({ batchId }).sort({
-      date: 1,
-      ageInDays: 1,
+    const ctx = await this.flockContext(batchId);
+    const { batch } = ctx;
+    // Cumulative columns are RECOMPUTED from the flock rows, never
+    // read from stored cumulativeMortality/cumulativeFeedBags (those
+    // were never maintained, so Cum. Mort showed 0). Opening/closing
+    // birds chain from placed - mortality - lifted (culls not
+    // deducted), agreeing with summarizeFlock totals.
+    let cumMort = 0;
+    let cumFeed = 0;
+    let cumLifted = 0;
+    let prevClosingFeed: number | null = null;
+    const placed = Number(batch.chicksPlaced) || 0;
+    const rows = ctx.records.map((r: any) => {
+      const mort = recordMortality(r);
+      const feedBags = recordFeedBags(r);
+      const lifted = Number(r.liftedBirds) || 0;
+      const openingBirds = Math.max(0, placed - cumMort - cumLifted);
+      cumMort += mort;
+      cumFeed = roundTo(cumFeed + feedBags, 2);
+      cumLifted += lifted;
+      const closingBirds = Math.max(0, placed - cumMort - cumLifted);
+      const openingFeedStockBags =
+        Number(r.openingFeedStockBags) || prevClosingFeed || 0;
+      const closingFeedStockBags =
+        r.closingFeedStockBags != null && Number(r.closingFeedStockBags) !== 0
+          ? Number(r.closingFeedStockBags)
+          : roundTo(
+              Math.max(
+                0,
+                openingFeedStockBags +
+                  (Number(r.feedReceivedBags) || 0) -
+                  feedBags -
+                  (Number(r.feedTransferredOutBags) || 0),
+              ),
+              2,
+            );
+      prevClosingFeed = closingFeedStockBags;
+      return {
+        date: recordDateKey(r.date) || r.date,
+        dayNumber:
+          flockDayNumber(batch.placementDate, r.date) ??
+          r.ageInDays ??
+          r.dayNumber ??
+          0,
+        openingFeedStockBags,
+        feedUsedDayBags: r.feedUsedDayShiftBags ?? 0,
+        feedUsedNightBags: r.feedUsedNightShiftBags ?? 0,
+        totalFeed24hBags: roundTo(feedBags, 2),
+        cumulativeFeedBags: cumFeed,
+        closingFeedStockBags,
+        openingBirds,
+        mortalityDay: r.mortalityDayShift ?? 0,
+        mortalityNight: r.mortalityNightShift ?? 0,
+        totalMortality24h: mort,
+        cumulativeMortality: cumMort,
+        closingBirds,
+        liftedBirds: lifted,
+        culls: Number(r.culls) || 0,
+        feedRemarks: r.feedRemarks || "",
+      };
     });
-    const rows = dailyRecords.map((r) => ({
-      date: r.date,
-      dayNumber: r.ageInDays ?? r.dayNumber ?? 0,
-      openingFeedStockBags: r.openingFeedStockBags ?? 0,
-      feedUsedDayBags: r.feedUsedDayShiftBags ?? 0,
-      feedUsedNightBags: r.feedUsedNightShiftBags ?? 0,
-      totalFeed24hBags: r.feedUsed24hBags || r.feedUsedBags || 0,
-      cumulativeFeedBags: r.cumulativeFeedBags ?? 0,
-      closingFeedStockBags: r.closingFeedStockBags ?? 0,
-      openingBirds: r.openingBirds ?? 0,
-      mortalityDay: r.mortalityDayShift ?? 0,
-      mortalityNight: r.mortalityNightShift ?? 0,
-      totalMortality24h: r.mortality24h || r.mortalityCount || 0,
-      cumulativeMortality: r.cumulativeMortality ?? 0,
-      closingBirds: r.closingBirds ?? 0,
-      feedRemarks: r.feedRemarks || "",
-    }));
 
     const chickCost =
       Number(batch.initialCost) ||
@@ -512,6 +737,7 @@ export class ReportService {
       );
 
     return {
+      batchId: ctx.batchId,
       batchNumber: batch.batchNumber,
       chicksPlaced: batch.chicksPlaced,
       chickRate: batch.chickRate,
@@ -520,6 +746,8 @@ export class ReportService {
       breed: batch.breed,
       placementDate: batch.placementDate,
       shedName: (batch.shedId as any)?.name || "Shed",
+      totalMortality: ctx.summary.totalMortality,
+      birdsRemaining: ctx.summary.liveBirds,
       rows,
     };
   }
@@ -550,7 +778,13 @@ export class ReportService {
       "Feed In/Out remarks": r.feedRemarks || "",
     }));
 
-    return this.convertToCSV(rows);
+    return this.convertToCSV(rows, [
+      "Date", "Day number", "Opening feed stock (bags)", "Feed used DAY shift",
+      "Feed used NIGHT shift", "24h feed total", "Cumulative feed",
+      "Closing feed stock", "Opening birds", "Mortality DAY shift",
+      "Mortality NIGHT shift", "24h mortality", "Cumulative mortality",
+      "Closing birds", "Feed In/Out remarks",
+    ]);
   }
 
   /**
@@ -570,11 +804,17 @@ export class ReportService {
       "Total mortality": w.totalMortality,
       "Average weight (grams)": w.averageWeightGrams,
       "Total weight (kg)": w.totalWeightKg,
-      "TRUE FCR": w.trueFcr,
-      "Farm method (kg/bag)": w.farmMethodFcr,
+      // No feed yet => FCR is undefined, blank in CSV (never 0).
+      "TRUE FCR": w.totalFeedBags > 0 ? w.trueFcr : "",
+      "Farm method (kg/bag)": w.totalFeedBags > 0 ? w.farmMethodFcr : "",
     }));
 
-    return this.convertToCSV(rows);
+    return this.convertToCSV(rows, [
+      "Week", "Total chicks", "Remaining chicks", "Weekly feed (bags)",
+      "Total feed (bags)", "Weekly mortality", "Total mortality",
+      "Average weight (grams)", "Total weight (kg)", "TRUE FCR",
+      "Farm method (kg/bag)",
+    ]);
   }
 
   /**
@@ -599,14 +839,14 @@ export class ReportService {
    * Generates printable HTML representation for Daily Register in paper register layout
    */
   static async generateDailyRegisterHTML(batchId: string): Promise<string> {
-    const batch = await Batch.findById(batchId).populate("shedId");
-    const records = await DailyRecord.find({ batchId }).sort({ date: 1 });
+    const report = await this.getDailyRegisterReport(batchId);
+    const records = report.rows;
 
     return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Daily Register - ${batch?.batchNumber || "Flock"}</title>
+  <title>Daily Register - ${report.batchNumber || "Flock"}</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 20px; font-size: 11px; }
     h2, h4 { margin: 4px 0; }
@@ -619,7 +859,7 @@ export class ReportService {
 </head>
 <body>
   <h2>Al-Barakah Broiler Farm - Daily Flock Register</h2>
-  <h4>Flock: ${batch?.batchNumber || ""} | Shed: ${(batch?.shedId as any)?.name || "Shed"} | Placed: ${batch?.chicksPlaced || 0} chicks</h4>
+  <h4>Flock: ${report.batchNumber || ""} | Shed: ${report.shedName || "Shed"} | Placed: ${report.chicksPlaced || 0} chicks</h4>
   <table>
     <thead>
       <tr>
@@ -645,17 +885,17 @@ export class ReportService {
         .map(
           (r) => `<tr>
         <td class="text-left">${r.date}</td>
-        <td class="text-center">${r.ageInDays}</td>
+        <td class="text-center">${r.dayNumber}</td>
         <td>${r.openingFeedStockBags ?? 0}</td>
-        <td>${r.feedUsedDayShiftBags ?? 0}</td>
-        <td>${r.feedUsedNightShiftBags ?? 0}</td>
-        <td><strong>${r.feedUsed24hBags || r.feedUsedBags || 0}</strong></td>
+        <td>${r.feedUsedDayBags ?? 0}</td>
+        <td>${r.feedUsedNightBags ?? 0}</td>
+        <td><strong>${r.totalFeed24hBags || 0}</strong></td>
         <td>${r.cumulativeFeedBags ?? 0}</td>
         <td>${r.closingFeedStockBags ?? 0}</td>
         <td>${r.openingBirds ?? ""}</td>
-        <td>${r.mortalityDayShift ?? 0}</td>
-        <td>${r.mortalityNightShift ?? 0}</td>
-        <td><strong>${r.mortality24h || r.mortalityCount || 0}</strong></td>
+        <td>${r.mortalityDay ?? 0}</td>
+        <td>${r.mortalityNight ?? 0}</td>
+        <td><strong>${r.totalMortality24h || 0}</strong></td>
         <td>${r.cumulativeMortality ?? 0}</td>
         <td><strong>${r.closingBirds ?? ""}</strong></td>
         <td class="text-left">${r.feedRemarks || ""}</td>
@@ -721,8 +961,8 @@ export class ReportService {
         <td>${w.totalMortality}</td>
         <td>${w.averageWeightGrams}</td>
         <td>${w.totalWeightKg}</td>
-        <td><strong>${w.trueFcr}</strong></td>
-        <td><em>${w.farmMethodFcr}</em></td>
+        <td><strong>${w.totalFeedBags > 0 ? w.trueFcr : ""}</strong></td>
+        <td><em>${w.totalFeedBags > 0 ? w.farmMethodFcr : ""}</em></td>
       </tr>`,
         )
         .join("")}
@@ -738,9 +978,15 @@ export class ReportService {
   /**
    * Formats array of objects to CSV string
    */
-  static convertToCSV(data: any[]): string {
-    if (!data || data.length === 0) return "";
-    const headers = Object.keys(data[0]);
+  static convertToCSV(data: any[], headersOverride?: string[]): string {
+    // With explicit headers an empty report still downloads a valid
+    // header-only CSV instead of a 0-byte file. Without them the
+    // legacy empty-string behaviour is kept.
+    if (!data || data.length === 0)
+      return headersOverride?.length ? headersOverride.join(",") : "";
+    const headers = headersOverride?.length
+      ? headersOverride
+      : Object.keys(data[0]);
     const rows = data.map((row) =>
       headers
         .map((header) => {

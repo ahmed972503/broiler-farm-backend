@@ -11,11 +11,33 @@ import {
 } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, showToast } from "../../../src/components/ui";
-import { apiFetch, API_BASE_URL, getCachedApiData } from "../../../src/api/client";
+import {
+  apiFetch,
+  API_BASE_URL,
+  getCachedApiData,
+  refreshSession,
+} from "../../../src/api/client";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+
+// API ratio fields (trueFcr / farmMethodFcr / metrics.fcr): blank when the
+// API has no value yet (null / 0 / NaN) instead of showing a fake 0.00.
+const fmtRatio = (v: any): string => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n.toFixed(2) : "-";
+};
+const fmtNum = (v: any): string => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toLocaleString() : "-";
+};
+const escHtml = (v: any): string =>
+  String(v ?? "-")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
 export default function ReportsScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -26,7 +48,9 @@ export default function ReportsScreen() {
 
   const cachedBatches = getCachedApiData("/api/batches");
   const [batches, setBatches] = useState<any[]>(cachedBatches || []);
-  const [selectedBatchId, setSelectedBatchId] = useState(() => (cachedBatches && cachedBatches[0]?._id) || "");
+  const [selectedBatchId, setSelectedBatchId] = useState(
+    () => (cachedBatches && (cachedBatches[0]?.id || cachedBatches[0]?._id)) || "",
+  );
   const [selectedReportType, setSelectedReportType] = useState("weekly_paper");
   const [reportData, setReportData] = useState<any>(null);
   const [partyLedgerData, setPartyLedgerData] = useState<any[]>([]);
@@ -36,6 +60,21 @@ export default function ReportsScreen() {
   const [csvText, setCsvText] = useState("");
   const [importResult, setImportResult] = useState<any>(null);
   const [importing, setImporting] = useState(false);
+  // CSV import has its OWN flock selector (active flocks only); it must not
+  // silently reuse whatever flock another report tab happened to select.
+  const [importBatchId, setImportBatchId] = useState("");
+  const [exportingCsv, setExportingCsv] = useState(false);
+
+  const activeBatches = batches.filter(
+    (b: any) => String(b.status || "").toLowerCase() === "active",
+  );
+  const importBatch =
+    activeBatches.find((b: any) => (b.id || b._id) === importBatchId) ||
+    activeBatches[0] ||
+    null;
+  const effectiveImportBatchId = importBatch
+    ? importBatch.id || importBatch._id
+    : "";
 
   useEffect(() => {
     const fetchBatches = async () => {
@@ -105,6 +144,8 @@ export default function ReportsScreen() {
               ...res.data,
               batchNumber: res.data.batch?.batchNumber || res.data.batchNumber,
               chicksPlaced: res.data.batch?.chicksPlaced ?? res.data.chicksPlaced,
+              placementDate:
+                res.data.batch?.placementDate || res.data.placementDate,
               weeks: res.data.weeks || [],
             });
           } else {
@@ -132,38 +173,304 @@ export default function ReportsScreen() {
     }
   }, [selectedBatchId]);
 
-  const handleExportCSV = () => {
-    let url = "";
+  // Future-week guard: never display a week that has not started yet
+  // (placement date = Day 1, so week w starts on day (w-1)*7 + 1), even if
+  // the API ever returns pre-generated rows for upcoming weeks.
+  const visibleWeeks = (weeks: any[], placementDate?: string): any[] => {
+    const list = Array.isArray(weeks) ? weeks : [];
+    if (!placementDate) return list;
+    const placed = new Date(`${String(placementDate).slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(placed.getTime())) return list;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const ageDays =
+      Math.floor((today.getTime() - placed.getTime()) / 86400000) + 1;
+    return list.filter((w: any) => (Number(w.weekNumber) - 1) * 7 < ageDays);
+  };
+
+  const handleExportCSV = async () => {
+    let path = "";
+    let fallbackName = "report.csv";
     if (selectedReportType === "weekly_paper" && selectedBatchId) {
-      url = `${API_BASE_URL}/api/reports/weekly-summary/${selectedBatchId}/csv`;
+      path = `/api/reports/weekly-summary/${selectedBatchId}/csv`;
+      fallbackName = "weekly-summary.csv";
     } else if (selectedReportType === "daily_paper" && selectedBatchId) {
-      url = `${API_BASE_URL}/api/reports/daily-register/${selectedBatchId}/csv`;
+      path = `/api/reports/daily-register/${selectedBatchId}/csv`;
+      fallbackName = "daily-register.csv";
     } else if (selectedReportType === "batch" && selectedBatchId) {
-      url = `${API_BASE_URL}/api/reports/batch/${selectedBatchId}/csv`;
+      path = `/api/reports/batch/${selectedBatchId}/csv`;
+      fallbackName = "flock-report.csv";
     }
 
-    if (url) {
-      if (Platform.OS === "web") {
-        window.open(url, "_blank");
-      } else {
-        showDialog("CSV Export", `Downloading file from:\n${url}`);
-      }
-      showToast({
-        type: "info",
-        title: "Export Started",
-        message: "CSV export downloading...",
-      });
-    } else {
+    if (!path) {
       showToast({
         type: "warning",
         title: "Export Notice",
-        message: "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
+        message:
+          "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
       });
       showDialog(
         "Export",
         "CSV export is available for Weekly Summary, Daily Register, and Flock Reports.",
       );
+      return;
     }
+    if (Platform.OS !== "web") {
+      showToast({
+        type: "error",
+        title: "CSV Export",
+        message: "CSV download web version se hoga. App mein PDF/print use karein.",
+      });
+      showDialog(
+        "CSV Export",
+        "CSV download is available on the web version. Please open Reports on web to download the CSV file.",
+      );
+      return;
+    }
+    if (exportingCsv) return;
+    setExportingCsv(true);
+    try {
+      // Authenticated fetch (Bearer token from the api client auth store) —
+      // window.open(url) carried no token and the API rejected it.
+      const fetchCsv = (authToken: string | null) =>
+        fetch(`${API_BASE_URL}${path}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        });
+      let res = await fetchCsv(token);
+      if (res.status === 401 || res.status === 403) {
+        const refreshed = await refreshSession();
+        if (refreshed) res = await fetchCsv(refreshed);
+      }
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const body = await res.clone().json();
+          detail = body?.error || body?.message || detail;
+        } catch {
+          const text = await res.text().catch(() => "");
+          if (text) detail = text.slice(0, 200);
+        }
+        throw new Error(detail);
+      }
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) throw new Error("Empty CSV file received");
+      const disposition = res.headers.get("content-disposition") || "";
+      const nameMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const fileName = nameMatch?.[1] || fallbackName;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+      // Success toast ONLY after the file actually downloaded.
+      showToast({
+        type: "success",
+        title: "CSV Downloaded",
+        message: `${fileName} download ho gaya.`,
+      });
+    } catch (err: any) {
+      showToast({
+        type: "error",
+        title: "CSV Export Failed",
+        message: err?.message || "CSV download nahi ho saka. Dobara try karein.",
+      });
+      showDialog(
+        "CSV Export Failed",
+        err?.message || "CSV download nahi ho saka. Dobara try karein.",
+      );
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  // Real Print / Save PDF: formatted HTML print window (same pattern as the
+  // worker chooza/feed PDF generators), built only from API/shared values
+  // already on screen — no totals re-derived in the UI.
+  const handlePrintPDF = () => {
+    let title = "Report";
+    let subtitle = "";
+    let headers: string[] = [];
+    let rows: string[][] = [];
+
+    if (selectedReportType === "weekly_paper" && reportData) {
+      title = "Weekly Flock Summary (FCR)";
+      subtitle = `Batch: ${reportData.batchNumber || "-"} • Placed Chicks: ${fmtNum(reportData.chicksPlaced)}`;
+      headers = [
+        "Week", "Total Chicks", "Remaining", "Wk Feed (B)", "Tot Feed (B)",
+        "Wk Mort", "Tot Mort", "Avg Wt (g)", "Tot Wt (kg)", "TRUE FCR",
+        "Farm method (kg/bag)",
+      ];
+      rows = visibleWeeks(reportData.weeks, reportData.placementDate).map(
+        (w: any) => [
+          `W${w.weekNumber}`, fmtNum(w.totalChicks), fmtNum(w.remainingChicks),
+          fmtNum(w.weeklyFeedBags), fmtNum(w.totalFeedBags),
+          fmtNum(w.weeklyMortality), fmtNum(w.totalMortality),
+          w.averageWeightGrams ? `${fmtNum(w.averageWeightGrams)} g` : "-",
+          w.totalWeightKg ? `${fmtNum(w.totalWeightKg)} kg` : "-",
+          fmtRatio(w.trueFcr), fmtRatio(w.farmMethodFcr),
+        ],
+      );
+    } else if (selectedReportType === "daily_paper" && reportData) {
+      title = "Daily Flock Register";
+      subtitle = `Batch: ${reportData.batchNumber || "-"} • Chicks: ${fmtNum(reportData.chicksPlaced)}`;
+      headers = [
+        "Date", "Day", "Op Feed", "Feed Day", "Feed Ngt", "24h Feed",
+        "Cum Feed", "Cls Feed", "Op Birds", "Mort Day", "Mort Ngt",
+        "24h Mort", "Cum Mort", "Cls Birds", "Feed Remarks",
+      ];
+      rows = (reportData.rows || []).map((r: any) => [
+        String(r.date ?? "-"), fmtNum(r.dayNumber),
+        fmtNum(r.openingFeedStockBags), fmtNum(r.feedUsedDayBags),
+        fmtNum(r.feedUsedNightBags), fmtNum(r.totalFeed24hBags),
+        fmtNum(r.cumulativeFeedBags), fmtNum(r.closingFeedStockBags),
+        fmtNum(r.openingBirds), fmtNum(r.mortalityDay),
+        fmtNum(r.mortalityNight), fmtNum(r.totalMortality24h),
+        fmtNum(r.cumulativeMortality), fmtNum(r.closingBirds),
+        String(r.feedRemarks || "-"),
+      ]);
+    } else if (selectedReportType === "batch" && reportData?.metrics) {
+      const m = reportData.metrics;
+      title = "Flock Cost & P&L Record";
+      subtitle = `${reportData.batch?.batchNumber || "-"} • ${reportData.batch?.shedName || "-"} • ${fmtNum(reportData.batch?.chicksPlaced)} chicks @ Rs. ${fmtNum(reportData.batch?.chickRate)} • Status: ${String(reportData.batch?.status || "-").toUpperCase()}`;
+      headers = ["Metric", "Value"];
+      rows = [
+        ["Chick Purchase Cost", `Rs. ${fmtNum(m.chickCost ?? reportData.batch?.initialCost)}`],
+        ["Total Flock Expenses", `Rs. ${fmtNum(m.totalBatchCost)}`],
+        ["TRUE FCR", fmtRatio(m.fcr)],
+        ["Mortality (Birds)", fmtNum(m.totalMortality)],
+        ["Feed Consumed", `${fmtNum(m.totalFeedKg)} kg`],
+        ["Sales Revenue", `Rs. ${fmtNum(m.totalSalesRevenue)}`],
+        ["Net Profit", `Rs. ${fmtNum(m.netProfit)}`],
+        ["Birds Remaining", fmtNum(m.birdsRemaining)],
+        ...(Array.isArray(reportData.expenses)
+          ? reportData.expenses.map((e: any) => [
+              `${e.date || "-"} • ${e.category || "-"} • ${e.description || "-"}`,
+              `Rs. ${fmtNum(e.amount)}`,
+            ])
+          : []),
+      ];
+    } else if (selectedReportType === "party_ledger") {
+      title = "Feed Party Ledger (Bags)";
+      headers = ["Party", "Received (Bags)", "Given Out (Bags)", "Net Balance (Bags)"];
+      rows = partyLedgerData.map((p: any) => [
+        String(p.partyName || "-"), fmtNum(p.bagsReceived),
+        fmtNum(p.bagsGiven), fmtNum(p.netBalanceBags),
+      ]);
+    } else if (selectedReportType === "sheds" && Array.isArray(reportData)) {
+      title = "Shed Comparison";
+      headers = ["Shed", "Batch", "Placed", "Live", "Mortality", "Feed (kg)", "Age (Days)"];
+      rows = reportData.map((sh: any) => [
+        String(sh.shedName || sh.name || "-"), String(sh.batchNumber || "-"),
+        fmtNum(sh.chicksPlaced), fmtNum(sh.birdsRemaining),
+        fmtNum(sh.cumulativeMortality ?? sh.totalMortality),
+        fmtNum(sh.feedConsumedKg), fmtNum(sh.ageInDays),
+      ]);
+    } else if (selectedReportType === "feed" && reportData && !Array.isArray(reportData)) {
+      title = "Feed Usage Report";
+      headers = ["Metric", "Value"];
+      rows = [
+        ["Purchased", `${fmtNum(reportData.totalPurchasedKg)} kg`],
+        ["Purchase Cost", `Rs. ${fmtNum(reportData.totalPurchasedAmount)}`],
+        ["Issued to Sheds", `${fmtNum(reportData.totalIssuedKg)} kg`],
+        ["Consumed", `${fmtNum(reportData.totalConsumedKg)} kg`],
+      ];
+    } else if (selectedReportType === "sales") {
+      const salesRows = Array.isArray(reportData)
+        ? reportData
+        : Array.isArray(reportData?.sales)
+          ? reportData.sales
+          : [];
+      title = "Lifting / Sales Ledger";
+      headers = ["Date", "Buyer", "Birds Sold", "Live Weight (kg)", "Amount (Rs.)", "Payment"];
+      rows = salesRows.map((sale: any) => [
+        String(sale.date || "-"), String(sale.buyerName || "Buyer"),
+        fmtNum(sale.birdsSold), fmtNum(sale.totalLiveWeightKg),
+        fmtNum(sale.totalAmount), String(sale.paymentStatus || "-"),
+      ]);
+    }
+
+    if (rows.length === 0) {
+      showToast({
+        type: "warning",
+        title: "PDF Export",
+        message: "Pehle report load karein, phir Print / Save PDF dabayein.",
+      });
+      showDialog(
+        "PDF Export",
+        "Pehle report load karein, phir Print / Save PDF dabayein.",
+      );
+      return;
+    }
+    if (Platform.OS !== "web") {
+      showToast({
+        type: "error",
+        title: "PDF Export",
+        message: "Print / Save PDF web version se hoga.",
+      });
+      showDialog(
+        "PDF Export",
+        "Print / Save PDF is available on the web version. Please open Reports on web to print or save this report as PDF.",
+      );
+      return;
+    }
+
+    const fullHtml = `<!DOCTYPE html>
+<html><head><title>${escHtml(title)}</title><style>
+@page { size: landscape; margin: 10mm; }
+body { font-family: 'Segoe UI', Arial, sans-serif; margin: 15px; color: #0f172a; font-size: 11px; }
+.header-box { text-align: center; border-bottom: 3px double #1e40af; padding-bottom: 8px; margin-bottom: 12px; }
+.farm-title { font-size: 20px; font-weight: 900; color: #1e40af; margin: 0; text-transform: uppercase; letter-spacing: 1px; }
+.subtitle { font-size: 13px; font-weight: 700; color: #334155; margin-top: 4px; }
+.meta-line { font-size: 11px; color: #64748b; margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; text-align: center; font-size: 10.5px; }
+th { background-color: #1e40af; color: #ffffff; padding: 7px 4px; border: 1px solid #1d4ed8; font-weight: 800; font-size: 10px; }
+td { padding: 6px 4px; border: 1px solid #cbd5e1; }
+.signatures { margin-top: 30px; display: flex; justify-content: space-between; }
+.sign-box { text-align: center; border-top: 1px solid #000; width: 40%; padding-top: 5px; font-weight: bold; font-size: 11px; }
+</style></head><body>
+<div class="header-box">
+<h1 class="farm-title">Al-Barakah Broiler Farm</h1>
+<div class="subtitle">${escHtml(title)}</div>
+${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
+<div class="meta-line">Printed On: ${escHtml(new Date().toLocaleDateString())}</div>
+</div>
+<table><thead><tr>${headers.map((h) => `<th>${escHtml(h)}</th>`).join("")}</tr></thead>
+<tbody>${rows
+      .map(
+        (r, idx) =>
+          `<tr style="background-color:${idx % 2 === 0 ? "#ffffff" : "#f8fafc"};">${r
+            .map((c) => `<td>${escHtml(c)}</td>`)
+            .join("")}</tr>`,
+      )
+      .join("")}</tbody></table>
+<div class="signatures"><div class="sign-box">Prepared By</div><div class="sign-box">Manager Signature</div></div>
+</body></html>`;
+
+    const printWin = window.open("", "_blank");
+    if (!printWin) {
+      showToast({
+        type: "error",
+        title: "PDF Export Failed",
+        message: "Print window block ho gaya. Browser pop-ups allow karke dobara try karein.",
+      });
+      showDialog(
+        "PDF Export Failed",
+        "Print window block ho gaya. Browser pop-ups allow karke dobara try karein.",
+      );
+      return;
+    }
+    printWin.document.write(fullHtml);
+    printWin.document.close();
+    printWin.focus();
+    setTimeout(() => printWin.print(), 300);
+    showToast({
+      type: "success",
+      title: "PDF Ready",
+      message: "Print window khul gaya — wahan se Save as PDF select karein.",
+    });
   };
 
   const parseRegisterCsv = (raw: string) => {
@@ -210,19 +517,21 @@ export default function ReportsScreen() {
       showDialog("Error", "Please paste CSV rows into the text area first.");
       return;
     }
-    const batch =
-      batches.find((b: any) => (b._id || b.id) === selectedBatchId) || null;
+    const batch = importBatch;
     const shedId =
       (typeof batch?.shedId === "object"
         ? batch?.shedId?.id || batch?.shedId?._id
         : batch?.shedId) || null;
-    if (!selectedBatchId || !shedId) {
+    if (!effectiveImportBatchId || !shedId) {
       showToast({
         type: "warning",
         title: "Select Flock",
-        message: "Pick a flock above before importing CSV history.",
+        message: "CSV import ke liye pehle active flock select karein.",
       });
-      showDialog("Select Flock", "Pick a flock above before importing CSV history.");
+      showDialog(
+        "Select Flock",
+        "CSV import ke liye pehle active flock select karein.",
+      );
       return;
     }
     const rows = parseRegisterCsv(csvText);
@@ -240,7 +549,7 @@ export default function ReportsScreen() {
       const res = await apiFetch("/api/daily-records/import-history", {
         method: "POST",
         body: JSON.stringify({
-          batchId: selectedBatchId,
+          batchId: effectiveImportBatchId,
           shedId,
           rows,
         }),
@@ -423,22 +732,18 @@ export default function ReportsScreen() {
       {selectedReportType !== "csv_import" && (
         <View style={styles.exportBar}>
           <Button
-            title="Download CSV"
+            title={exportingCsv ? "Downloading..." : "Download CSV"}
             variant="outline"
             size="sm"
             onPress={handleExportCSV}
+            disabled={exportingCsv}
             style={{ flex: 1, minWidth: 140 }}
           />
           <Button
             title="Print / Save PDF"
             variant="secondary"
             size="sm"
-            onPress={() =>
-              showDialog(
-                "PDF Export",
-                "Register table formatted in notebook column order ready for printing.",
-              )
-            }
+            onPress={handlePrintPDF}
             style={{ flex: 1, minWidth: 140 }}
           />
         </View>
@@ -566,7 +871,7 @@ export default function ReportsScreen() {
               </View>
 
               {/* Data Rows */}
-              {reportData.weeks?.map((w: any) => (
+              {visibleWeeks(reportData.weeks, reportData.placementDate).map((w: any) => (
                 <View
                   key={w.weekNumber}
                   style={[
@@ -633,7 +938,7 @@ export default function ReportsScreen() {
                       { width: 90, fontWeight: "800", color: colors.success },
                     ]}
                   >
-                    {w.trueFCR ? w.trueFCR.toFixed(2) : "-"}
+                    {fmtRatio(w.trueFcr)}
                   </Text>
                   <Text
                     testID={`farm-method-w${w.weekNumber}`}
@@ -642,9 +947,7 @@ export default function ReportsScreen() {
                       { width: 105, fontWeight: "800", color: colors.warning },
                     ]}
                   >
-                    {w.farmMethodWeightPerBag
-                      ? w.farmMethodWeightPerBag.toFixed(2)
-                      : "-"}
+{fmtRatio(w.farmMethodFcr)}
                   </Text>
                 </View>
               ))}
@@ -962,6 +1265,80 @@ export default function ReportsScreen() {
             MortNight, CloseBirds, Remarks.
           </Text>
 
+          <Text
+            style={{
+              color: colors.textSecondary,
+              fontSize: 12,
+              marginBottom: 4,
+            }}
+          >
+            Select Flock (Active) — CSV rows isi flock mein import hongi:
+          </Text>
+          {activeBatches.length === 0 ? (
+            <Text
+              style={{
+                color: colors.danger,
+                fontSize: 12,
+                marginBottom: 12,
+              }}
+            >
+              Koi active flock nahi hai — import ke liye pehle active flock
+              hona zaroori hai.
+            </Text>
+          ) : (
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                marginBottom: 12,
+              }}
+            >
+              {activeBatches.map((b: any) => {
+                const bid = b.id || b._id;
+                const active = effectiveImportBatchId === bid;
+                return (
+                  <TouchableOpacity
+                    key={bid}
+                    testID={`csv-import-flock-${bid}`}
+                    onPress={() => setImportBatchId(bid)}
+                    style={[
+                      styles.batchChip,
+                      {
+                        backgroundColor: active
+                          ? colors.secondary
+                          : colors.surface,
+                        borderColor: active
+                          ? colors.secondary
+                          : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: active ? colors.white : colors.text,
+                        fontSize: 12,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {b.batchNumber} ({b.status})
+                    </Text>
+                    <Text
+                      style={{
+                        color: active
+                          ? "rgba(255,255,255,0.85)"
+                          : colors.textMuted,
+                        fontSize: 10,
+                        marginTop: 2,
+                      }}
+                    >
+                      {Number(b.chicksPlaced || 0).toLocaleString()} chicks
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
           <TextInput
             testID="csv-import-input"
             multiline
@@ -984,7 +1361,7 @@ export default function ReportsScreen() {
             testID="submit-csv-import-btn"
             title={importing ? "Importing..." : "Validate & Import CSV Rows"}
             onPress={handleImportHistory}
-            disabled={importing}
+            disabled={importing || !effectiveImportBatchId}
             style={{ marginTop: 12 }}
           />
 
@@ -1075,7 +1452,7 @@ export default function ReportsScreen() {
             </View>
             <View style={styles.cell}>
               <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 16 }}>
-                {reportData.metrics.fcr}
+                {fmtRatio(reportData.metrics.fcr)}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
                 TRUE FCR
@@ -1091,7 +1468,7 @@ export default function ReportsScreen() {
             </View>
             <View style={styles.cell}>
               <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>
-                {reportData.metrics.totalFeedKg} kg
+                {fmtNum(reportData.metrics.totalFeedKg)} kg
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
                 Feed Consumed
@@ -1173,7 +1550,7 @@ export default function ReportsScreen() {
               <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
                 Placed: {Number(s.chicksPlaced || 0).toLocaleString()} · Live:{" "}
                 {Number(s.birdsRemaining || 0).toLocaleString()} · Mort:{" "}
-                {Number(s.cumulativeMortality || s.totalMortality || 0)} ·
+                {Number(s.cumulativeMortality ?? s.totalMortality ?? 0)} ·
                 Feed:{" "}
                 {Number(s.feedConsumedKg || 0).toLocaleString()} kg · Age Day{" "}
                 {s.ageInDays || "—"}
@@ -1296,7 +1673,8 @@ const styles = StyleSheet.create({
   },
   summaryGrid: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
     backgroundColor: "rgba(0,0,0,0.03)",
     borderRadius: 8,
     padding: 8,
@@ -1304,7 +1682,12 @@ const styles = StyleSheet.create({
   },
   cell: {
     alignItems: "center",
-    flex: 1,
+    justifyContent: "center",
+    flexGrow: 1,
+    flexBasis: "22%",
+    minWidth: 130,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   partyCard: {
     flexDirection: "row",

@@ -1,6 +1,25 @@
 import { Response } from "express";
 import { AuthRequest } from "../middleware/auth";
-import { ReportService } from "../services/reportService";
+import {
+  ReportService,
+  ReportNotFoundError,
+  recordFeedBags,
+} from "../services/reportService";
+import { recordMortality } from "../utils/flockRecords";
+
+/** Invalid/unknown batch id is a 404 JSON, never a 500. */
+function sendReportError(res: Response, err: any): void {
+  const status =
+    err instanceof ReportNotFoundError ||
+    err?.statusCode === 404 ||
+    err?.message === "Batch not found"
+      ? 404
+      : 500;
+  res.status(status).json({
+    success: false,
+    error: status === 404 ? "Batch not found" : err?.message || "Report failed",
+  });
+}
 
 export class ReportController {
   static async getBatchReport(req: AuthRequest, res: Response): Promise<void> {
@@ -8,7 +27,7 @@ export class ReportController {
       const data = await ReportService.getBatchReport(req.params.id);
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -22,7 +41,7 @@ export class ReportController {
       );
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -35,7 +54,7 @@ export class ReportController {
       const data = await ReportService.getDailyRegisterReport(batchId);
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -53,7 +72,7 @@ export class ReportController {
       );
       res.send(csv);
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -71,7 +90,7 @@ export class ReportController {
       );
       res.send(csv);
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -85,7 +104,7 @@ export class ReportController {
       res.setHeader("Content-Type", "text/html");
       res.send(html);
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -99,7 +118,7 @@ export class ReportController {
       res.setHeader("Content-Type", "text/html");
       res.send(html);
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -111,26 +130,46 @@ export class ReportController {
       const data = await ReportService.getFeedPartyLedgerReport();
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
   static async getBatchCSV(req: AuthRequest, res: Response): Promise<void> {
     try {
       const data = await ReportService.getBatchReport(req.params.id);
-      const rows = data.dailyRecords.map((r) => ({
-        Date: r.date,
-        AgeInDays: r.ageInDays,
-        Mortality: r.mortalityCount,
-        Cause: r.mortalityCause || "",
-        Culls: r.culls,
-        FeedBags: r.feedUsedBags,
-        FeedKg: r.feedUsedKg,
-        FeedType: r.feedType,
-        Litter: r.litterCondition,
-      }));
+      // Rows are already strict flock scope from getBatchReport.
+      // A flock with no daily rows (e.g. closed P&L) still gets a
+      // header + summary row — never an empty/0-byte CSV.
+      const rows = data.dailyRecords.length
+        ? data.dailyRecords.map((r: any) => ({
+            Date: r.date,
+            AgeInDays: r.ageInDays ?? r.dayNumber ?? "",
+            Mortality: recordMortality(r),
+            Cause: r.mortalityCause || r.deathReason || "",
+            Culls: r.culls ?? 0,
+            FeedBags: recordFeedBags(r),
+            FeedKg: r.feedUsedKg ?? recordFeedBags(r) * 50,
+            FeedType: r.feedType || "feed",
+            Litter: r.litterCondition || "",
+          }))
+        : [
+            {
+              Date: data.batch.placementDate || "",
+              AgeInDays: "",
+              Mortality: data.metrics.totalMortality,
+              Cause: "",
+              Culls: data.metrics.totalCulls,
+              FeedBags: data.metrics.totalFeedBags,
+              FeedKg: data.metrics.totalFeedKg,
+              FeedType: "feed",
+              Litter: "",
+            },
+          ];
 
-      const csv = ReportService.convertToCSV(rows);
+      const csv = ReportService.convertToCSV(rows, [
+        "Date", "AgeInDays", "Mortality", "Cause", "Culls",
+        "FeedBags", "FeedKg", "FeedType", "Litter",
+      ]);
       res.setHeader("Content-Type", "text/csv");
       res.setHeader(
         "Content-Disposition",
@@ -138,7 +177,7 @@ export class ReportController {
       );
       res.send(csv);
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -150,7 +189,7 @@ export class ReportController {
       const data = await ReportService.getShedComparisonReport();
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -163,7 +202,7 @@ export class ReportController {
       const data = await ReportService.getFeedReport(startDate, endDate);
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -180,7 +219,7 @@ export class ReportController {
       );
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -192,7 +231,7 @@ export class ReportController {
       const data = await ReportService.getSalesLedgerReport();
       res.json({ success: true, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 
@@ -203,7 +242,7 @@ export class ReportController {
       const data = await ReportService.getStaffWagesReport(monthStr);
       res.json({ success: true, month: monthStr, data });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendReportError(res, err);
     }
   }
 }
