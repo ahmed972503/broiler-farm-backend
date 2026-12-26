@@ -582,7 +582,7 @@ export default function AdminDashboardScreen() {
                             fontSize: 15,
                           }}
                         >
-                          {batch.birdsRemaining?.toLocaleString()}
+                          {batch.birdsRemaining?.toLocaleString()}{batch.salesExceedPlaced ? ` ⚠️ Sold ${(batch.totalBirdsSold??0).toLocaleString()} > placed!` : ""}
                         </Text>
                         <Text style={{ color: colors.textMuted, fontSize: 10 }}>
                           Birds

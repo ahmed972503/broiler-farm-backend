@@ -205,6 +205,8 @@ export class DashboardController {
             chicksPlaced: batch.chicksPlaced,
             birdsRemaining,
             cumulativeMortality,
+            totalBirdsSold: summary.totalLifted,
+            salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
             mortalityPercent,
             feedConsumedTodayKg: todayRecord
               ? Number(todayRecord.feedUsedKg) ||

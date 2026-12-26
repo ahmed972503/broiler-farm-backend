@@ -1,5 +1,6 @@
 import { Response } from "express";
-import { Batch } from "../models";
+import { Batch, DailyRecord, Sale } from "../models";
+import { summarizeFlock, farmTodayStr, flockDayNumber } from "@broiler/shared";
 import { AuthRequest } from "../middleware/auth";
 import { BatchService } from "../services/batchService";
 
@@ -24,7 +25,37 @@ export class BatchController {
       const batches = await Batch.find(query)
         .populate("shedId", "name shedNumber")
         .sort({ createdAt: -1 });
-      res.json({ success: true, data: batches });
+      // Same shared flock summary as dashboard/reports on every flock:
+      // placed/live/mortality/sold/age can never disagree by page.
+      const ids = (batches as any[]).map((b) => String(b._id || b.id));
+      const [allRecs, allSales] = await Promise.all([
+        DailyRecord.find({}),
+        ids.length ? Sale.find({ batchId: { $in: ids } }) : Promise.resolve([]),
+      ]);
+      const enriched = (batches as any[]).map((b) => {
+        const obj = b.toObject ? b.toObject() : b;
+        const shedId = String(obj.shedId?.id || obj.shedId?._id || obj.shedId || "");
+        const sold = (allSales as any[])
+          .filter((x) => String(x.batchId?.id || x.batchId?._id || x.batchId || "") === String(obj._id || obj.id))
+          .reduce((sum, x) => sum + (Number(x.birdsSold) || 0), 0);
+        const summary = summarizeFlock(allRecs as any[], {
+          batchId: String(obj._id || obj.id),
+          shedId: shedId || undefined,
+          placementDate: obj.placementDate,
+          chicksPlaced: obj.chicksPlaced,
+          todayStr: farmTodayStr(),
+          salesLiftedBirds: sold,
+        });
+        return {
+          ...obj,
+          ageInDays: flockDayNumber(obj.placementDate, farmTodayStr()) ?? obj.ageInDays,
+          birdsRemaining: summary.liveBirds,
+          cumulativeMortality: summary.totalMortality,
+          totalBirdsSold: summary.totalLifted,
+          salesExceedPlaced: summary.totalLifted > (Number(obj.chicksPlaced) || 0),
+        };
+      });
+      res.json({ success: true, data: enriched });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

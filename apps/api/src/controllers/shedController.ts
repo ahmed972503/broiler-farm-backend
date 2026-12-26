@@ -96,6 +96,8 @@ export class ShedController {
             chicksPlaced: batch.chicksPlaced,
             birdsRemaining,
             cumulativeMortality: totalMortality,
+            totalBirdsSold: summary.totalLifted,
+            salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
             hasEntryToday: !!todayRecord,
             todayFeedBags: todayRecord ? todayRecord.feedUsedBags : 0,
             // Guardrail: issued bags are shed stock (shared formula).
@@ -170,6 +172,8 @@ export class ShedController {
               ageInDays,
               birdsRemaining,
               cumulativeMortality: totalMortality,
+              totalBirdsSold: summary.totalLifted,
+              salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
               feedRemainingBags: feedSummary.remainingBags,
               feedIssuedBags: feedSummary.issuedBags,
               feedUsedBags: feedSummary.usedBags,
