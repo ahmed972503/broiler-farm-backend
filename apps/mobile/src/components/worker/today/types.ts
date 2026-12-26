@@ -43,10 +43,6 @@ export interface FeedEntry {
   transferredOutBags?: number;
   batchId?: string;
   shedId?: string;
-  isLocked?: boolean;
-  feedDayLockedAt?: string | null;
-  feedNightLockedAt?: string | null;
-  choozaLockedAt?: string | null;
 }
 
 export interface ChoozaEntry {
@@ -64,10 +60,6 @@ export interface ChoozaEntry {
   liftedBirds?: number;
   batchId?: string;
   shedId?: string;
-  isLocked?: boolean;
-  choozaLockedAt?: string | null;
-  feedDayLockedAt?: string | null;
-  feedNightLockedAt?: string | null;
 }
 
 /**

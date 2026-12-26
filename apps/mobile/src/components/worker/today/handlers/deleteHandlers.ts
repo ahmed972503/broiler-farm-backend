@@ -7,12 +7,12 @@ import {
   DeleteTarget,
 } from "../types";
 import { showToast } from "../../../../store/useToastStore";
+import { toDateKey } from "../helpers";
 import {
-  toDateKey,
-  isChoozaEntryLocked,
-  isFeedEntryDeleteLocked,
-} from "../helpers";
-import { pushDailyRecordDelete, ServerSyncContext } from "./serverSync";
+  pushDailyRecordDelete,
+  pushDailyRecordUpdate,
+  ServerSyncContext,
+} from "./serverSync";
 
 export interface UseDeleteHandlersParams {
   feedLog: FeedEntry[];
@@ -55,21 +55,8 @@ export function useDeleteHandlers({
 }: UseDeleteHandlersParams) {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
-  const showLocked = () =>
-    showToast({
-      type: "warning",
-      title: tx("Entry Locked", "Entry Lock Hai"),
-      message: tx(
-        "This entry is saved and locked. It cannot be deleted.",
-        "Ye entry save ho chuki hai aur lock hai. Delete nahi ho sakti.",
-      ),
-    });
-
   const handleDeleteFeedRow = (item: FeedEntry) => {
-    if (isFeedEntryDeleteLocked(item)) {
-      showLocked();
-      return;
-    }
+    // Entries are never locked: delete confirm always opens.
     setDeleteTarget({
       id: item.id,
       type: "feed",
@@ -85,10 +72,6 @@ export function useDeleteHandlers({
   };
 
   const handleDeleteChoozaRow = (item: ChoozaEntry) => {
-    if (isChoozaEntryLocked(item)) {
-      showLocked();
-      return;
-    }
     setDeleteTarget({
       id: item.id,
       type: "chooza",
@@ -139,55 +122,103 @@ export function useDeleteHandlers({
     const deletedTitle = deleteTarget.title.replace("?", "");
 
     if (deleteTarget.type === "feed" || deleteTarget.type === "chooza") {
-      const row =
-        deleteTarget.type === "feed"
-          ? feedLog.find((item) => item.id === targetId)
-          : choozaLog.find((item) => item.id === targetId);
-      // One daily record holds both sections: a locked counterpart
-      // section also blocks deleting the whole day's record.
-      const counterpartLocked =
-        deleteTarget.type === "feed"
-          ? isChoozaEntryLocked(
-              choozaLog.find((c) => toDateKey(c.date) === toDateKey(row?.date || "")),
-            )
-          : isFeedEntryDeleteLocked(
-              feedLog.find((f) => toDateKey(f.date) === toDateKey(row?.date || "")),
-            );
-      const locked =
-        counterpartLocked ||
-        (deleteTarget.type === "feed"
-          ? isFeedEntryDeleteLocked(row as FeedEntry)
-          : isChoozaEntryLocked(row as ChoozaEntry));
-      if (!row || locked) {
-        showLocked();
+      const isFeed = deleteTarget.type === "feed";
+      const row = isFeed
+        ? feedLog.find((item) => item.id === targetId)
+        : choozaLog.find((item) => item.id === targetId);
+      if (!row) {
         setDeleteTarget(null);
         return;
       }
-      // Server first (or queued sync when offline): a local-only delete
-      // resurrects on the next hydrate and admin keeps the old row.
-      // Note: the daily record is one row per day holding both sections;
-      // the backend rejects the delete if either section is locked.
+      // One daily record holds both sections. Deleting one section
+      // must not wipe the other: when the counterpart section has
+      // data, zero only this section on the same server row (PUT /
+      // queued UPDATE); otherwise delete the whole record (DELETE /
+      // queued DELETE). Entries are never locked.
+      const counterpart = isFeed
+        ? choozaLog.find((c) => toDateKey(c.date) === toDateKey(row.date))
+        : feedLog.find((f) => toDateKey(f.date) === toDateKey(row.date));
+      const counterpartHasData = isFeed
+        ? !!counterpart &&
+          ((Number((counterpart as ChoozaEntry).totalMort24h) || 0) > 0 ||
+            (Number((counterpart as ChoozaEntry).culls) || 0) > 0)
+        : !!counterpart &&
+          ((Number((counterpart as FeedEntry).usedBags) || 0) > 0 ||
+            (Number((counterpart as FeedEntry).receivedBags) || 0) > 0 ||
+            (Number((counterpart as FeedEntry).transferredOutBags) || 0) > 0);
       let reloadAfter = false;
       if (serverSync) {
-        const result = await pushDailyRecordDelete(serverSync, targetId, {
-          date: toDateKey(row.date),
-          entrySection: deleteTarget.type,
-        });
-        if (!result.ok) {
-          if (result.locked) showLocked();
-          else
-            showToast({
-              type: "error",
-              title: tx("Delete Failed", "Delete Nahi Hua"),
-              message: result.error,
+        const entryDate = toDateKey(row.date);
+        const result = counterpartHasData
+          ? await pushDailyRecordUpdate(
+              serverSync,
+              targetId,
+              isFeed
+                ? {
+                    date: entryDate,
+                    entrySection: "feed",
+                    openingFeedStockBags: Number((row as FeedEntry).sfOpen) || 0,
+                    feedUsedDayShiftBags: 0,
+                    feedUsedNightShiftBags: 0,
+                    feedUsedBags: 0,
+                    feedReceivedBags: 0,
+                    feedTransferredOutBags: 0,
+                    closingFeedStockBags: Number((row as FeedEntry).sfOpen) || 0,
+                    feedRemarks: "-",
+                    mortalityDayShift:
+                      Number((counterpart as ChoozaEntry).mortDay) || 0,
+                    mortalityNightShift:
+                      Number((counterpart as ChoozaEntry).mortNight) || 0,
+                    mortalityCount:
+                      Number((counterpart as ChoozaEntry).totalMort24h) || 0,
+                    culls: Number((counterpart as ChoozaEntry).culls) || 0,
+                    openingBirds:
+                      Number((counterpart as ChoozaEntry).chicksPlaced) ||
+                      undefined,
+                  }
+                : {
+                    date: entryDate,
+                    entrySection: "chooza",
+                    mortalityDayShift: 0,
+                    mortalityNightShift: 0,
+                    mortalityCount: 0,
+                    culls: 0,
+                    openingBirds:
+                      Number((row as ChoozaEntry).chicksPlaced) || undefined,
+                    deathReason: "Normal",
+                    openingFeedStockBags:
+                      Number((counterpart as FeedEntry).sfOpen) || 0,
+                    feedUsedDayShiftBags:
+                      Number((counterpart as FeedEntry).feedDay) || 0,
+                    feedUsedNightShiftBags:
+                      Number((counterpart as FeedEntry).feedNight) || 0,
+                    feedUsedBags:
+                      Number((counterpart as FeedEntry).usedBags) || 0,
+                    feedReceivedBags:
+                      Number((counterpart as FeedEntry).receivedBags) || 0,
+                    feedTransferredOutBags:
+                      Number((counterpart as FeedEntry).transferredOutBags) ||
+                      0,
+                    closingFeedStockBags:
+                      Number((counterpart as FeedEntry).remainingBags) || 0,
+                  },
+            )
+          : await pushDailyRecordDelete(serverSync, targetId, {
+              date: entryDate,
+              entrySection: deleteTarget.type,
             });
-          if (result.locked) reloadRecords?.().catch(() => {});
+        if (!result.ok) {
+          showToast({
+            type: "error",
+            title: tx("Delete Failed", "Delete Nahi Hua"),
+            message: result.error,
+          });
           setDeleteTarget(null);
           return;
         }
         reloadAfter = !result.queued;
       }
-      if (deleteTarget.type === "feed") {
+      if (isFeed) {
         const updated = feedLog.filter((item) => item.id !== targetId);
         await saveAndPersistFeedLog(updated);
       } else {

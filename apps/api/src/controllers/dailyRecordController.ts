@@ -4,6 +4,7 @@ import { AuthRequest } from "../middleware/auth";
 import {
   bagsToKg,
   calculateDailyRecordSummary,
+  recordDateKey,
   roundTo,
   HistoricalRegisterImportSchema,
 } from "@broiler/shared";
@@ -11,23 +12,6 @@ import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
 
 export class DailyRecordController {
-  /** Same-day section locks (marker, or data on legacy rows). */
-  private static sectionLocks(record: any) {
-    return {
-      chooza:
-        !!record.choozaLockedAt ||
-        (Number(record.mortalityDayShift) || 0) > 0 ||
-        (Number(record.mortalityNightShift) || 0) > 0 ||
-        (Number(record.culls) || 0) > 0,
-      feedDay:
-        !!record.feedDayLockedAt ||
-        (Number(record.feedUsedDayShiftBags) || 0) > 0,
-      feedNight:
-        !!record.feedNightLockedAt ||
-        (Number(record.feedUsedNightShiftBags) || 0) > 0,
-    };
-  }
-
   private static async workerShedForbidden(
     req: AuthRequest,
     record: any,
@@ -152,125 +136,135 @@ export class DailyRecordController {
       }
 
       // Normalize to YYYY-MM-DD so same calendar day cannot duplicate
-      // under ISO-datetime vs date-only formats; match in code too.
-      if (req.body.date) req.body.date = String(req.body.date).slice(0, 10);
+      // under ISO vs "26-Dec-2026" formats; match in code too.
+      if (req.body.date) req.body.date = recordDateKey(req.body.date);
       const batchRecords = (await DailyRecord.find({ batchId: batch._id })) as any[];
       const existing = batchRecords.find(
-        (r) => String(r.date || "").slice(0, 10) === req.body.date,
+        (r) => recordDateKey(r.date) === req.body.date,
       );
 
-      // Shift Merging: if existing record exists and incoming request is a shift update (e.g. Day + Night from different workers)
+      // One entry per flock day, never locked: re-saving the same
+      // date updates the same row (no 409, no duplicate). A Day-shift
+      // save does not wipe Night values and vice versa; a full save
+      // overwrites both shifts, including zeroes.
       if (existing) {
-        const isShiftMerge =
-          (req.body.shift === "night" && existing.feedUsedDayShiftBags > 0) ||
-          (req.body.feedUsedNightShiftBags &&
-            req.body.feedUsedNightShiftBags > 0 &&
-            !existing.feedUsedNightShiftBags) ||
-          (req.body.shift === "day" && existing.feedUsedNightShiftBags > 0);
+        const dayShiftSave = req.body.shift !== "night";
+        const nightShiftSave = req.body.shift !== "day";
+        const pick = (
+          bodyVal: any,
+          existingVal: any,
+          applies: boolean,
+        ) => (applies && bodyVal !== undefined ? bodyVal : existingVal || 0);
+        const mergedDayFeed = pick(
+          req.body.feedUsedDayShiftBags,
+          existing.feedUsedDayShiftBags,
+          dayShiftSave,
+        );
+        const mergedNightFeed = pick(
+          req.body.feedUsedNightShiftBags,
+          existing.feedUsedNightShiftBags,
+          nightShiftSave,
+        );
+        const mergedDayMort = pick(
+          req.body.mortalityDayShift,
+          existing.mortalityDayShift,
+          dayShiftSave,
+        );
+        const mergedNightMort = pick(
+          req.body.mortalityNightShift,
+          existing.mortalityNightShift,
+          nightShiftSave,
+        );
+        // Schema defaults fill omitted numbers with 0, so a zero
+        // here must not wipe stored stock-in/opening values.
+        const openingFeedStockBags =
+          dayShiftSave && Number(req.body.openingFeedStockBags) > 0
+            ? req.body.openingFeedStockBags
+            : existing.openingFeedStockBags;
+        const feedReceivedBags =
+          Number(req.body.feedReceivedBags) > 0
+            ? req.body.feedReceivedBags
+            : existing.feedReceivedBags;
+        const feedTransferredOutBags =
+          Number(req.body.feedTransferredOutBags) > 0
+            ? req.body.feedTransferredOutBags
+            : existing.feedTransferredOutBags;
+        const openingBirds =
+          req.body.openingBirds !== undefined && dayShiftSave
+            ? req.body.openingBirds
+            : existing.openingBirds || batch.chicksPlaced;
 
-        if (isShiftMerge) {
-          const mergedDayFeed =
-            req.body.feedUsedDayShiftBags !== undefined &&
-            req.body.feedUsedDayShiftBags > 0
-              ? req.body.feedUsedDayShiftBags
-              : existing.feedUsedDayShiftBags;
+        const summary = calculateDailyRecordSummary({
+          openingFeedStockBags,
+          feedUsedDayShiftBags: mergedDayFeed,
+          feedUsedNightShiftBags: mergedNightFeed,
+          feedReceivedBags,
+          feedTransferredOutBags,
+          openingBirds,
+          mortalityDayShift: mergedDayMort,
+          mortalityNightShift: mergedNightMort,
+          culls:
+            Number(req.body.culls) > 0 || req.body.shift === "full"
+              ? req.body.culls
+              : existing.culls,
+          liftedBirds:
+            req.body.liftedBirds !== undefined
+              ? req.body.liftedBirds
+              : existing.liftedBirds,
+        });
 
-          const mergedNightFeed =
-            req.body.feedUsedNightShiftBags !== undefined &&
-            req.body.feedUsedNightShiftBags > 0
-              ? req.body.feedUsedNightShiftBags
-              : req.body.shift === "night" && req.body.feedUsedBags
-                ? req.body.feedUsedBags
-                : existing.feedUsedNightShiftBags;
+        existing.date = req.body.date;
+        existing.openingFeedStockBags = openingFeedStockBags;
+        existing.feedReceivedBags = feedReceivedBags;
+        existing.feedTransferredOutBags = feedTransferredOutBags;
+        existing.openingBirds = openingBirds;
+        existing.feedUsedDayShiftBags = mergedDayFeed;
+        existing.feedUsedNightShiftBags = mergedNightFeed;
+        existing.feedUsed24hBags = summary.feedUsed24hBags;
+        existing.feedUsedBags = summary.feedUsed24hBags;
+        existing.feedUsedKg = summary.feedUsedKg;
+        existing.closingFeedStockBags = summary.closingFeedStockBags;
+        existing.feedStockDiscrepancyBags = summary.feedStockDiscrepancyBags;
+        existing.hasFeedStockShortage = summary.hasFeedStockShortage;
+        existing.mortalityDayShift = mergedDayMort;
+        existing.mortalityNightShift = mergedNightMort;
+        existing.mortality24h = summary.mortality24h;
+        existing.mortalityCount = summary.mortality24h;
+        existing.closingBirds = summary.closingBirds;
+        if (Number(req.body.culls) > 0 || req.body.shift === "full")
+          existing.culls = req.body.culls;
+        existing.isLocked = false;
+        existing.choozaLockedAt = null;
+        existing.feedDayLockedAt = null;
+        existing.feedNightLockedAt = null;
+        existing.shift =
+          mergedDayFeed > 0 && mergedNightFeed > 0
+            ? "full"
+            : req.body.shift || existing.shift;
+        existing.updatedBy = req.user!._id;
 
-          const mergedDayMort =
-            req.body.mortalityDayShift !== undefined &&
-            req.body.mortalityDayShift > 0
-              ? req.body.mortalityDayShift
-              : existing.mortalityDayShift;
+        if (req.body.mortalityDayCause)
+          existing.mortalityDayCause = req.body.mortalityDayCause;
+        if (req.body.mortalityNightCause)
+          existing.mortalityNightCause = req.body.mortalityNightCause;
+        if (req.body.feedRemarks) existing.feedRemarks = req.body.feedRemarks;
+        if (req.body.deathReason) existing.deathReason = req.body.deathReason;
+        if (req.body.notes) existing.notes = req.body.notes;
 
-          const mergedNightMort =
-            req.body.mortalityNightShift !== undefined &&
-            req.body.mortalityNightShift > 0
-              ? req.body.mortalityNightShift
-              : req.body.shift === "night" && req.body.mortalityCount
-                ? req.body.mortalityCount
-                : existing.mortalityNightShift;
+        await existing.save();
 
-          const summary = calculateDailyRecordSummary({
-            openingFeedStockBags:
-              req.body.openingFeedStockBags !== undefined
-                ? req.body.openingFeedStockBags
-                : existing.openingFeedStockBags,
-            feedUsedDayShiftBags: mergedDayFeed,
-            feedUsedNightShiftBags: mergedNightFeed,
-            feedReceivedBags:
-              req.body.feedReceivedBags !== undefined
-                ? req.body.feedReceivedBags
-                : existing.feedReceivedBags,
-            feedTransferredOutBags:
-              req.body.feedTransferredOutBags !== undefined
-                ? req.body.feedTransferredOutBags
-                : existing.feedTransferredOutBags,
-            reportedClosingFeedStockBags:
-              req.body.closingFeedStockBags !== undefined
-                ? req.body.closingFeedStockBags
-                : existing.closingFeedStockBags,
-            openingBirds: existing.openingBirds || batch.chicksPlaced,
-            mortalityDayShift: mergedDayMort,
-            mortalityNightShift: mergedNightMort,
-            culls:
-              req.body.culls !== undefined ? req.body.culls : existing.culls,
-            liftedBirds:
-              req.body.liftedBirds !== undefined
-                ? req.body.liftedBirds
-                : existing.liftedBirds,
-          });
+        await logAuditEvent({
+          entityType: "DailyRecord",
+          entityId: existing._id.toString(),
+          action: "UPDATE",
+          performedBy: req.user!._id,
+          newState: existing.toObject(),
+        });
 
-          existing.feedUsedDayShiftBags = mergedDayFeed;
-          existing.feedUsedNightShiftBags = mergedNightFeed;
-          existing.feedUsed24hBags = summary.feedUsed24hBags;
-          existing.feedUsedBags = summary.feedUsed24hBags;
-          existing.feedUsedKg = summary.feedUsedKg;
-          existing.closingFeedStockBags = summary.closingFeedStockBags;
-          existing.feedStockDiscrepancyBags = summary.feedStockDiscrepancyBags;
-          existing.hasFeedStockShortage = summary.hasFeedStockShortage;
-          existing.mortalityDayShift = mergedDayMort;
-          existing.mortalityNightShift = mergedNightMort;
-          existing.mortality24h = summary.mortality24h;
-          existing.mortalityCount = summary.mortality24h;
-          existing.closingBirds = summary.closingBirds;
-          existing.shift = "full";
-          existing.updatedBy = req.user!._id;
-
-          if (req.body.mortalityDayCause)
-            existing.mortalityDayCause = req.body.mortalityDayCause;
-          if (req.body.mortalityNightCause)
-            existing.mortalityNightCause = req.body.mortalityNightCause;
-          if (req.body.feedRemarks) existing.feedRemarks = req.body.feedRemarks;
-
-          await existing.save();
-
-          await logAuditEvent({
-            entityType: "DailyRecord",
-            entityId: existing._id.toString(),
-            action: "UPDATE",
-            performedBy: req.user!._id,
-            newState: existing.toObject(),
-          });
-
-          res.json({
-            success: true,
-            data: existing,
-            message: "Day and Night shift entries merged successfully",
-          });
-          return;
-        }
-
-        res.status(409).json({
-          success: false,
-          error:
-            "Daily record for this date already exists. Please edit existing entry.",
+        res.json({
+          success: true,
+          data: existing,
+          message: "Same-day entry updated (one entry per flock day)",
         });
         return;
       }
@@ -344,14 +338,14 @@ export class DailyRecordController {
         liftedBirds: req.body.liftedBirds || 0,
       });
 
-      // Lock policy: if entry is for past date and created by worker, it defaults to locked
-      const todayStr = new Date().toISOString().split("T")[0];
-      const isPastDate = req.body.date < todayStr;
-      const isLocked = isPastDate && req.user?.role !== "admin";
-
+      // Entries are never locked (owner rule), past dates included.
       const {
         customColumnES: _legacyCustomColumnES,
         esColumnValue: _legacyEsColumnValue,
+        isLocked: _ignoredIsLocked,
+        choozaLockedAt: _ignoredChoozaLockedAt,
+        feedDayLockedAt: _ignoredFeedDayLockedAt,
+        feedNightLockedAt: _ignoredFeedNightLockedAt,
         ...dailyBody
       } = req.body;
       const record = await DailyRecord.create({
@@ -376,7 +370,10 @@ export class DailyRecordController {
         mortalityCount: summary.mortality24h,
         cumulativeMortality: summary.cumulativeMortality,
         closingBirds: summary.closingBirds,
-        isLocked,
+        isLocked: false,
+        choozaLockedAt: null,
+        feedDayLockedAt: null,
+        feedNightLockedAt: null,
         createdBy: req.user!._id,
       });
 
@@ -439,42 +436,9 @@ export class DailyRecordController {
         }
       }
 
-      // Check lock state
-      if (record.isLocked && req.user?.role !== "admin") {
-        res.status(403).json({
-          success: false,
-          error: "This daily record is locked and cannot be modified.",
-        });
-        return;
-      }
-
-      // Same-day section lock: a saved section cannot be changed via
-      // this endpoint either (it previously bypassed the sync lock).
-      // Compare by value: the update schema fills defaults for omitted
-      // fields, so presence alone does not mean "change this".
-      if (req.user?.role !== "admin") {
-        const locks = DailyRecordController.sectionLocks(record);
-        const changed = (field: string, current: any) =>
-          req.body[field] !== undefined &&
-          Number(req.body[field]) !== (Number(current) || 0);
-        const lockedChange =
-          (locks.chooza &&
-            (changed("mortalityDayShift", record.mortalityDayShift) ||
-              changed("mortalityNightShift", record.mortalityNightShift) ||
-              changed("culls", record.culls))) ||
-          (locks.feedDay &&
-            changed("feedUsedDayShiftBags", record.feedUsedDayShiftBags)) ||
-          (locks.feedNight &&
-            changed("feedUsedNightShiftBags", record.feedUsedNightShiftBags));
-        if (lockedChange) {
-          res.status(403).json({
-            success: false,
-            error:
-              "This entry section is saved and locked. It cannot be edited.",
-          });
-          return;
-        }
-      }
+      // Entries are never locked (owner rule): legacy isLocked /
+      // section markers on the row do not block editing; they are
+      // cleared on save below. Shed ownership above still applies.
 
       const previousState = record.toObject();
 
@@ -548,7 +512,10 @@ export class DailyRecordController {
           req.body.closingFeedStockBags !== undefined
             ? req.body.closingFeedStockBags
             : record.closingFeedStockBags,
-        openingBirds: record.openingBirds || 0,
+        openingBirds:
+          req.body.openingBirds !== undefined
+            ? req.body.openingBirds
+            : record.openingBirds || 0,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
         culls: req.body.culls !== undefined ? req.body.culls : record.culls,
@@ -588,6 +555,10 @@ export class DailyRecordController {
         mortality24h: summary.mortality24h,
         mortalityCount: summary.mortality24h,
         closingBirds: summary.closingBirds,
+        isLocked: false,
+        choozaLockedAt: null,
+        feedDayLockedAt: null,
+        feedNightLockedAt: null,
         updatedBy: req.user!._id,
       });
 
@@ -615,9 +586,8 @@ export class DailyRecordController {
   }
 
   /**
-   * DELETE /api/daily-records/:id — was missing, so Today delete was
-   * local-only and the row resurrected on hydrate. A record with any
-   * locked section (chooza / feed day / feed night) cannot be deleted.
+   * DELETE /api/daily-records/:id — entries are never locked, so any
+   * record can be deleted by its shed's worker or an admin.
    */
   static async deleteDailyRecord(
     req: AuthRequest,
@@ -636,17 +606,6 @@ export class DailyRecordController {
           success: false,
           error:
             "Forbidden: You can only modify daily records for your assigned shed",
-        });
-        return;
-      }
-      const locks = DailyRecordController.sectionLocks(record);
-      if (
-        req.user?.role !== "admin" &&
-        (record.isLocked || locks.chooza || locks.feedDay || locks.feedNight)
-      ) {
-        res.status(403).json({
-          success: false,
-          error: "This entry is saved and locked. It cannot be deleted.",
         });
         return;
       }
@@ -683,6 +642,9 @@ export class DailyRecordController {
       }
 
       record.isLocked = false;
+      record.choozaLockedAt = null;
+      record.feedDayLockedAt = null;
+      record.feedNightLockedAt = null;
       await record.save();
 
       await logAuditEvent({
@@ -790,7 +752,10 @@ export class DailyRecordController {
               culls: row.culls || 0,
               liftedBirds: row.liftedBirds || 0,
               createdBy: req.user!._id,
-              isLocked: true, // past historical imports lock automatically
+              isLocked: false, // entries are never locked
+              choozaLockedAt: null,
+              feedDayLockedAt: null,
+              feedNightLockedAt: null,
             },
             { upsert: true, new: true },
           );

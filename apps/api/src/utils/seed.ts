@@ -537,7 +537,7 @@ export async function seedDatabase() {
         feedUsedKg: dailyFeedKg,
         feedType,
         litterCondition: "normal",
-        isLocked: recordDateStr < today.toISOString().split("T")[0],
+        isLocked: false, // entries are never locked
         createdBy: cfg.worker._id,
       });
     }

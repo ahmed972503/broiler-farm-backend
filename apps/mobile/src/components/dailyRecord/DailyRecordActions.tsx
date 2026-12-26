@@ -1,0 +1,387 @@
+import React, { useState } from "react";
+import { View, Text, TouchableOpacity } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { recordDateKey } from "@broiler/shared";
+import { useTheme } from "../../theme";
+import { apiFetch } from "../../api/client";
+import { OfflineStore } from "../../db/offlineStore";
+import { showToast } from "../../store/useToastStore";
+import { Button, FormModal, Input } from "../ui";
+
+/**
+ * Edit + Delete for one daily-record row (Daily Register / history /
+ * admin register). Entries are never locked: Edit always opens a
+ * prefilled pop-up and saves to the same server row; Delete always
+ * asks with a designed confirm, then deletes the server row. When
+ * offline the change is queued as a DAILY_RECORD sync mutation.
+ */
+export interface DailyRecordActionsProps {
+  record: any;
+  tx: (en: string, ur: string) => string;
+  /** Reload the list after a successful/queued edit or delete. */
+  onChanged?: () => void;
+  variant?: "icons" | "buttons";
+}
+
+function isServerRowId(id: any): boolean {
+  const s = String(id || "");
+  return (
+    !!s &&
+    !/^[fc]-\d+$/.test(s) &&
+    !s.startsWith("daily_") &&
+    !s.startsWith("daily-") &&
+    !s.startsWith("feed-")
+  );
+}
+
+function isNetworkError(error: string): boolean {
+  return /cannot connect|network|failed to fetch|timeout|timed out/i.test(
+    error || "",
+  );
+}
+
+export function DailyRecordActions({
+  record,
+  tx,
+  onChanged,
+  variant = "icons",
+}: DailyRecordActionsProps) {
+  const { colors } = useTheme();
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [feedDay, setFeedDay] = useState("");
+  const [feedNight, setFeedNight] = useState("");
+  const [mortDay, setMortDay] = useState("");
+  const [mortNight, setMortNight] = useState("");
+  const [culls, setCulls] = useState("");
+  const [openingFeed, setOpeningFeed] = useState("");
+  const [received, setReceived] = useState("");
+  const [openingBirds, setOpeningBirds] = useState("");
+
+  const recordId = String(record?._id || record?.id || "");
+  const dateKey = recordDateKey(record?.date);
+  const shedId = String(
+    record?.shedId?.id || record?.shedId?._id || record?.shedId || "",
+  );
+  const batchId = String(
+    record?.batchId?.id || record?.batchId?._id || record?.batchId || "",
+  );
+
+  const openEdit = () => {
+    const fd = Number(record?.feedUsedDayShiftBags ?? record?.feedDay) || 0;
+    const fn = Number(record?.feedUsedNightShiftBags ?? record?.feedNight) || 0;
+    const md = Number(record?.mortalityDayShift ?? record?.mortDay) || 0;
+    const mn = Number(record?.mortalityNightShift ?? record?.mortNight) || 0;
+    setFeedDay(`${fd || (fn ? 0 : Number(record?.feedUsedBags) || 0)}`);
+    setFeedNight(`${fn}`);
+    setMortDay(`${md || (mn ? 0 : Number(record?.mortalityCount) || 0)}`);
+    setMortNight(`${mn}`);
+    setCulls(`${Number(record?.culls) || 0}`);
+    setOpeningFeed(
+      `${Number(record?.openingFeedStockBags ?? record?.sfOpen) || 0}`,
+    );
+    setReceived(`${Number(record?.feedReceivedBags) || 0}`);
+    setOpeningBirds(
+      `${Number(record?.openingBirds ?? record?.birdsOpen) || 0}`,
+    );
+    setEditOpen(true);
+  };
+
+  const queue = async (action: "UPDATE" | "DELETE", payload: any) => {
+    await OfflineStore.enqueueMutation(
+      "DAILY_RECORD",
+      action,
+      { ...payload, shedId: shedId || undefined, batchId: batchId || undefined },
+      `daily_${action.toLowerCase()}_${dateKey}_${shedId}_${Date.now()}`,
+    );
+  };
+
+  const saveEdit = async () => {
+    const fd = Math.max(0, parseFloat(feedDay) || 0);
+    const fn = Math.max(0, parseFloat(feedNight) || 0);
+    const md = Math.max(0, parseInt(mortDay, 10) || 0);
+    const mn = Math.max(0, parseInt(mortNight, 10) || 0);
+    const open = Math.max(0, parseFloat(openingFeed) || 0);
+    const recv = Math.max(0, parseFloat(received) || 0);
+    const transferred = Number(record?.feedTransferredOutBags) || 0;
+    const payload = {
+      id: recordId,
+      date: dateKey,
+      openingFeedStockBags: open,
+      feedUsedDayShiftBags: fd,
+      feedUsedNightShiftBags: fn,
+      feedUsedBags: fd + fn,
+      feedReceivedBags: recv,
+      feedTransferredOutBags: transferred,
+      closingFeedStockBags: Math.max(0, open + recv - transferred - fd - fn),
+      mortalityDayShift: md,
+      mortalityNightShift: mn,
+      mortalityCount: md + mn,
+      culls: Math.max(0, parseInt(culls, 10) || 0),
+      openingBirds: Math.max(0, parseInt(openingBirds, 10) || 0) || undefined,
+    };
+    setBusy(true);
+    try {
+      if (isServerRowId(recordId)) {
+        const res = await apiFetch(
+          `/api/daily-records/${encodeURIComponent(recordId)}`,
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              ...payload,
+              shedId: shedId || undefined,
+              batchId: batchId || undefined,
+            }),
+          },
+        );
+        if (!res.success && !isNetworkError(res.error || "")) {
+          showToast({
+            type: "error",
+            title: tx("Update Failed", "Update Nahi Hua"),
+            message: res.error || "Update failed",
+          });
+          return;
+        }
+        if (!res.success) await queue("UPDATE", payload);
+      } else {
+        await queue("UPDATE", payload);
+      }
+      setEditOpen(false);
+      showToast({
+        type: "success",
+        title: tx("Record Updated!", "Record Update Ho Gaya!"),
+        message: tx(
+          `${dateKey} entry updated.`,
+          `${dateKey} ki entry update ho gayi.`,
+        ),
+      });
+      onChanged?.();
+    } catch (e: any) {
+      showToast({
+        type: "error",
+        title: tx("Update Failed", "Update Nahi Hua"),
+        message: e?.message || "Update failed",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    setBusy(true);
+    try {
+      if (isServerRowId(recordId)) {
+        const res = await apiFetch(
+          `/api/daily-records/${encodeURIComponent(recordId)}`,
+          { method: "DELETE" },
+        );
+        if (!res.success && !isNetworkError(res.error || "")) {
+          showToast({
+            type: "error",
+            title: tx("Delete Failed", "Delete Nahi Hua"),
+            message: res.error || "Delete failed",
+          });
+          return;
+        }
+        if (!res.success) await queue("DELETE", { id: recordId, date: dateKey });
+      } else {
+        await queue("DELETE", { id: recordId, date: dateKey });
+      }
+      setDeleteOpen(false);
+      showToast({
+        type: "success",
+        title: tx("Record Deleted", "Record Delete Ho Gaya"),
+        message: tx(
+          `${dateKey} entry deleted.`,
+          `${dateKey} ki entry delete ho gayi.`,
+        ),
+      });
+      onChanged?.();
+    } catch (e: any) {
+      showToast({
+        type: "error",
+        title: tx("Delete Failed", "Delete Nahi Hua"),
+        message: e?.message || "Delete failed",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = (
+    label: string,
+    value: string,
+    onChangeText: (v: string) => void,
+  ) => (
+    <View style={{ flex: 1 }}>
+      <Input
+        label={label}
+        value={value}
+        onChangeText={onChangeText}
+        keyboardType="numeric"
+      />
+    </View>
+  );
+
+  return (
+    <>
+      {variant === "buttons" ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={openEdit}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 8,
+              backgroundColor: "#EFF6FF",
+              borderWidth: 1,
+              borderColor: "#BFDBFE",
+            }}
+          >
+            <Ionicons name="create-outline" size={15} color="#2563EB" />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#2563EB" }}>
+              {tx("Edit", "Edit")}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setDeleteOpen(true)}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 8,
+              backgroundColor: "#FEF2F2",
+              borderWidth: 1,
+              borderColor: "#FECACA",
+            }}
+          >
+            <Ionicons name="trash-outline" size={15} color="#DC2626" />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#DC2626" }}>
+              {tx("Delete", "Delete")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 5,
+          }}
+        >
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={openEdit}
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: 8,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "#EFF6FF",
+              borderWidth: 1,
+              borderColor: "#BFDBFE",
+            }}
+          >
+            <Ionicons name="create-outline" size={15} color="#2563EB" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setDeleteOpen(true)}
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: 8,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "#FEF2F2",
+              borderWidth: 1,
+              borderColor: "#FECACA",
+            }}
+          >
+            <Ionicons name="trash-outline" size={15} color="#DC2626" />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <FormModal
+        visible={editOpen}
+        title={tx(
+          `Edit Entry — ${dateKey}`,
+          `Entry Edit Karein — ${dateKey}`,
+        )}
+        onClose={() => setEditOpen(false)}
+      >
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {field(tx("Feed Day (bags)", "Feed Din (borian)"), feedDay, setFeedDay)}
+          {field(tx("Feed Night (bags)", "Feed Raat (borian)"), feedNight, setFeedNight)}
+        </View>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {field(tx("Mortality Day", "Mout Din"), mortDay, setMortDay)}
+          {field(tx("Mortality Night", "Mout Raat"), mortNight, setMortNight)}
+        </View>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {field(tx("Culls", "Kaat"), culls, setCulls)}
+          {field(tx("Opening Birds", "Shuru Chooza"), openingBirds, setOpeningBirds)}
+        </View>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {field(tx("SF Open (bags)", "SF Shuru (borian)"), openingFeed, setOpeningFeed)}
+          {field(tx("Stock IN (bags)", "Stock IN (borian)"), received, setReceived)}
+        </View>
+        <View
+          style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}
+        >
+          <Button
+            title={tx("Cancel", "Radd Karein")}
+            variant="ghost"
+            onPress={() => setEditOpen(false)}
+          />
+          <Button
+            title={tx("Save", "Save Karein")}
+            loading={busy}
+            onPress={saveEdit}
+          />
+        </View>
+      </FormModal>
+
+      <FormModal
+        visible={deleteOpen}
+        title={tx("Delete Record?", "Record Delete Karein?")}
+        onClose={() => setDeleteOpen(false)}
+      >
+        <Text
+          style={{ fontSize: 14, color: colors.text, lineHeight: 20, marginBottom: 16 }}
+        >
+          {tx(
+            `Delete the ${dateKey} daily entry (feed + chooza)? This cannot be undone.`,
+            `${dateKey} ki rozana entry (feed + chooza) delete karein? Yeh wapas nahi aayegi.`,
+          )}
+        </Text>
+        <View
+          style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}
+        >
+          <Button
+            title={tx("No, Cancel", "Nahi, Radd Karein")}
+            variant="ghost"
+            onPress={() => setDeleteOpen(false)}
+          />
+          <Button
+            title={tx("Yes, Delete", "Haan, Delete Karein")}
+            variant="danger"
+            loading={busy}
+            onPress={confirmDelete}
+          />
+        </View>
+      </FormModal>
+    </>
+  );
+}

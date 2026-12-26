@@ -8,6 +8,7 @@ import {
   summarizeShedFeed,
   flockDayNumber,
   vaccinationDueDate,
+  recordDateKey,
 } from "./index";
 
 /**
@@ -173,6 +174,35 @@ describe("guardrails: one formula, one source", () => {
     expect(flockDayNumber("2026-12-20","2026-12-25")).toBe(6);
     expect(flockDayNumber(null,"2026-12-25")).toBeNull();
     expect(flockDayNumber("2026-12-21",null)).toBeNull();
+  });
+
+  it("today live = daily register close (duplicate date format + old flock)", () => {
+    // 2026-12-26 clash: Daily Register showed 4 rows / mortality 80 /
+    // close 4,920 while Today ledger showed 3 days / 60 / live 4,940
+    // for the same flock. Same rows, same window, same formula must
+    // give one answer on both screens (and admin).
+    const w = { ...window, todayStr: "2026-12-26" };
+    const rows = [
+      // Old-flock row on placement date: never counts.
+      { id: "old", batchId: "batch-01", shedId: "shed-1", date: "2026-12-20", openingBirds: 5500, mortalityCount: 20 },
+      { id: "d2", batchId: "batch-02", shedId: "shed-1", date: "2026-12-21", openingBirds: 5000, mortalityDayShift: 10, mortalityNightShift: 10, mortalityCount: 20 },
+      { id: "d6", batchId: "batch-02", shedId: "shed-1", date: "2026-12-25", openingBirds: 4980, mortalityDayShift: 10, mortalityNightShift: 10, mortalityCount: 20 },
+      { id: "d7", batchId: "batch-02", shedId: "shed-1", date: "2026-12-26", openingBirds: 4960, mortalityDayShift: 10, mortalityNightShift: 10, mortalityCount: 20 },
+      // Same calendar day saved in display format: one entry, not two.
+      { id: "d7-dup", batchId: "batch-02", shedId: "shed-1", date: "26-Dec-2026", openingBirds: 4960, mortalityCount: 20 },
+    ];
+    const today = summarizeFlock(rows, w);
+    const register = summarizeFlock([...rows].reverse(), w);
+    expect(recordDateKey("26-Dec-2026")).toBe("2026-12-26");
+    expect(today.records).toHaveLength(3);
+    expect(today.totalMortality).toBe(60);
+    expect(today.liveBirds).toBe(4940);
+    // Daily Register close = placed - total mortality - lifted.
+    const registerClose = 5000 - register.totalMortality - register.totalLifted;
+    expect(registerClose).toBe(today.liveBirds);
+    expect(register.records.map((r: any) => recordDateKey(r.date))).toEqual(
+      today.records.map((r: any) => recordDateKey(r.date)),
+    );
   });
 
   it("vaccination due date: placement = Day 1, never a day late", () => {

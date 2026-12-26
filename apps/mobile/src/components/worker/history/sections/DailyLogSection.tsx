@@ -3,6 +3,7 @@ import { View, Text } from "react-native";
 import { useTheme } from "../../../../theme";
 import { useAuthStore } from "../../../../store/useAuthStore";
 import { Card, Badge } from "../../../ui";
+import { DailyRecordActions } from "../../../dailyRecord/DailyRecordActions";
 
 export interface DailyLogSectionProps {
   dailyState: any;
@@ -19,7 +20,7 @@ export default function DailyLogSection({
 }: DailyLogSectionProps) {
   const { typography } = useTheme();
   const { user } = useAuthStore();
-  const { dailyRecords } = dailyState;
+  const { dailyRecords, fetchDailyRecords } = dailyState;
 
   return (
     <View style={{ marginTop: 6 }}>
@@ -62,11 +63,8 @@ export default function DailyLogSection({
                   Logged by {record.createdBy?.name || user?.name || "Worker"}
                 </Text>
               </View>
-              <Badge
-                label={record.isLocked ? "LOCKED" : "EDITABLE"}
-                variant={record.isLocked ? "neutral" : "success"}
-                size="sm"
-              />
+              {/* Entries are never locked. */}
+              <Badge label="EDITABLE" variant="success" size="sm" />
             </View>
             <View
               style={{
@@ -87,6 +85,14 @@ export default function DailyLogSection({
                   {record.mortalityCount || 0} birds
                 </Text>
               </Text>
+            </View>
+            <View style={{ marginTop: 10 }}>
+              <DailyRecordActions
+                record={record}
+                tx={tx}
+                variant="buttons"
+                onChanged={fetchDailyRecords}
+              />
             </View>
           </Card>
         ))

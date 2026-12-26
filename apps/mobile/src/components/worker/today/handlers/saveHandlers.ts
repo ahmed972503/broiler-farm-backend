@@ -150,39 +150,52 @@ export function useSaveHandlers({
   const handleSaveFeedCalculation = async () => {
     const dayUsed = Math.max(0, feedState.numFeedDayUsed);
     const nightUsed = Math.max(0, feedState.numFeedNightUsed);
-    const used24h = dayUsed + nightUsed;
-    const sfOpen = Math.max(0, feedState.numFeedSfOpen);
+    const sfOpenInput = Math.max(0, feedState.numFeedSfOpen);
     const inOutBags = Math.max(0, feedState.numFeedInOutBags);
-    const inDelta =
-      feedState.feedInOutType === "IN"
-        ? inOutBags
-        : feedState.feedInOutType === "OUT"
-          ? -inOutBags
-          : 0;
-    const available = sfOpen + inDelta;
 
-    if (dayUsed < 0 || nightUsed < 0 || inOutBags < 0) {
-      showDialog(
-        tx("Invalid Feed", "Ghalat Feed"),
-        tx("Feed bags cannot be negative.", "Feed boriyan minus mein nahi ho sakti."),
-      );
-      return;
-    }
+    // Entries are never locked (owner rule): saving again the same
+    // day updates the same row. A shift left blank/0 keeps its saved
+    // value so the Night save does not wipe the Day shift (and vice
+    // versa); entering a value overwrites that shift. Zeroing a
+    // shift is done from the ledger Edit pop-up, which is prefilled.
+    const entryKey = toDateKey(feedState.feedDate || getTodayISO());
+    const existingIdx = feedState.feedLog.findIndex(
+      (f) => toDateKey(f.date) === entryKey,
+    );
+    const isUpdate = existingIdx >= 0;
+    const existingFeed = isUpdate ? feedState.feedLog[existingIdx] : null;
+    const effDayUsed =
+      dayUsed > 0 ? dayUsed : Number(existingFeed?.feedDay) || 0;
+    const effNightUsed =
+      nightUsed > 0 ? nightUsed : Number(existingFeed?.feedNight) || 0;
+    const used24h = effDayUsed + effNightUsed;
+    // Same-day row keeps its morning opening; the form SF Open after
+    // the first save is the current stock, not the day's opening.
+    const sfOpen = existingFeed
+      ? Math.max(0, Number(existingFeed.sfOpen) || 0)
+      : sfOpenInput;
+    const receivedBags =
+      (Number(existingFeed?.receivedBags) || 0) +
+      (feedState.feedInOutType === "IN" ? inOutBags : 0);
+    const transferredOutBags =
+      (Number(existingFeed?.transferredOutBags) || 0) +
+      (feedState.feedInOutType === "OUT" ? inOutBags : 0);
+    const available = sfOpen + receivedBags - transferredOutBags;
 
-    if (feedState.feedInOutType === "OUT" && inOutBags > sfOpen) {
+    if (feedState.feedInOutType === "OUT" && inOutBags > sfOpenInput && !existingFeed) {
       showToast({
         type: "warning",
         title: tx("Stock Short", "Stock Kam Hai"),
         message: tx(
-          `Cannot OUT ${inOutBags} bags. SF Open is only ${sfOpen} bags.`,
-          `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpen} hai.`,
+          `Cannot OUT ${inOutBags} bags. SF Open is only ${sfOpenInput} bags.`,
+          `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpenInput} hai.`,
         ),
       });
       showDialog(
         tx("Stock Short", "Stock Kam Hai"),
         tx(
-          `Cannot OUT ${inOutBags} bags. SF Open is only ${sfOpen} bags.`,
-          `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpen} hai.`,
+          `Cannot OUT ${inOutBags} bags. SF Open is only ${sfOpenInput} bags.`,
+          `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpenInput} hai.`,
         ),
       );
       return;
@@ -200,7 +213,7 @@ export function useSaveHandlers({
       showDialog(
         tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
         tx(
-          `Only ${available} bags available (SF Open ${sfOpen}${inDelta ? ` + IN/OUT ${inDelta}` : ""}). You entered ${used24h} bags used. Reduce day/night feed or add Stock IN first.`,
+          `Only ${available} bags available (SF Open ${sfOpen}). You entered ${used24h} bags used. Reduce day/night feed or add Stock IN first.`,
           `Sirf ${available} boriyan maujood hain (SF Open ${sfOpen}). Aap ne ${used24h} use ki. Day/Night kam karein ya pehle Stock IN add karein.`,
         ),
       );
@@ -209,39 +222,11 @@ export function useSaveHandlers({
 
     const sfClose = Math.max(0, available - used24h);
 
-    let remarks = "-";
+    let remarks = existingFeed?.remarks || "-";
     if (feedState.feedInOutType === "IN" && inOutBags > 0) {
       remarks = `+${inOutBags} bags ${feedState.feedInOutBrand.trim()} (IN)`;
     } else if (feedState.feedInOutType === "OUT" && inOutBags > 0) {
       remarks = `-${inOutBags} bags ${feedState.feedInOutBrand.trim()} (OUT)`;
-    }
-
-    const entryKey = toDateKey(feedState.feedDate || getTodayISO());
-    const existingIdx = feedState.feedLog.findIndex(
-      (f) => toDateKey(f.date) === entryKey,
-    );
-    const isUpdate = existingIdx >= 0;
-    // Per-shift lock: a shift saved once that day cannot be changed.
-    // Locked shift keeps its saved value; the other shift can still save.
-    const existingFeed = isUpdate ? feedState.feedLog[existingIdx] : null;
-    const dayLocked = !!existingFeed && (Number(existingFeed.feedDay) || 0) > 0;
-    const nightLocked = !!existingFeed && (Number(existingFeed.feedNight) || 0) > 0;
-    if (
-      (dayLocked && dayUsed !== Number(existingFeed!.feedDay)) ||
-      (nightLocked && nightUsed !== Number(existingFeed!.feedNight))
-    ) {
-      // Keep locked values, only allow saving the unlocked shift.
-      if (dayLocked && nightLocked) {
-        showToast({
-          type: "warning",
-          title: tx("Feed Entry Locked", "Feed Entry Lock Hai"),
-          message: tx(
-            "Today's feed entry is already saved and locked. It cannot be changed.",
-            "Aaj ki feed entry save ho chuki hai aur lock hai. Dobara change nahi ho sakti.",
-          ),
-        });
-        return;
-      }
     }
 
     // Auto flock day: same day keeps day; new day increments from last row
@@ -265,26 +250,17 @@ export function useSaveHandlers({
       timeRange: `${feedState.feedTimeStart} - ${feedState.feedTimeEnd}`,
       targetFlock: isShed1 ? "Shed 1 (Cobb 500)" : `${currentShedName} (Flock)`,
       sfOpen,
-      receivedBags: feedState.feedInOutType === "IN" ? inOutBags : 0,
-      receivedBrand: feedState.feedInOutBrand.trim() || "-",
-      feedDay: dayLocked ? Number(existingFeed!.feedDay) : dayUsed,
-      feedNight: nightLocked ? Number(existingFeed!.feedNight) : nightUsed,
+      receivedBags,
+      receivedBrand:
+        feedState.feedInOutBrand.trim() || existingFeed?.receivedBrand || "-",
+      feedDay: effDayUsed,
+      feedNight: effNightUsed,
       usedBags: used24h,
       remainingBags: sfClose,
       remarks,
-      transferredOutBags:
-        feedState.feedInOutType === "OUT" ? inOutBags : 0,
-      batchId: activeBatchId || undefined,
+      transferredOutBags,
+      batchId: activeBatchId || existingFeed?.batchId || undefined,
       shedId: assignedShedId,
-      // Saved shift locks immediately (same rule as server markers).
-      feedDayLockedAt:
-        (dayLocked ? Number(existingFeed!.feedDay) : dayUsed) > 0
-          ? new Date().toISOString()
-          : null,
-      feedNightLockedAt:
-        (nightLocked ? Number(existingFeed!.feedNight) : nightUsed) > 0
-          ? new Date().toISOString()
-          : null,
     };
 
     // 1 din = 1 entry: replace same-date row, else prepend
@@ -327,8 +303,7 @@ export function useSaveHandlers({
           feedUsedNightShiftBags: newFeed.feedNight,
           feedUsedBags: newFeed.usedBags,
           feedReceivedBags: newFeed.receivedBags || 0,
-          feedTransferredOutBags:
-            feedState.feedInOutType === "OUT" ? inOutBags : 0,
+          feedTransferredOutBags: newFeed.transferredOutBags || 0,
           closingFeedStockBags: newFeed.remainingBags,
           feedRemarks: newFeed.remarks || currentShedName,
           entrySection: "feed",
@@ -379,27 +354,30 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       (c) => toDateKey(c.date) === entryKey,
     );
     const isUpdate = existingIdx >= 0;
-    // Chooza lock: once saved that day, neither update nor new entry.
-    // (Row with mortality/culls data = chooza already saved; backend marker
-    // also locks zero-mortality saves even if this check passes.)
+    // Entries are never locked (owner rule): saving again the same
+    // day updates the same row. A shift left blank/0 keeps its saved
+    // value so the Night save does not wipe Day mortality (and vice
+    // versa); entering a value overwrites that shift. Zeroing is
+    // done from the ledger Edit pop-up, which is prefilled.
     const existingChooza = isUpdate ? choozaState.choozaLog[existingIdx] : null;
-    if (
-      existingChooza &&
-      ((Number(existingChooza.totalMort24h) || 0) > 0 ||
-        (existingChooza.culls !== undefined &&
-          existingChooza.culls !== "-" &&
-          Number(existingChooza.culls) > 0))
-    ) {
-      showToast({
-        type: "warning",
-        title: tx("Chooza Entry Locked", "Chooza Entry Lock Hai"),
-        message: tx(
-          "Today's chooza entry is already saved and locked. It cannot be changed.",
-          "Aaj ki chooza entry save ho chuki hai aur lock hai. Dobara change nahi ho sakti.",
-        ),
-      });
-      return;
-    }
+    const effMortDay =
+      choozaState.numChoozaMortDay > 0
+        ? choozaState.numChoozaMortDay
+        : Number(existingChooza?.mortDay) || 0;
+    const effMortNight =
+      choozaState.numChoozaMortNight > 0
+        ? choozaState.numChoozaMortNight
+        : Number(existingChooza?.mortNight) || 0;
+    const effMort24h = effMortDay + effMortNight;
+    // Same-day row keeps its opening birds; the form starting field
+    // after the first save already shows surviving birds.
+    const openingBirds = existingChooza
+      ? Number(existingChooza.chicksPlaced) || choozaState.numChoozaStarting
+      : choozaState.numChoozaStarting;
+    const surviving = Math.max(
+      0,
+      openingBirds - effMort24h - (Number(existingChooza?.liftedBirds) || 0),
+    );
 
     let dayNumber = parseInt(choozaState.choozaDay, 10) || 1;
     if (isUpdate) {
@@ -419,16 +397,22 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       date: choozaState.choozaDate || isoToFormattedDate(entryKey),
       dayNumber,
       timeRange: `${choozaState.choozaTimeStart} - ${choozaState.choozaTimeEnd}`,
-      chicksPlaced: choozaState.numChoozaStarting,
-      mortDay: choozaState.numChoozaMortDay,
-      mortNight: choozaState.numChoozaMortNight,
-      totalMort24h: choozaState.numChoozaMort24h,
-      culls: choozaState.choozaCulls.trim() || "-",
-      deathReason: choozaState.choozaDeathReason.trim() || "Normal",
-      remainingBirds: choozaState.numChoozaSurviving,
-      batchId: activeBatchId || undefined,
+      chicksPlaced: openingBirds,
+      mortDay: effMortDay,
+      mortNight: effMortNight,
+      totalMort24h: effMort24h,
+      culls:
+        choozaState.choozaCulls.trim() ||
+        (existingChooza?.culls != null ? String(existingChooza.culls) : "-"),
+      deathReason:
+        choozaState.choozaDeathReason.trim() &&
+        choozaState.choozaDeathReason.trim() !== "Normal"
+          ? choozaState.choozaDeathReason.trim()
+          : existingChooza?.deathReason || "Normal",
+      remainingBirds: surviving,
+      liftedBirds: Number(existingChooza?.liftedBirds) || 0,
+      batchId: activeBatchId || existingChooza?.batchId || undefined,
       shedId: assignedShedId,
-      choozaLockedAt: new Date().toISOString(),
     };
 
     // 1 din = 1 entry: replace same-date row
@@ -437,7 +421,7 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       : [newChooza, ...choozaState.choozaLog];
     await saveAndPersistChoozaLog(updatedChoozaLog);
 
-    choozaState.setChoozaStartingBirds(`${choozaState.numChoozaSurviving}`);
+    choozaState.setChoozaStartingBirds(`${surviving}`);
     choozaState.setChoozaDay(`${newChooza.dayNumber}`);
     choozaState.setChoozaMortDay("");
     choozaState.setChoozaMortNight("");

@@ -24,11 +24,11 @@ import {
 } from "../../../../services/feedBrandService";
 import { apiFetch } from "../../../../api/client";
 import {
-  isFlockRecord,
   recordMortality,
   calculateBirdsRemaining,
   summarizeFlock,
 } from "@broiler/shared";
+import { loadFlockDailyRecords } from "../../../../utils/dailyRecordSource";
 
 export interface UsePersistenceParams {
   assignedShedId: string;
@@ -334,34 +334,23 @@ export function usePersistence({
         if (activeBatchId) {
           setActiveBatchId?.(activeBatchId);
         }
-        // Same source as Daily register (shedId) + forceRefresh: batchId
-        // query + stale SWR cache made Today ledger miss entries Daily
-        // showed (25-Dec chooza). Placement filter below keeps old-flock
-        // rows out.
-        const dailyUrl = `/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`;
-        const dailyRes = await apiFetch(dailyUrl, { forceRefresh: true });
-        const rawDailyAll = Array.isArray(dailyRes?.data)
-          ? dailyRes.data
-          : Array.isArray(dailyRes?.data?.records)
-            ? dailyRes.data.records
-            : [];
-
         const placeISOChooza = batch?.placementDate
           ? String(batch.placementDate).slice(0, 10)
           : null;
 
-        // Guardrail: shared flock-identity rule, same as admin.
-        const rawDaily = rawDailyAll.filter(
-          (r: any) =>
-            r &&
-            (r.date != null || r.openingBirds != null) &&
-            isFlockRecord(r, {
-              batchId: activeBatchId || undefined,
-              shedId: assignedShedId,
-              placementDate: placeISOChooza || undefined,
-              chicksPlaced,
-            }),
-        );
+        // THE same source Daily Register uses: server shed records
+        // overlaid with pending offline mutations only, flock-scoped
+        // and deduped by calendar date. Stale entity-cache/local rows
+        // must not resurrect a row here that Register dropped (or
+        // vice versa) — that was the 4,920 vs 4,940 clash.
+        const { records: rawDaily, fromServer: dailyFromServer } =
+          await loadFlockDailyRecords(assignedShedId, {
+            batchId: activeBatchId || undefined,
+            shedId: assignedShedId,
+            placementDate: placeISOChooza || undefined,
+            chicksPlaced,
+            todayStr: getTodayISO(),
+          });
 
         // Wipe any stale local chooza that belongs to another flock (8000 vs 5500)
         try {
@@ -426,17 +415,16 @@ export function usePersistence({
                 liftedBirds: Number(r.liftedBirds) || 0,
                 batchId: String(r.batchId?.id || r.batchId?._id || r.batchId || activeBatchId || ""),
                 shedId: String(r.shedId?.id || r.shedId?._id || r.shedId || assignedShedId),
-                isLocked: !!r.isLocked,
-                choozaLockedAt: r.choozaLockedAt || null,
-                feedDayLockedAt: r.feedDayLockedAt || null,
-                feedNightLockedAt: r.feedNightLockedAt || null,
               } as ChoozaEntry;
             })
             .sort((a: ChoozaEntry, b: ChoozaEntry) =>
               toDateKey(b.date).localeCompare(toDateKey(a.date)),
             );
-          // Merge locally-saved rows not yet on server (offline save)
+          // Merge locally-saved rows only when the server was
+          // unreachable; with a server response, pending mutations
+          // are already merged and a local-only row is stale/deleted.
           try {
+            if (!dailyFromServer) {
             const localRaw = await AsyncStorage.getItem(STORAGE_KEY_CHOOZA);
             const localRows = localRaw ? JSON.parse(localRaw) : [];
             if (Array.isArray(localRows)) {
@@ -448,6 +436,7 @@ export function usePersistence({
                 if (chicksPlaced > 0 && Number(row?.chicksPlaced) > chicksPlaced) continue;
                 mapped.push(row as ChoozaEntry);
               }
+            }
             }
           } catch { /* ignore */ }
           // Recompute opening/remaining chain: placed - mortality -
@@ -532,7 +521,10 @@ export function usePersistence({
           setFeedLog([]);
         }
 
+        // Server response always wins over the local feed cache:
+        // edits/deletes made elsewhere must show here too.
         const feedNeedsHydrate =
+          dailyFromServer ||
           serverFeedLedger.length > 0 ||
           realFeedLocal.length === 0 ||
           isStaleFeedCache(realFeedLocal, placeISOHydrate) ||
@@ -541,6 +533,10 @@ export function usePersistence({
               (r: any) =>
                 toDateKey(String(r?.date || "")) < placeISOHydrate,
             ));
+        if (dailyFromServer && rawDaily.length === 0) {
+          setFeedLog([]);
+          await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
+        }
         if (feedNeedsHydrate && rawDaily.length > 0) {
           const feedMapped: FeedEntry[] = rawDaily
             .filter(
@@ -590,10 +586,6 @@ export function usePersistence({
                 transferredOutBags: Math.max(0, Number(r.feedTransferredOutBags) || 0),
                 batchId: String(r.batchId?.id || r.batchId?._id || r.batchId || activeBatchId || ""),
                 shedId: String(r.shedId?.id || r.shedId?._id || r.shedId || assignedShedId),
-                isLocked: !!r.isLocked,
-                choozaLockedAt: r.choozaLockedAt || null,
-                feedDayLockedAt: r.feedDayLockedAt || null,
-                feedNightLockedAt: r.feedNightLockedAt || null,
               } as FeedEntry;
             })
             .sort((a, b) =>

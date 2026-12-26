@@ -1,7 +1,6 @@
 import { useState, useCallback } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { apiFetch } from "../../../../api/client";
-import { OfflineStore } from "../../../../db/offlineStore";
+import { farmTodayStr } from "@broiler/shared";
+import { loadFlockDailyRecords } from "../../../../utils/dailyRecordSource";
 
 export interface UseDailyLogStateProps {
   assignedShedId?: string;
@@ -23,40 +22,18 @@ export function useDailyLogState({
   const fetchDailyRecords = useCallback(async () => {
     if (!assignedShedId) return;
     try {
-      const res = await apiFetch(`/api/daily-records?shedId=${assignedShedId}`);
-      if (res.success && res.data && res.data.length > 0) {
-        setDailyRecords(res.data);
-      } else {
-        const cached = await OfflineStore.getLocalCache("DAILY_RECORD");
-        if (cached && cached.length > 0) {
-          setDailyRecords(cached);
-        } else {
-          const storedFeed = await AsyncStorage.getItem(`@broiler_farm_feed_log_${assignedShedId}`);
-          if (storedFeed) {
-            const parsed = JSON.parse(storedFeed);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              setDailyRecords(
-                parsed.map((f: any) => ({
-                  id: f.id,
-                  date: f.date,
-                  ageInDays: f.dayNumber,
-                  feedUsedBags: f.usedBags,
-                  isLocked: true,
-                  createdBy: { name: userName || (isShed1 ? "Bashir Ahmed" : "Ahmed Two") },
-                }))
-              );
-            } else {
-              setDailyRecords([]);
-            }
-          } else {
-            setDailyRecords([]);
-          }
-        }
-      }
+      // Same unified source as Today ledger / Daily Register:
+      // server + pending offline mutations, one row per day. Stale
+      // entity-cache rows must not resurrect deleted/edited entries.
+      const { records } = await loadFlockDailyRecords(assignedShedId, {
+        shedId: assignedShedId,
+        todayStr: farmTodayStr(),
+      });
+      setDailyRecords([...records].reverse());
     } catch (err) {
       console.warn("Could not load daily log records", err);
     }
-  }, [assignedShedId, isShed1, userName]);
+  }, [assignedShedId]);
 
   return {
     // Daily log records and aliases

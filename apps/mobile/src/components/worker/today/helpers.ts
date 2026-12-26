@@ -274,7 +274,7 @@ export function time24To12(time24: string): string {
 }
 
 // -------------------------------------------------------------------------
-// FLOCK SUMMARY + SECTION LOCK (flags 1, 2, 7)
+// FLOCK SUMMARY (flags 1, 2, 7)
 // -------------------------------------------------------------------------
 /**
  * Live birds from the shared flock summary (placed - mortality - lifted,
@@ -341,48 +341,4 @@ export function flockFeedRemainingBags(feedAsc: FeedEntry[]): number {
     }
   }
   return Math.max(0, opening + received - used - transferredOut);
-}
-
-/** Chooza section locks once saved that day (marker, or data on legacy rows). */
-export function isChoozaEntryLocked(row: ChoozaEntry | null | undefined): boolean {
-  if (!row) return false;
-  return (
-    !!(row as any).choozaLockedAt ||
-    !!(row as any).isLocked ||
-    (Number(row.totalMort24h) || 0) > 0 ||
-    (Number(row.mortDay) || 0) > 0 ||
-    (Number(row.mortNight) || 0) > 0 ||
-    (Number(row.culls) || 0) > 0
-  );
-}
-
-/** Feed Day and Night lock separately, each once saved that day. */
-export function feedShiftLocks(row: FeedEntry | null | undefined): {
-  day: boolean;
-  night: boolean;
-} {
-  if (!row) return { day: false, night: false };
-  const whole = !!(row as any).isLocked;
-  return {
-    day:
-      whole ||
-      !!(row as any).feedDayLockedAt ||
-      (Number(row.feedDay) || 0) > 0,
-    night:
-      whole ||
-      !!(row as any).feedNightLockedAt ||
-      (Number(row.feedNight) || 0) > 0,
-  };
-}
-
-/** Feed row is editable only while at least one shift is still unlocked. */
-export function isFeedEntryEditLocked(row: FeedEntry | null | undefined): boolean {
-  const l = feedShiftLocks(row);
-  return l.day && l.night;
-}
-
-/** Deleting a feed row removes both shifts, so any locked shift blocks it. */
-export function isFeedEntryDeleteLocked(row: FeedEntry | null | undefined): boolean {
-  const l = feedShiftLocks(row);
-  return l.day || l.night;
 }

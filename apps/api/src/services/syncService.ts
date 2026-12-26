@@ -215,8 +215,8 @@ export class SyncService {
   ): Promise<string> {
     const payload = item.payload;
     // DELETE was previously ignored: it fell through to create/merge,
-    // resurrecting the row the worker deleted. Locked sections cannot
-    // be deleted; unlocked records delete by id or batch+date.
+    // resurrecting the row the worker deleted. Entries are never
+    // locked: records delete by id or shed+date.
     if (item.action === "DELETE") {
       let target: any = null;
       const targetId = payload.id || payload._id;
@@ -235,23 +235,15 @@ export class SyncService {
           ) || null;
       }
       if (!target) return String(targetId || payload.date || "deleted");
-      const locked =
-        !!target.isLocked ||
-        !!target.choozaLockedAt ||
-        !!target.feedDayLockedAt ||
-        !!target.feedNightLockedAt ||
-        (Number(target.mortalityDayShift) || 0) > 0 ||
-        (Number(target.mortalityNightShift) || 0) > 0 ||
-        (Number(target.culls) || 0) > 0 ||
-        (Number(target.feedUsedDayShiftBags) || 0) > 0 ||
-        (Number(target.feedUsedNightShiftBags) || 0) > 0;
-      if (locked) {
-        throw new Error(
-          "This entry is saved and locked. It cannot be deleted.",
-        );
-      }
       const deletedId = String(target._id || target.id);
+      const deletedBatchId = String(
+        target.batchId?.id || target.batchId?._id || target.batchId || "",
+      );
+      const deletedDate = SyncService.dateKey(target.date);
       await DailyRecord.findByIdAndDelete(deletedId);
+      if (deletedBatchId && deletedDate) {
+        await SyncService.cascadeBirdChain(deletedBatchId, deletedDate);
+      }
       return deletedId;
     }
     let batch = payload.batchId
@@ -427,6 +419,10 @@ export class SyncService {
         customColumnES: _legacyCustomColumnES,
         esColumnValue: _legacyEsColumnValue,
         entrySection: _entrySection,
+        isLocked: _ignoredIsLocked,
+        choozaLockedAt: _ignoredChoozaLockedAt,
+        feedDayLockedAt: _ignoredFeedDayLockedAt,
+        feedNightLockedAt: _ignoredFeedNightLockedAt,
         ...dailyPayload
       } = payload;
       record = await DailyRecord.create({
@@ -449,33 +445,22 @@ export class SyncService {
         mortalityNightShift: mortNight,
         mortality24h: summary.mortality24h,
         mortalityCount: summary.mortality24h,
-        openingBirds: summary.openingBirds ?? payload.openingBirds,
+        openingBirds: payload.openingBirds,
         closingBirds: summary.closingBirds,
-        // Per-section lock: first save of a section locks it for the day.
-        choozaLockedAt:
-          payload.entrySection === "chooza" ||
-          payload.mortalityDayShift !== undefined ||
-          payload.mortalityNightShift !== undefined
-            ? new Date().toISOString()
-            : null,
-        feedDayLockedAt: feedDay > 0 ? new Date().toISOString() : null,
-        feedNightLockedAt: feedNight > 0 ? new Date().toISOString() : null,
+        // Entries are never locked: no section markers, ever.
+        isLocked: false,
+        choozaLockedAt: null,
+        feedDayLockedAt: null,
+        feedNightLockedAt: null,
         createdBy: userId,
         clientUpdatedAt: item.clientTimestamp,
       });
     } else {
-      // Per-section lock (user rule): a section saved once that day is
-      // locked — later saves neither update it nor create a new entry.
-      // Existing records without markers: section with data = locked.
-      const choozaLocked =
-        !!record.choozaLockedAt ||
-        (Number(record.mortalityDayShift) || 0) > 0 ||
-        (Number(record.mortalityNightShift) || 0) > 0 ||
-        (Number(record.culls) || 0) > 0;
-      const feedDayLocked =
-        !!record.feedDayLockedAt || (Number(record.feedUsedDayShiftBags) || 0) > 0;
-      const feedNightLocked =
-        !!record.feedNightLockedAt || (Number(record.feedUsedNightShiftBags) || 0) > 0;
+      // Entries are never locked (owner rule): a later save the same
+      // day updates the same row, including zeroes from an edit.
+      // Section scope: a feed save does not touch mortality and vice
+      // versa; a Day-shift save does not wipe Night values and vice
+      // versa (Daily Entry sends the other shift as 0).
       const isChoozaSave =
         payload.entrySection === "chooza" ||
         (payload.entrySection === undefined &&
@@ -486,75 +471,96 @@ export class SyncService {
         (payload.entrySection === undefined &&
           (payload.feedUsedDayShiftBags !== undefined ||
             payload.feedUsedNightShiftBags !== undefined));
-      // Day & Night Merge Logic:
+      const dayShiftSave = payload.shift !== "night";
+      const nightShiftSave = payload.shift !== "day";
+
       let mergedDayFeed = record.feedUsedDayShiftBags || 0;
       let mergedNightFeed = record.feedUsedNightShiftBags || 0;
       let mergedDayMort = record.mortalityDayShift || 0;
       let mergedNightMort = record.mortalityNightShift || 0;
 
-      if (!feedDayLocked && isFeedSave && payload.feedUsedDayShiftBags !== undefined) {
+      if (isFeedSave && dayShiftSave && payload.feedUsedDayShiftBags !== undefined) {
         mergedDayFeed = payload.feedUsedDayShiftBags;
       } else if (
-        !feedDayLocked && isFeedSave &&
-        payload.shift !== "night" &&
-        payload.feedUsedBags !== undefined
+        isFeedSave && dayShiftSave &&
+        payload.feedUsedBags !== undefined &&
+        payload.feedUsedDayShiftBags === undefined &&
+        payload.feedUsedNightShiftBags === undefined
       ) {
         mergedDayFeed = payload.feedUsedBags;
       }
 
-      if (!feedNightLocked && isFeedSave && payload.feedUsedNightShiftBags !== undefined) {
+      if (isFeedSave && nightShiftSave && payload.feedUsedNightShiftBags !== undefined) {
         mergedNightFeed = payload.feedUsedNightShiftBags;
       } else if (
-        !feedNightLocked && isFeedSave &&
-        payload.shift === "night" &&
-        payload.feedUsedBags !== undefined
+        isFeedSave && payload.shift === "night" &&
+        payload.feedUsedBags !== undefined &&
+        payload.feedUsedNightShiftBags === undefined
       ) {
         mergedNightFeed = payload.feedUsedBags;
       }
 
-      if (!choozaLocked && isChoozaSave && payload.mortalityDayShift !== undefined) {
+      if (isChoozaSave && dayShiftSave && payload.mortalityDayShift !== undefined) {
         mergedDayMort = payload.mortalityDayShift;
       } else if (
-        !choozaLocked && isChoozaSave &&
-        payload.shift !== "night" &&
-        payload.mortalityCount !== undefined
+        isChoozaSave && dayShiftSave &&
+        payload.mortalityCount !== undefined &&
+        payload.mortalityDayShift === undefined &&
+        payload.mortalityNightShift === undefined
       ) {
         mergedDayMort = payload.mortalityCount;
       }
 
-      if (!choozaLocked && isChoozaSave && payload.mortalityNightShift !== undefined) {
+      if (isChoozaSave && nightShiftSave && payload.mortalityNightShift !== undefined) {
         mergedNightMort = payload.mortalityNightShift;
       } else if (
-        !choozaLocked && isChoozaSave &&
-        payload.shift === "night" &&
-        payload.mortalityCount !== undefined
+        isChoozaSave && payload.shift === "night" &&
+        payload.mortalityCount !== undefined &&
+        payload.mortalityNightShift === undefined
       ) {
         mergedNightMort = payload.mortalityCount;
       }
 
+      // Effective stock fields: a section/shift save that does not
+      // carry a field keeps the stored value. Stock IN recorded via
+      // Today must not be wiped by a Daily Entry save sending 0.
+      const openingFeedStockBags =
+        isFeedSave && dayShiftSave && payload.openingFeedStockBags !== undefined
+          ? payload.openingFeedStockBags
+          : record.openingFeedStockBags;
+      const feedReceivedBags =
+        isFeedSave &&
+        payload.feedReceivedBags !== undefined &&
+        (payload.entrySection === "feed" || payload.feedReceivedBags > 0)
+          ? payload.feedReceivedBags
+          : record.feedReceivedBags;
+      const feedTransferredOutBags =
+        isFeedSave &&
+        payload.feedTransferredOutBags !== undefined &&
+        (payload.entrySection === "feed" || payload.feedTransferredOutBags > 0)
+          ? payload.feedTransferredOutBags
+          : record.feedTransferredOutBags;
+      const openingBirds =
+        isChoozaSave && dayShiftSave && payload.openingBirds !== undefined
+          ? payload.openingBirds
+          : record.openingBirds || batch.chicksPlaced;
+      const culls =
+        isChoozaSave &&
+        payload.culls !== undefined &&
+        (payload.culls > 0 || !payload.shift || payload.shift === "full")
+          ? payload.culls
+          : record.culls;
+
       const summary = calculateDailyRecordSummary({
-        openingFeedStockBags:
-          payload.openingFeedStockBags !== undefined
-            ? payload.openingFeedStockBags
-            : record.openingFeedStockBags,
+        openingFeedStockBags,
         feedUsedDayShiftBags: mergedDayFeed,
         feedUsedNightShiftBags: mergedNightFeed,
-        feedReceivedBags:
-          payload.feedReceivedBags !== undefined
-            ? payload.feedReceivedBags
-            : record.feedReceivedBags,
-        feedTransferredOutBags:
-          payload.feedTransferredOutBags !== undefined
-            ? payload.feedTransferredOutBags
-            : record.feedTransferredOutBags,
-        reportedClosingFeedStockBags:
-          payload.closingFeedStockBags !== undefined
-            ? payload.closingFeedStockBags
-            : record.closingFeedStockBags,
-        openingBirds: record.openingBirds || batch.chicksPlaced,
+        feedReceivedBags,
+        feedTransferredOutBags,
+        openingBirds,
         mortalityDayShift: mergedDayMort,
         mortalityNightShift: mergedNightMort,
-        culls: payload.culls !== undefined ? payload.culls : record.culls,
+        culls,
         liftedBirds:
           payload.liftedBirds !== undefined
             ? payload.liftedBirds
@@ -562,12 +568,16 @@ export class SyncService {
       });
 
       // Update merged record
+      record.openingFeedStockBags = openingFeedStockBags;
+      record.feedReceivedBags = feedReceivedBags;
+      record.feedTransferredOutBags = feedTransferredOutBags;
+      record.openingBirds = openingBirds;
       record.feedUsedDayShiftBags = mergedDayFeed;
       record.feedUsedNightShiftBags = mergedNightFeed;
       record.feedUsed24hBags = summary.feedUsed24hBags;
       record.feedUsedBags = summary.feedUsed24hBags;
       record.feedUsedKg =
-        payload.feedUsedKg !== undefined
+        payload.feedUsedKg !== undefined && isFeedSave
           ? payload.feedUsedKg
           : summary.feedUsedKg;
       record.closingFeedStockBags = summary.closingFeedStockBags;
@@ -578,23 +588,21 @@ export class SyncService {
       record.mortality24h = summary.mortality24h;
       record.mortalityCount = summary.mortality24h;
       record.closingBirds = summary.closingBirds;
+      record.culls = culls;
+      // Legacy lock markers never block again; clear them on save.
+      record.isLocked = false;
+      record.choozaLockedAt = null;
+      record.feedDayLockedAt = null;
+      record.feedNightLockedAt = null;
 
       if (payload.mortalityDayCause)
         record.mortalityDayCause = payload.mortalityDayCause;
       if (payload.mortalityNightCause)
         record.mortalityNightCause = payload.mortalityNightCause;
-      if (payload.feedRemarks) record.feedRemarks = payload.feedRemarks;
-      if (!choozaLocked && isChoozaSave && payload.culls !== undefined)
-        record.culls = payload.culls;
-      if (!choozaLocked && isChoozaSave && payload.deathReason)
+      if (isFeedSave && payload.feedRemarks !== undefined)
+        record.feedRemarks = payload.feedRemarks;
+      if (isChoozaSave && payload.deathReason)
         record.deathReason = payload.deathReason;
-      // Lock sections saved by this sync (first save wins).
-      if (!choozaLocked && isChoozaSave)
-        record.choozaLockedAt = new Date().toISOString();
-      if (!feedDayLocked && isFeedSave && mergedDayFeed > 0)
-        record.feedDayLockedAt = new Date().toISOString();
-      if (!feedNightLocked && isFeedSave && mergedNightFeed > 0)
-        record.feedNightLockedAt = new Date().toISOString();
       if (payload.litterCondition)
         record.litterCondition = payload.litterCondition;
       if (payload.notes) record.notes = payload.notes;

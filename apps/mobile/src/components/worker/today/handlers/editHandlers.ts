@@ -6,13 +6,7 @@ import {
   DoctorContactItem,
   MedicalGuideItem,
 } from "../types";
-import {
-  formattedDateToISO,
-  toDateKey,
-  isChoozaEntryLocked,
-  isFeedEntryEditLocked,
-  feedShiftLocks,
-} from "../helpers";
+import { formattedDateToISO, toDateKey } from "../helpers";
 import { pushDailyRecordUpdate, ServerSyncContext } from "./serverSync";
 import { FeedBrandItem } from "../../../../services/feedBrandService";
 import { showToast } from "../../../../store/useToastStore";
@@ -60,21 +54,6 @@ export function useEditHandlers({
   serverSync,
   reloadRecords,
 }: UseEditHandlersParams) {
-  const showLocked = (section: "feed" | "chooza") =>
-    showToast({
-      type: "warning",
-      title: tx("Entry Locked", "Entry Lock Hai"),
-      message:
-        section === "chooza"
-          ? tx(
-              "This chooza entry is saved and locked. It cannot be edited.",
-              "Ye chooza entry save ho chuki hai aur lock hai. Edit nahi ho sakti.",
-            )
-          : tx(
-              "This feed entry is saved and locked. It cannot be edited.",
-              "Ye feed entry save ho chuki hai aur lock hai. Edit nahi ho sakti.",
-            ),
-    });
   // Section 1: Edit Feed State
   const [editFeedTarget, setEditFeedTarget] = useState<FeedEntry | null>(null);
   const [editFeedDate, setEditFeedDate] = useState("");
@@ -117,11 +96,7 @@ export function useEditHandlers({
 
   // 1. Edit Feed Row Handlers
   const handleOpenEditFeed = (item: FeedEntry) => {
-    // Same-day section lock: both shifts saved = not editable.
-    if (isFeedEntryEditLocked(item)) {
-      showLocked("feed");
-      return;
-    }
+    // Entries are never locked: edit pop-up always opens prefilled.
     setEditFeedTarget(item);
     setShowEditFeedBrandDropdown(false);
     setEditFeedDate(item.date);
@@ -152,15 +127,6 @@ export function useEditHandlers({
       );
       return;
     }
-    // Locked shift keeps its saved value; only the unlocked shift edits.
-    const locks = feedShiftLocks(editFeedTarget);
-    if (
-      (locks.day && feedDay !== (Number(editFeedTarget.feedDay) || 0)) ||
-      (locks.night && feedNight !== (Number(editFeedTarget.feedNight) || 0))
-    ) {
-      showLocked("feed");
-      return;
-    }
     const remainingBags = Math.max(0, sfOpen + receivedBags - usedBags);
     const entryDate = toDateKey(editFeedTarget.date);
 
@@ -189,14 +155,11 @@ export function useEditHandlers({
         openingBirds: Number(sameDayChooza?.chicksPlaced) || undefined,
       });
       if (!result.ok) {
-        if (result.locked) showLocked("feed");
-        else
-          showToast({
-            type: "error",
-            title: tx("Update Failed", "Update Nahi Hua"),
-            message: result.error,
-          });
-        if (result.locked) reloadRecords?.().catch(() => {});
+        showToast({
+          type: "error",
+          title: tx("Update Failed", "Update Nahi Hua"),
+          message: result.error,
+        });
         return;
       }
       reloadAfter = !result.queued;
@@ -237,10 +200,6 @@ export function useEditHandlers({
 
   // 2. Edit Chooza Row Handlers
   const handleOpenEditChooza = (item: ChoozaEntry) => {
-    if (isChoozaEntryLocked(item)) {
-      showLocked("chooza");
-      return;
-    }
     setEditChoozaTarget(item);
     setShowEditReasonList(false);
     setEditChoozaDate(item.date);
@@ -259,10 +218,6 @@ export function useEditHandlers({
     const mortDay = parseInt(editChoozaMortDay, 10) || 0;
     const mortNight = parseInt(editChoozaMortNight, 10) || 0;
     const totalMort24h = mortDay + mortNight;
-    if (isChoozaEntryLocked(editChoozaTarget)) {
-      showLocked("chooza");
-      return;
-    }
     const remainingBirds = Math.max(0, chicksPlaced - totalMort24h);
     const entryDate = toDateKey(editChoozaTarget.date);
     const cullsNum = parseInt(editChoozaCulls, 10) || 0;
@@ -290,14 +245,11 @@ export function useEditHandlers({
         closingFeedStockBags: Number(sameDayFeed?.remainingBags) || 0,
       });
       if (!result.ok) {
-        if (result.locked) showLocked("chooza");
-        else
-          showToast({
-            type: "error",
-            title: tx("Update Failed", "Update Nahi Hua"),
-            message: result.error,
-          });
-        if (result.locked) reloadRecords?.().catch(() => {});
+        showToast({
+          type: "error",
+          title: tx("Update Failed", "Update Nahi Hua"),
+          message: result.error,
+        });
         return;
       }
       reloadAfter = !result.queued;

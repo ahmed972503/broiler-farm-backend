@@ -43,6 +43,8 @@ import {
   nextFlockDay,
 } from "../../src/components/worker/today/helpers";
 import { showDialog } from "../../src/components/ui/AppDialog";
+import { loadFlockDailyRecords } from "../../src/utils/dailyRecordSource";
+import { DailyRecordActions } from "../../src/components/dailyRecord/DailyRecordActions";
 
 /** Prefer a real number (including 0); only show dash when missing. */
 function numOrDash(value: unknown): number | "—" {
@@ -161,6 +163,11 @@ function mapDailyToRegisterRow(r: any, idx = 0, derived?: RegisterDerived) {
     // Recorded for reference only; never deducted from birdsClose.
     culls: Number(r.culls) || 0,
     birdsClose,
+    // Identity for Edit/Delete actions on this row.
+    shedId: String(r.shedId?.id || r.shedId?._id || r.shedId || ""),
+    batchId: String(r.batchId?.id || r.batchId?._id || r.batchId || ""),
+    feedReceivedBags: Number(r.feedReceivedBags) || 0,
+    feedTransferredOutBags: Number(r.feedTransferredOutBags) || 0,
   };
 }
 
@@ -259,7 +266,8 @@ function flockWindowFromBatch(
     shedId: shedId || undefined,
     placementDate: /^\d{4}-\d{2}-\d{2}$/.test(placement) ? placement : undefined,
     chicksPlaced: placed || undefined,
-    ageInDays: Number(batch?.ageInDays) || undefined,
+    // No ageInDays scope: placement..today is the one window every
+    // screen shares (stale stored age dropped rows on one screen).
     todayStr: farmTodayStr(),
     salesLiftedBirds,
   };
@@ -549,58 +557,15 @@ export default function DailyEntryScreen() {
         }
       }
 
-      const cached = await OfflineStore.getLocalCache("DAILY_RECORD");
-      let rows: any[] = Array.isArray(cached) ? [...cached] : [];
+      // THE same source Today ledger uses: server shed records
+      // overlaid with pending offline mutations only, flock-scoped,
+      // one row per calendar day. The entity cache is NOT merged
+      // over a server response (stale isOffline cache rows made this
+      // register show a 4th row / 4,920 while Today showed 4,940).
+      const { records: rows } = shedId
+        ? await loadFlockDailyRecords(shedId, window)
+        : { records: [] as any[] };
 
-      // Show cached register rows immediately; server merge updates after.
-      // buildRegisterRows flock-scopes + recomputes cumulatives/remaining.
-      if (rows.length > 0) {
-        setRegisterRows(buildRegisterRows(rows, window));
-      }
-
-      // Merge server + local by date. Prefer local/offline when it is newer
-      // or has bird fields — otherwise a stale server row hides the just-saved entry.
-      if (shedId) {
-        try {
-          const res = await apiFetch(
-            `/api/daily-records?shedId=${encodeURIComponent(shedId)}`,
-          );
-          if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-            const byDate = new Map<string, any>();
-            for (const r of res.data) {
-              const k = String(r.date || "").slice(0, 10);
-              if (k) byDate.set(k, { ...r, _fromServer: true });
-            }
-            for (const r of rows) {
-              const k = String(r.date || "").slice(0, 10);
-              if (!k) continue;
-              const existing = byDate.get(k);
-              const localHasBirds =
-                r.openingBirds != null ||
-                r.closingBirds != null ||
-                r.isOffline;
-              const serverMissingBirds =
-                existing &&
-                existing.openingBirds == null &&
-                existing.closingBirds == null;
-              if (
-                !existing ||
-                r.isOffline ||
-                localHasBirds && serverMissingBirds
-              ) {
-                byDate.set(k, r);
-              }
-            }
-            rows = Array.from(byDate.values());
-          }
-        } catch {
-          // keep offline cache
-        }
-      }
-
-      // Flock scope + shared summarizeFlock inside buildRegisterRows:
-      // remaining = placed - mortality - lifted, culls not deducted,
-      // cumulatives recomputed (stored ones ignored).
       registerSourceRef.current = rows;
       const mapped = buildRegisterRows(rows, window);
       setRegisterRows(mapped);
@@ -1512,6 +1477,9 @@ export default function DailyEntryScreen() {
               <View style={[styles.cellHeader, { width: 85 }]}>
                 <Text style={styles.headerTextLight}>{tx("Close Birds", "Baqi Chooza")}</Text>
               </View>
+              <View style={[styles.cellHeader, { width: 85 }]}>
+                <Text style={styles.headerTextLight}>{tx("ACT", "ACT")}</Text>
+              </View>
             </View>
 
             {/* Table Rows: live saved daily records */}
@@ -1634,6 +1602,35 @@ export default function DailyEntryScreen() {
 
                   <View style={[styles.cell, { width: 85, borderColor: colors.border }]}>
                     <Text style={[styles.cellTextBold, { color: colors.text }]}>{row.birdsClose}</Text>
+                  </View>
+
+                  {/* Entries are never locked: Edit + Delete always. */}
+                  <View style={[styles.cell, { width: 85, borderColor: colors.border }]}>
+                    <DailyRecordActions
+                      tx={tx}
+                      onChanged={loadRegisterRows}
+                      record={{
+                        id: row.id,
+                        _id: row.id,
+                        date: row.rawDate,
+                        shedId: row.shedId || shedId,
+                        batchId: row.batchId,
+                        feedUsedDayShiftBags: row.feedDay,
+                        feedUsedNightShiftBags: row.feedNight,
+                        feedUsedBags: row.feed24h,
+                        openingFeedStockBags: row.sfOpen,
+                        feedReceivedBags: row.feedReceivedBags,
+                        feedTransferredOutBags: row.feedTransferredOutBags,
+                        mortalityDayShift: row.mortDay,
+                        mortalityNightShift: row.mortNight,
+                        mortalityCount: row.mort24h,
+                        culls: row.culls,
+                        openingBirds:
+                          typeof row.birdsOpen === "number"
+                            ? row.birdsOpen
+                            : undefined,
+                      }}
+                    />
                   </View>
                 </View>
               );

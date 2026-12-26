@@ -5,16 +5,14 @@ import {
   ScrollView,
   RefreshControl,
   StyleSheet,
-  Alert,
-  TouchableOpacity,
   useWindowDimensions,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
+import { Card, LoadingScreen } from "../../../src/components/ui";
+import { DailyRecordActions } from "../../../src/components/dailyRecord/DailyRecordActions";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { showDialog } from "../../../src/components/ui/AppDialog";
 import { recordMortality } from "@broiler/shared";
 
 export default function AdminDailyRecordsScreen() {
@@ -29,8 +27,6 @@ export default function AdminDailyRecordsScreen() {
   const [records, setRecords] = useState<any[]>(cachedRecords || []);
   const [loading, setLoading] = useState(!cachedRecords);
   const [refreshing, setRefreshing] = useState(false);
-  const [unlockingId, setUnlockingId] = useState<string | null>(null);
-  const [unlockReason, setUnlockReason] = useState("Admin approved correction");
 
   const loadRecords = async () => {
     try {
@@ -49,42 +45,6 @@ export default function AdminDailyRecordsScreen() {
   useEffect(() => {
     loadRecords();
   }, []);
-
-  const handleUnlock = async (recordId: string) => {
-    try {
-      const res = await apiFetch(`/api/daily-records/${recordId}/unlock`, {
-        method: "POST",
-        body: JSON.stringify({ reason: unlockReason }),
-      });
-      if (res.success) {
-        showToast({
-          type: "success",
-          title: "Record Unlocked!",
-          message: "Daily record has been unlocked for worker editing.",
-        });
-        showDialog(
-          "Unlocked!",
-          "Daily record has been unlocked for worker editing.",
-        );
-        setUnlockingId(null);
-        loadRecords();
-      } else {
-        showToast({
-          type: "error",
-          title: "Unlock Failed",
-          message: res.error || "Failed to unlock record",
-        });
-        showDialog("Error", res.error || "Failed to unlock record");
-      }
-    } catch (err: any) {
-      showToast({
-        type: "error",
-        title: "Error",
-        message: err.message,
-      });
-      showDialog("Error", err.message);
-    }
-  };
 
   // Calculations for summary stats
   // Shared guardrail: mortalityCount/mortality24h are one total.
@@ -186,7 +146,7 @@ export default function AdminDailyRecordsScreen() {
               <Text style={[styles.headerCol, { width: 110, textAlign: "center", color: colors.textSecondary }]}>{tx("MORTALITY", "MORTALITY")}</Text>
               <Text style={[styles.headerCol, { width: 130, textAlign: "center", color: colors.textSecondary }]}>{tx("FEED USED", "KHORAK")}</Text>
               <Text style={[styles.headerCol, { flex: 1, minWidth: 180, color: colors.textSecondary }]}>{tx("DIAGNOSIS / NOTES", "TAFSEELAT / NOTES")}</Text>
-              <Text style={[styles.headerCol, { width: 100, textAlign: "center", color: colors.textSecondary }]}>{tx("STATUS", "HALAT")}</Text>
+              <Text style={[styles.headerCol, { width: 100, textAlign: "center", color: colors.textSecondary }]}>{tx("ACT", "ACT")}</Text>
             </View>
 
             {/* Table Data Rows */}
@@ -202,7 +162,6 @@ export default function AdminDailyRecordsScreen() {
                 const mort = record.mortalityCount || 0;
                 const feed = record.feedUsedBags || 0;
                 const feedKg = record.feedUsedKg || (feed * 50);
-                const isUnlockingThis = unlockingId === record._id;
 
                 return (
                   <View key={record._id || record.id || `rec-${index}`}>
@@ -265,74 +224,16 @@ export default function AdminDailyRecordsScreen() {
                         </Text>
                       </View>
 
-                      {/* 5. Status & Unlock Action */}
+                      {/* 5. Edit / Delete — entries are never locked */}
                       <View style={{ width: 100, alignItems: "center", justifyContent: "center" }}>
-                        {record.isLocked ? (
-                          <TouchableOpacity
-                            onPress={() => setUnlockingId(isUnlockingThis ? null : record._id)}
-                            style={{
-                              paddingHorizontal: 8,
-                              paddingVertical: 4,
-                              borderRadius: 4,
-                              backgroundColor: "#F59E0B20",
-                              borderWidth: 1,
-                              borderColor: "#F59E0B",
-                            }}
-                          >
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: "#F59E0B" }}>
-                              LOCKED (Unlock)
-                            </Text>
-                          </TouchableOpacity>
-                        ) : (
-                          <View
-                            style={{
-                              paddingHorizontal: 8,
-                              paddingVertical: 3,
-                              borderRadius: 4,
-                              backgroundColor: "#10B98120",
-                            }}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: "700", color: "#10B981" }}>
-                              OPEN
-                            </Text>
-                          </View>
-                        )}
+                        <DailyRecordActions
+                          record={record}
+                          tx={tx}
+                          onChanged={loadRecords}
+                        />
                       </View>
                     </View>
 
-                    {/* Inline Unlock Form if active */}
-                    {isUnlockingThis && (
-                      <View
-                        style={{
-                          backgroundColor: `${colors.surface}`,
-                          padding: 12,
-                          borderBottomWidth: 1,
-                          borderBottomColor: colors.border,
-                        }}
-                      >
-                        <Text style={{ fontSize: 12, fontWeight: "600", color: colors.text, marginBottom: 4 }}>
-                          Unlock Reason for Record {record.date}:
-                        </Text>
-                        <Input
-                          placeholder="e.g. Admin approved worker correction"
-                          value={unlockReason}
-                          onChangeText={setUnlockReason}
-                        />
-                        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-                          <Button
-                            title="Cancel"
-                            variant="ghost"
-                            size="sm"
-                            onPress={() => setUnlockingId(null)}
-                          />
-                          <Button
-                            title="Confirm Unlock"
-                            size="sm"
-                            onPress={() => handleUnlock(record._id)}
-                          />
-                        </View>
-                      </View>
-                    )}
                   </View>
                 );
               })

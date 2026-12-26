@@ -12,7 +12,6 @@ import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { ChoozaTableCardProps, ChoozaEntry } from "./types";
 import { WORKER_SHIFT_TIME_ENABLED } from "../../../features/flags";
-import { isChoozaEntryLocked } from "./helpers";
 
 const BASE_COLS = WORKER_SHIFT_TIME_ENABLED
   ? [40, 110, 65, 140, 110, 85, 85, 95, 65, 160, 110, 75]
@@ -180,27 +179,22 @@ export function ChoozaTableCard({
                     </Text>
                   </View>
                 </View>
+                {/* Entries are never locked: Edit + Delete always. */}
                 <View style={{ width: w[iAct], flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 }}>
-                  {isChoozaEntryLocked(row) ? (
-                    <Ionicons name="lock-closed" size={15} color={colors.textMuted} />
-                  ) : (
-                    <>
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => onOpenEdit(row)}
-                        style={styles.editIconBtn}
-                      >
-                        <Ionicons name="create-outline" size={15} color="#2563EB" />
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => onDeleteRow(row)}
-                        style={styles.deleteIconBtn}
-                      >
-                        <Ionicons name="trash-outline" size={15} color="#DC2626" />
-                      </TouchableOpacity>
-                    </>
-                  )}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => onOpenEdit(row)}
+                    style={styles.editIconBtn}
+                  >
+                    <Ionicons name="create-outline" size={15} color="#2563EB" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => onDeleteRow(row)}
+                    style={styles.deleteIconBtn}
+                  >
+                    <Ionicons name="trash-outline" size={15} color="#DC2626" />
+                  </TouchableOpacity>
                 </View>
               </View>
             ))}

@@ -6,11 +6,11 @@ import { API_BASE_URL, apiFetch } from "../../../../api/client";
  * touch only local AsyncStorage, so the server (and admin) kept the old
  * row and the next hydrate resurrected it.
  *
- * Route: PUT /api/daily-records/:id (existing) and
- * DELETE /api/daily-records/:id (added with this fix; section-locked
- * rows are rejected server-side too). When the network is unreachable
- * the change is queued as a DAILY_RECORD UPDATE/DELETE sync mutation
- * instead — the sync service applies the same section-lock rules.
+ * Route: PUT /api/daily-records/:id and DELETE /api/daily-records/:id.
+ * Entries are never locked (owner rule): edit/delete always apply to
+ * the same server row; only shed ownership (RBAC) can reject. When
+ * the network is unreachable the change is queued as a DAILY_RECORD
+ * UPDATE/DELETE sync mutation instead.
  */
 
 export interface ServerSyncContext {
@@ -27,7 +27,7 @@ export interface ServerSyncContext {
 
 export type ServerWriteResult =
   | { ok: true; queued: boolean }
-  | { ok: false; locked: boolean; error: string };
+  | { ok: false; error: string };
 
 /** Rows hydrated from the server carry the daily-record id; locally
  * created rows carry f-/c-<timestamp> or the synthetic daily_ id. */
@@ -40,10 +40,6 @@ function isNetworkError(error: string): boolean {
   return /cannot connect|network|failed to fetch|timeout|timed out/i.test(
     error || "",
   );
-}
-
-function isLockedError(error: string): boolean {
-  return /locked|403|forbidden/i.test(error || "");
 }
 
 async function queueMutation(
@@ -69,7 +65,7 @@ async function queueMutation(
     }
     return { ok: true, queued: true };
   } catch (e: any) {
-    return { ok: false, locked: false, error: e?.message || "Sync queue failed" };
+    return { ok: false, error: e?.message || "Sync queue failed" };
   }
 }
 
@@ -89,8 +85,7 @@ export async function pushDailyRecordUpdate(
     });
     if (res.success) return { ok: true, queued: false };
     const error = res.error || "Update failed";
-    if (isLockedError(error)) return { ok: false, locked: true, error };
-    if (!isNetworkError(error)) return { ok: false, locked: false, error };
+    if (!isNetworkError(error)) return { ok: false, error };
     // Offline: queue for sync, caller applies the local change.
   }
   return queueMutation(ctx, "UPDATE", { ...payload, id: rowId });
@@ -107,8 +102,7 @@ export async function pushDailyRecordDelete(
     });
     if (res.success) return { ok: true, queued: false };
     const error = res.error || "Delete failed";
-    if (isLockedError(error)) return { ok: false, locked: true, error };
-    if (!isNetworkError(error)) return { ok: false, locked: false, error };
+    if (!isNetworkError(error)) return { ok: false, error };
   }
   return queueMutation(ctx, "DELETE", { ...payload, id: rowId });
 }

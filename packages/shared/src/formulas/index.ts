@@ -791,6 +791,35 @@ const idOf = (v: any): string =>
   String(v?.id || v?._id || v || "").trim();
 
 /**
+ * THE calendar-date key for a daily record, whatever format the row
+ * was saved in ("2026-12-26", ISO datetime, "26-Dec-2026",
+ * "26/12/2026"). One entry per flock day only holds if every screen
+ * dedupes/compares by THIS key: slice(0,10) made "26-Dec-2026" a
+ * different day from "2026-12-26", so Daily Register counted a 4th
+ * row (mortality 80, close 4,920) that Today deduped away (60 /
+ * 4,940) for the same flock.
+ */
+export function recordDateKey(value: any): string {
+  const raw = String(value || "").trim();
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const months: Record<string, string> = {
+    jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
+    jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
+  };
+  const fmt = raw.match(/^(\d{1,2})[- ]([A-Za-z]{3,})[- ](\d{4})/);
+  if (fmt && months[fmt[2].slice(0, 3).toLowerCase()]) {
+    return `${fmt[3]}-${months[fmt[2].slice(0, 3).toLowerCase()]}-${fmt[1].padStart(2, "0")}`;
+  }
+  const dmy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  }
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+}
+
+/**
  * Which daily records belong to a flock. Identity first: a record with
  * a batchId different from the flock's batchId is an old/other flock's
  * entry and NEVER counts, whatever its date. Legacy records without a
@@ -807,10 +836,8 @@ export function isFlockRecord(r: any, w: FlockRecordWindow): boolean {
     // entries to the active batch, so new entries are strict; the
     // 25-Dec entry carried a stale id yet belongs to this flock,
     // while the 20-Dec old-flock row opens above placed and is out.)
-    const dateKey0 = String(r.date || "").slice(0, 10);
-    const placeKey0 = w.placementDate
-      ? String(w.placementDate).slice(0, 10)
-      : "";
+    const dateKey0 = recordDateKey(r.date);
+    const placeKey0 = recordDateKey(w.placementDate);
     const placed0 = Number(w.chicksPlaced) || 0;
     const opening0 = Number(r.openingBirds);
     const staleIdCurrentFlock =
@@ -820,19 +847,14 @@ export function isFlockRecord(r: any, w: FlockRecordWindow): boolean {
   }
   const recShed = idOf(r.shedId);
   if (w.shedId && recShed && recShed !== String(w.shedId)) return false;
-  const dateKey = String(r.date || "").slice(0, 10);
-  const placeKey = w.placementDate
-    ? String(w.placementDate).slice(0, 10)
-    : "";
+  const dateKey = recordDateKey(r.date);
+  const placeKey = recordDateKey(w.placementDate);
   if (placeKey && dateKey && dateKey < placeKey) return false;
-  if (w.todayStr && dateKey && dateKey > w.todayStr) return false;
-  if (
-    w.ageInDays != null &&
-    r.ageInDays != null &&
-    Number(r.ageInDays) > Number(w.ageInDays)
-  ) {
-    return false;
-  }
+  if (w.todayStr && dateKey && dateKey > recordDateKey(w.todayStr)) return false;
+  // No ageInDays exclusion: stored age labels drift (placement
+  // corrected a day later, stale batch age) and screens passed
+  // different ages, so Daily Register dropped a row Today kept.
+  // The placement..today date window above is the one scope.
   const placed = Number(w.chicksPlaced) || 0;
   const opening = Number(r.openingBirds);
   if (placed > 0 && Number.isFinite(opening) && opening > placed) {
@@ -879,7 +901,7 @@ export function summarizeFlock(
 ): FlockSummary {
   const byDate = new Map<string, any>();
   for (const r of filterFlockRecords(records || [], w)) {
-    const k = String(r.date || "").slice(0, 10) || idOf(r);
+    const k = recordDateKey(r.date) || idOf(r);
     const prev = byDate.get(k);
     if (!prev) {
       byDate.set(k, r);
@@ -896,7 +918,7 @@ export function summarizeFlock(
     }
   }
   const rows = [...byDate.values()].sort((a, b) =>
-    String(a.date || "").localeCompare(String(b.date || "")),
+    recordDateKey(a.date).localeCompare(recordDateKey(b.date)),
   );
   const totalMortality = rows.reduce((s, r) => s + recordMortality(r), 0);
   const totalCulls = rows.reduce((s, r) => s + (Number(r.culls) || 0), 0);
@@ -1002,15 +1024,15 @@ export function summarizeShedFeed(
   w: FlockRecordWindow = {},
   openingBags = 0,
 ) {
-  const placeKey = w.placementDate ? String(w.placementDate).slice(0, 10) : "";
+  const placeKey = recordDateKey(w.placementDate);
   const issueRows = (issues || []).filter((i: any) => {
     if (!i) return false;
     const ib = idOf(i.batchId);
     if (w.batchId && ib && ib !== String(w.batchId)) return false;
     const is = idOf(i.shedId);
     if (w.shedId && is && is !== String(w.shedId)) return false;
-    const d = String(i.date || "").slice(0, 10);
-    if (w.todayStr && d && d > w.todayStr) return false;
+    const d = recordDateKey(i.date);
+    if (w.todayStr && d && d > recordDateKey(w.todayStr)) return false;
     if (!ib && placeKey && d && d < placeKey) return false;
     return true;
   });
@@ -1037,8 +1059,8 @@ export function summarizeShedFeed(
   // Ledger chain: stock-in lands on the date it was issued/recorded.
   const dates = [
     ...new Set([
-      ...issueRows.map((i: any) => String(i.date || "").slice(0, 10)),
-      ...rows.map((r: any) => String(r.date || "").slice(0, 10)),
+      ...issueRows.map((i: any) => recordDateKey(i.date)),
+      ...rows.map((r: any) => recordDateKey(r.date)),
     ]),
   ]
     .filter(Boolean)
@@ -1049,9 +1071,9 @@ export function summarizeShedFeed(
   let close = Number(openingBags) || 0;
   const ledger = dates.map((date) => {
     cumIssued += issueRows
-      .filter((i: any) => String(i.date || "").slice(0, 10) === date)
+      .filter((i: any) => recordDateKey(i.date) === date)
       .reduce((s: number, i: any) => s + (Number(i.bags) || 0), 0);
-    const rec = rows.find((r: any) => String(r.date || "").slice(0, 10) === date);
+    const rec = rows.find((r: any) => recordDateKey(r.date) === date);
     cumReceived += Number(rec?.feedReceivedBags) || 0;
     const inbound = Math.max(cumIssued, cumReceived);
     const stockInBags = inbound - prevInbound;
@@ -1095,8 +1117,8 @@ export function flockDayNumber(
   placementDate?: string | Date | null,
   onDate?: string | Date | null,
 ): number | null {
-  const place = placementDate ? String(placementDate).slice(0, 10) : "";
-  const on = onDate ? String(onDate).slice(0, 10) : "";
+  const place = recordDateKey(placementDate);
+  const on = recordDateKey(onDate);
   const parse = (k: string) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(k);
     return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;

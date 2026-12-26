@@ -187,7 +187,7 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
     expect(res.body.data.feedUsedKg).toBe(350); // 7 bags * 50kg = 350kg
   });
 
-  it("locks past records and forbids worker from editing locked record", async () => {
+  it("never locks records: worker edits and deletes a legacy locked record", async () => {
     const record = await DailyRecord.create({
       batchId: batch1Id,
       shedId: shed1Id,
@@ -203,30 +203,42 @@ describe("RBAC & Shed Boundary Enforcement Tests", () => {
       createdBy: workerUserId as any,
     });
 
+    // Legacy isLocked=true must not block the assigned shed's worker.
     const editRes = await request(app)
       .put(`/api/daily-records/${record._id}`)
       .set("Authorization", `Bearer ${worker1Token}`)
       .send({ mortalityCount: 4, shedId: shed1Id });
 
-    expect(editRes.status).toBe(403);
-    expect(editRes.body.error).toContain("locked");
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.data.mortalityCount).toBe(4);
+    expect(editRes.body.data.isLocked).toBe(false);
 
-    // Admin unlocks the record
-    const unlockRes = await request(app)
-      .post(`/api/daily-records/${record._id}/unlock`)
-      .set("Authorization", `Bearer ${adminToken}`)
-      .send({ reason: "Worker made an honest counting error" });
-
-    expect(unlockRes.status).toBe(200);
-
-    // Worker can now edit the unlocked record
-    const reEditRes = await request(app)
-      .put(`/api/daily-records/${record._id}`)
+    // Re-saving the same date updates the same row (no duplicate).
+    const againRes = await request(app)
+      .post(`/api/daily-records`)
       .set("Authorization", `Bearer ${worker1Token}`)
-      .send({ mortalityCount: 4, shedId: shed1Id });
+      .send({
+        batchId: batch1Id,
+        shedId: shed1Id,
+        date: "2026-03-02",
+        mortalityDayShift: 3,
+        mortalityNightShift: 2,
+        mortalityCount: 5,
+        feedUsedDayShiftBags: 5,
+        feedUsedBags: 5,
+      });
+    expect(againRes.status).toBe(200);
+    expect(String(againRes.body.data._id || againRes.body.data.id)).toBe(
+      String(record._id),
+    );
+    expect(againRes.body.data.mortalityCount).toBe(5);
 
-    expect(reEditRes.status).toBe(200);
-    expect(reEditRes.body.data.mortalityCount).toBe(4);
+    // Delete is not locked either.
+    const deleteRes = await request(app)
+      .delete(`/api/daily-records/${record._id}`)
+      .set("Authorization", `Bearer ${worker1Token}`);
+    expect(deleteRes.status).toBe(200);
+    expect(deleteRes.body.data.deleted).toBe(true);
   });
 
   it("forbids worker GET /sheds/:id for another shed (params.id hardening)", async () => {
