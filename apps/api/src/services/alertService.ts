@@ -32,13 +32,20 @@ export class AlertService {
     batchId?: string;
     entityId?: string;
   }): Promise<void> {
-    const existing = await Alert.findOne({
-      type: params.type,
-      ...(params.entityId
-        ? { entityId: params.entityId }
-        : { batchId: params.batchId, shedId: params.shedId }),
-      isResolved: false,
-    });
+    const existing = params.type === "missed_daily_entry"
+      ? (await Alert.find({ type: params.type, isResolved: false })).find(
+          (a: any) =>
+            String(a.batchId?.id || a.batchId?._id || a.batchId || "") === String(params.batchId || "") ||
+            String(a.shedId?.id || a.shedId?._id || a.shedId || "") === String(params.shedId || "") ||
+            (a.shedNumber != null && params.shedNumber != null && Number(a.shedNumber) === Number(params.shedNumber)),
+        )
+      : await Alert.findOne({
+          type: params.type,
+          ...(params.entityId
+            ? { entityId: params.entityId }
+            : { batchId: params.batchId, shedId: params.shedId }),
+          isResolved: false,
+        });
 
     if (existing) {
       existing.message = params.message;
@@ -127,6 +134,7 @@ export class AlertService {
             $or: [
               { batchId: batch._id },
               ...(shedIdStr ? [{ shedId: shedIdStr }] : []),
+              ...(shed?.shedNumber != null ? [{ shedNumber: shed.shedNumber }] : []),
             ],
           },
           { isResolved: true, resolvedAt: new Date() },

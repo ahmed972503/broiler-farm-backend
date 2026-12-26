@@ -332,19 +332,63 @@ export class DashboardController {
       // Stale missed-entry alerts: if the shed card itself says
       // TODAY LOGGED, the "Daily Record Missing" alert must not
       // show (sweep may not have run since the entry was saved).
-      const loggedBatchIds = new Set(
-        shedCards.filter((c:any)=>c.currentBatch?.hasEntryToday).map((c:any)=>String(c.currentBatch.batchId)),
-      );
-      const loggedShedIds = new Set(
-        shedCards.filter((c:any)=>c.currentBatch?.hasEntryToday).map((c:any)=>String(c.shedId)),
-      );
+      // Reconcile missed-entry alerts against the shed cards
+      // themselves (single source of truth): logged sheds never
+      // show the alert, every missing active flock shows exactly
+      // one, even if the sweep has not run since placement/entry.
+      const idOf = (v:any)=>String(v?.id||v?._id||v||"");
+      const loggedCards = shedCards.filter((c:any)=>c.currentBatch?.hasEntryToday);
+      const missingCards = shedCards.filter((c:any)=>c.currentBatch && !c.currentBatch.hasEntryToday);
+      const loggedBatchIds = new Set(loggedCards.map((c:any)=>String(c.currentBatch.batchId)));
+      const loggedShedIds = new Set(loggedCards.map((c:any)=>String(c.shedId)));
+      const loggedShedNumbers = new Set(loggedCards.map((c:any)=>Number(c.shedNumber)));
+      const alertMatchesCard = (a:any,c:any)=>
+        idOf(a.batchId)===String(c.currentBatch.batchId) ||
+        idOf(a.shedId)===String(c.shedId) ||
+        (a.shedNumber!=null && Number(a.shedNumber)===Number(c.shedNumber));
       const staleAlertIds = (alerts as any[])
-        .filter((a:any)=>a.type==="missed_daily_entry" && (loggedBatchIds.has(String(a.batchId?.id||a.batchId?._id||a.batchId||"")) || loggedShedIds.has(String(a.shedId?.id||a.shedId?._id||a.shedId||""))))
+        .filter((a:any)=>a.type==="missed_daily_entry" && (loggedBatchIds.has(idOf(a.batchId)) || loggedShedIds.has(idOf(a.shedId)) || (a.shedNumber!=null && loggedShedNumbers.has(Number(a.shedNumber)))))
         .map((a:any)=>String(a._id||a.id)).filter(Boolean);
       if (staleAlertIds.length) {
         await Alert.updateMany({ id: { $in: staleAlertIds } }, { isResolved: true, resolvedAt: new Date() }).catch(()=>{});
       }
-      const liveAlerts = (alerts as any[]).filter((a:any)=>!staleAlertIds.includes(String(a._id||a.id)));
+      let liveAlerts = (alerts as any[]).filter((a:any)=>!staleAlertIds.includes(String(a._id||a.id)));
+      // Dedupe missed-entry alerts: one per missing shed.
+      const seenMissing = new Set<string>();
+      liveAlerts = liveAlerts.filter((a:any)=>{
+        if (a.type!=="missed_daily_entry") return true;
+        const card = missingCards.find((c:any)=>alertMatchesCard(a,c));
+        if (!card) return false; // flock no longer missing/active
+        const key = String(card.shedId);
+        if (seenMissing.has(key)) return false;
+        seenMissing.add(key);
+        return true;
+      });
+      // Create alerts for missing sheds that have none yet.
+      const cardsWithoutAlert = missingCards.filter((c:any)=>!seenMissing.has(String(c.shedId)));
+      if (cardsWithoutAlert.length) {
+        const { AlertService } = await import("../services/alertService");
+        for (const c of cardsWithoutAlert) {
+          await AlertService.raiseAlert({
+            type: "missed_daily_entry" as any,
+            severity: "warning" as any,
+            title: `Daily Record Missing: Shed ${c.shedNumber}`,
+            message: `Shed ${c.shedNumber} (${c.currentBatch.batchNumber}) has not submitted today's daily log.`,
+            shedId: String(c.shedId),
+            shedNumber: c.shedNumber,
+            batchId: String(c.currentBatch.batchId),
+          }).catch(()=>{});
+        }
+        const fresh = await Alert.find({ isResolved: false }).sort({ severity: 1, createdAt: -1 }).catch(()=>liveAlerts);
+        const seen2 = new Set<string>();
+        liveAlerts = (fresh as any[]).filter((a:any)=>{
+          if (a.type!=="missed_daily_entry") return true;
+          const card = missingCards.find((c:any)=>alertMatchesCard(a,c));
+          if (!card || seen2.has(String(card.shedId))) return false;
+          seen2.add(String(card.shedId));
+          return true;
+        });
+      }
       res.json({
         success: true,
         data: {

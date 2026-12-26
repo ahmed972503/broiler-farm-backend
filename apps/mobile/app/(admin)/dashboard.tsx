@@ -409,7 +409,7 @@ export default function AdminDashboardScreen() {
             </Text>
           </View>
 
-          {alerts.slice(0, 3).map((al: any) => (
+          {alerts.map((al: any) => (
             <Card
               key={al._id}
               style={{
