@@ -9,7 +9,33 @@ import {
   Batch,
 } from "../models";
 import { AuthRequest } from "../middleware/auth";
-import { bagsToKg, roundTo, calculateFeedPartyLedger } from "@broiler/shared";
+import {
+  bagsToKg,
+  roundTo,
+  calculateFeedPartyLedger,
+  summarizeFeedPurchase,
+  applyFeedPurchasePayment,
+  summarizeFeedSupplierLedger,
+  farmTodayStr,
+} from "@broiler/shared";
+
+/** One serializer: Paid/Balance/status always from shared formula. */
+function serializePurchase(purchase: any) {
+  const raw =
+    purchase?.toObject ? purchase.toObject() : { ...(purchase || {}) };
+  const s = summarizeFeedPurchase(raw);
+  return {
+    ...raw,
+    totalAmount: s.totalAmount,
+    amountPaid: s.amountPaid,
+    paidAmount: s.paidAmount,
+    balanceAmount: s.balanceAmount,
+    balance: s.balance,
+    paymentStatus: s.paymentStatus,
+    status: s.status,
+    payments: Array.isArray(raw.payments) ? raw.payments : [],
+  };
+}
 import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
 
@@ -46,14 +72,17 @@ export class FeedController {
         bags,
         bagWeightKg = 50,
         ratePerBag,
-        paymentStatus = "pending",
         amountPaid = 0,
         notes,
       } = req.body;
       const feedType = "feed";
       const totalKg = bagsToKg(bags, bagWeightKg);
       const totalAmount = roundTo(bags * ratePerBag, 2);
-      const balanceAmount = roundTo(Math.max(0, totalAmount - amountPaid), 2);
+      // Status/Paid/Balance derive from amounts (shared formula), so a
+      // mismatched client paymentStatus can never store PARTIAL on a
+      // fully-paid purchase (or PAID with a balance still owing).
+      const summary = summarizeFeedPurchase({ totalAmount, amountPaid });
+      const balanceAmount = summary.balanceAmount;
 
       const purchase = await FeedPurchase.create({
         supplier,
@@ -64,9 +93,24 @@ export class FeedController {
         totalKg,
         ratePerBag,
         totalAmount,
-        paymentStatus,
-        amountPaid,
+        paymentStatus: summary.paymentStatus,
+        amountPaid: summary.amountPaid,
+        paidAmount: summary.paidAmount,
         balanceAmount,
+        status: summary.status,
+        payments:
+          summary.amountPaid > 0
+            ? [
+                {
+                  amount: summary.amountPaid,
+                  date,
+                  paymentMethod: "cash",
+                  notes: "Initial payment at purchase",
+                  recordedBy: String(req.user!._id),
+                  createdAt: new Date().toISOString(),
+                },
+              ]
+            : [],
         notes,
       });
 
@@ -80,6 +124,9 @@ export class FeedController {
         { upsert: true, new: true },
       );
 
+      // ONE expense for the FULL purchase total, logged once here.
+      // Later supplier payments (recordPurchasePayment) must NOT add
+      // another expense, or expenses/dashboard double-count the feed.
       // Expense + audit are independent: run in parallel to save a DB round-trip
       await Promise.all([
         Expense.create({
@@ -87,7 +134,7 @@ export class FeedController {
         amount: totalAmount,
         date,
         description: `Feed purchase: ${bags} bags from ${supplier}`,
-        paymentMethod: paymentStatus === "paid" ? "cash" : "bank_transfer",
+        paymentMethod: summary.paymentStatus === "paid" ? "cash" : "bank_transfer",
         paidTo: supplier,
         receiptNo: invoiceNo,
           createdBy: req.user!._id,
@@ -107,7 +154,7 @@ export class FeedController {
 
       res.status(201).json({
         success: true,
-        data: purchase,
+        data: serializePurchase(purchase),
         stock: updatedStock
           ? {
               feedType,
@@ -365,10 +412,88 @@ export class FeedController {
     }
   }
 
+  /**
+   * Record a payment against a PARTIAL/PENDING feed purchase.
+   * Updates paidAmount/amountPaid, balance and status (PAID when the
+   * balance reaches 0) and appends to payments[] — the supplier
+   * khata. Deliberately creates NO new Expense: the full purchase
+   * total was already expensed at purchase time, so expenses and
+   * dashboard totals stay correct with no double count; only the
+   * payable (balance) goes down.
+   */
+  static async recordPurchasePayment(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const purchase: any = await FeedPurchase.findById(req.params.id);
+      if (!purchase) {
+        res.status(404).json({ success: false, error: "Feed purchase not found" });
+        return;
+      }
+      const amount = Number(req.body?.amount ?? req.body?.paidAmount) || 0;
+      const result = applyFeedPurchasePayment(purchase, amount);
+      if (!result.ok) {
+        res.status(400).json({
+          success: false,
+          error: result.error,
+          data: serializePurchase(purchase),
+        });
+        return;
+      }
+      const payment = {
+        amount: result.paymentAmount,
+        date: req.body?.date || farmTodayStr(),
+        paymentMethod: req.body?.paymentMethod || req.body?.method || "cash",
+        notes: String(req.body?.notes ?? req.body?.note ?? "").trim(),
+        recordedBy: String(req.user!._id),
+        createdAt: new Date().toISOString(),
+      };
+      purchase.amountPaid = result.amountPaid;
+      purchase.paidAmount = result.paidAmount;
+      purchase.balanceAmount = result.balanceAmount;
+      purchase.paymentStatus = result.paymentStatus;
+      purchase.status = result.status;
+      purchase.payments = [
+        ...(Array.isArray(purchase.payments) ? purchase.payments : []),
+        payment,
+      ];
+      await purchase.save();
+      await logAuditEvent({
+        entityType: "FeedPurchase",
+        entityId: purchase._id.toString(),
+        action: "UPDATE",
+        performedBy: req.user!._id,
+        newState: { payment, ...serializePurchase(purchase) },
+      });
+      res.json({
+        success: true,
+        data: serializePurchase(purchase),
+        payment,
+        message:
+          result.status === "PAID"
+            ? "Payment recorded — purchase fully PAID"
+            : "Payment recorded — balance updated",
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   static async getPurchases(_req: AuthRequest, res: Response): Promise<void> {
     try {
       const purchases = await FeedPurchase.find().sort({ date: -1, createdAt: -1 });
-      res.json({ success: true, data: purchases });
+      const data = purchases.map(serializePurchase);
+      // Supplier khata totals from the same rows/formula as the list.
+      const supplierLedger = summarizeFeedSupplierLedger(data);
+      res.json({
+        success: true,
+        data,
+        supplierLedger,
+        totalAmount: supplierLedger.totalAmount,
+        paidAmount: supplierLedger.paidAmount,
+        balanceAmount: supplierLedger.balanceAmount,
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

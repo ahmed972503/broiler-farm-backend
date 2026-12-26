@@ -7,6 +7,7 @@ import {
   VaccinationTask,
   FeedStock,
   FeedIssue,
+  FeedPurchase,
   Expense,
   Sale,
   WeightRecord,
@@ -21,6 +22,7 @@ import {
   sumExpenses,
   summarizeSales,
   summarizeFeedStock,
+  summarizeFeedSupplierLedger,
   summarizeShedFeed,
   recordMortality,
   flockDayNumber,
@@ -73,6 +75,7 @@ export class DashboardController {
         allSales,
         trendRecords,
         allFeedIssues,
+        allFeedPurchases,
       ] = await Promise.all([
         batchIds.length
           ? Batch.find({ id: { $in: batchIds } })
@@ -115,6 +118,7 @@ export class DashboardController {
               },
             })
           : Promise.resolve([]),
+        FeedPurchase.find(),
       ]);
 
       const batchMap = new Map(
@@ -279,6 +283,13 @@ export class DashboardController {
       const totalCashReceived = salesSummary.cashReceived;
       const outstandingReceivables = salesSummary.receivables;
       const netFarmProfit = roundTo(totalSalesRevenue - totalExpenses, 2);
+      // Supplier khata payable: unpaid feed balance. NOT added to
+      // totalExpenses — the full purchase total is already expensed
+      // at purchase time; this only shows what is still owed, so
+      // recording a payment lowers payable without double-counting.
+      const feedSupplier = summarizeFeedSupplierLedger(
+        allFeedPurchases as any[],
+      );
 
       // 7-Day Trend Charts Data (fetched in parallel above)
       const activeBatchIds = new Set(
@@ -334,6 +345,8 @@ export class DashboardController {
             totalSalesRevenue: roundTo(totalSalesRevenue, 2),
             totalCashReceived: roundTo(totalCashReceived, 2),
             outstandingReceivables: roundTo(outstandingReceivables, 2),
+            feedSupplierPayable: feedSupplier.balanceAmount,
+            feedPaidAmount: feedSupplier.paidAmount,
             netFarmProfit,
           },
           trends: trendData,

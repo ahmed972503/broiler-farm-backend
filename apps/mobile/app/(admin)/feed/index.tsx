@@ -24,7 +24,12 @@ import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
-import { summarizeFeedStock } from "@broiler/shared";
+import {
+  summarizeFeedStock,
+  summarizeFeedPurchase,
+  summarizeFeedSupplierLedger,
+  farmTodayStr,
+} from "@broiler/shared";
 
 function formatPurchaseWhen(purchase: { date?: string; createdAt?: string | Date }) {
   const datePart = String(purchase.date || "").slice(0, 10);
@@ -79,6 +84,16 @@ export default function FeedManagementScreen() {
   const issueFeedType = "feed";
   const [issueBags, setIssueBags] = useState("10");
   const [submittingIssue, setSubmittingIssue] = useState(false);
+
+  // Record Payment popup (PARTIAL / PENDING purchases)
+  const [paymentPurchase, setPaymentPurchase] = useState<any>(null);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(farmTodayStr());
+  const [paymentMethod, setPaymentMethod] = useState<
+    "cash" | "bank_transfer" | "check" | "other"
+  >("cash");
+  const [paymentNote, setPaymentNote] = useState("");
+  const [submittingPayment, setSubmittingPayment] = useState(false);
 
   const loadData = async () => {
     try {
@@ -252,6 +267,97 @@ export default function FeedManagementScreen() {
       showDialog("Error", err.message);
     } finally {
       setSubmittingPurchase(false);
+    }
+  };
+
+  const openRecordPayment = (purchase: any) => {
+    const summary = summarizeFeedPurchase(purchase);
+    if (summary.balanceAmount <= 0) return;
+    setPaymentPurchase(purchase);
+    setPaymentAmount(String(summary.balanceAmount));
+    setPaymentDate(farmTodayStr());
+    setPaymentMethod("cash");
+    setPaymentNote("");
+  };
+
+  const handleRecordPayment = async () => {
+    if (!paymentPurchase || submittingPayment) return;
+    const summary = summarizeFeedPurchase(paymentPurchase);
+    const amount = parseFloat(paymentAmount);
+    if (isNaN(amount) || amount <= 0) {
+      showToast({
+        type: "warning",
+        title: tx("Invalid Amount", "Raqam Ghalat Hai"),
+        message: tx("Enter a payment amount greater than 0.", "0 se zyada raqam darj karein."),
+      });
+      return;
+    }
+    if (amount > summary.balanceAmount) {
+      showToast({
+        type: "warning",
+        title: tx("Amount Exceeds Balance", "Raqam Balance Se Zyada Hai"),
+        message: tx(
+          `Balance is Rs. ${summary.balanceAmount.toLocaleString()} — payment cannot be more.`,
+          `Balance Rs. ${summary.balanceAmount.toLocaleString()} hai — is se zyada payment nahi ho sakti.`,
+        ),
+      });
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate.trim())) {
+      showToast({
+        type: "warning",
+        title: tx("Invalid Date", "Tareekh Ghalat Hai"),
+        message: tx("Use YYYY-MM-DD.", "YYYY-MM-DD format use karein."),
+      });
+      return;
+    }
+    setSubmittingPayment(true);
+    try {
+      const id = paymentPurchase._id || paymentPurchase.id;
+      const res: any = await apiFetch(`/api/feed/purchases/${id}/payments`, {
+        method: "POST",
+        body: JSON.stringify({
+          amount,
+          paidAmount: amount,
+          date: paymentDate.trim(),
+          paymentMethod,
+          method: paymentMethod,
+          notes: paymentNote.trim(),
+          note: paymentNote.trim(),
+        }),
+      });
+      if (res.success && res.data) {
+        setPurchases((prev) =>
+          prev.map((row) =>
+            String(row._id || row.id) === String(id) ? res.data : row,
+          ),
+        );
+        setPaymentPurchase(null);
+        showToast({
+          type: "success",
+          title: tx("Payment Recorded", "Payment Darj Ho Gayi"),
+          message:
+            res.data.status === "PAID" || res.data.paymentStatus === "paid"
+              ? tx("Purchase is now fully PAID.", "Khareedari ab mukammal PAID hai.")
+              : tx(
+                  `Balance left: Rs. ${Number(res.data.balanceAmount || 0).toLocaleString()}`,
+                  `Baqi balance: Rs. ${Number(res.data.balanceAmount || 0).toLocaleString()}`,
+                ),
+        });
+        loadData();
+      } else {
+        showToast({
+          type: "error",
+          title: tx("Payment Error", "Payment Error"),
+          message: res.error || tx("Failed to record payment", "Payment save nahi ho saki"),
+        });
+        showDialog("Error", res.error || "Failed to record payment");
+      }
+    } catch (err: any) {
+      showToast({ type: "error", title: "Error", message: err.message });
+      showDialog("Error", err.message);
+    } finally {
+      setSubmittingPayment(false);
     }
   };
 
@@ -672,6 +778,119 @@ export default function FeedManagementScreen() {
           />
       </FormModal>
 
+      {/* Record Payment popup: PARTIAL/PENDING supplier khata */}
+      <FormModal
+        visible={!!paymentPurchase}
+        title={tx("Record Payment", "Payment Darj Karein")}
+        onClose={() => setPaymentPurchase(null)}
+      >
+        {paymentPurchase ? (
+          <>
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                padding: 10,
+                borderRadius: 8,
+                marginBottom: 14,
+              }}
+            >
+              <Text style={{ color: colors.text, fontSize: 14, fontWeight: "800" }}>
+                {paymentPurchase.supplier || tx("Feed Mill", "Feed Mill")}
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 4 }}>
+                {tx("Total", "Kul")}: Rs.{" "}
+                {summarizeFeedPurchase(paymentPurchase).totalAmount.toLocaleString()}
+                {"  •  "}
+                {tx("Paid", "Ada Shuda")}: Rs.{" "}
+                {summarizeFeedPurchase(paymentPurchase).paidAmount.toLocaleString()}
+                {"  •  "}
+                {tx("Balance", "Baqi")}: Rs.{" "}
+                {summarizeFeedPurchase(paymentPurchase).balanceAmount.toLocaleString()}
+              </Text>
+            </View>
+
+            <Input
+              label={tx("Payment Amount (PKR)", "Payment Raqam (PKR)")}
+              value={paymentAmount}
+              onChangeText={setPaymentAmount}
+              keyboardType="decimal-pad"
+              placeholder={String(
+                summarizeFeedPurchase(paymentPurchase).balanceAmount,
+              )}
+              helperText={tx(
+                `Maximum Rs. ${summarizeFeedPurchase(paymentPurchase).balanceAmount.toLocaleString()} (remaining balance)`,
+                `Zyada se zyada Rs. ${summarizeFeedPurchase(paymentPurchase).balanceAmount.toLocaleString()} (baqi balance)`,
+              )}
+            />
+            <Input
+              label={tx("Payment Date (YYYY-MM-DD)", "Payment Tareekh (YYYY-MM-DD)")}
+              value={paymentDate}
+              onChangeText={setPaymentDate}
+              placeholder="2026-12-26"
+            />
+
+            <Text
+              style={{
+                color: colors.text,
+                fontSize: 13,
+                fontWeight: "600",
+                marginBottom: 6,
+              }}
+            >
+              {tx("Payment Method:", "Payment Ka Tareeqa:")}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              {(
+                [
+                  ["cash", tx("Cash", "Cash")],
+                  ["bank_transfer", tx("Bank Transfer", "Bank Transfer")],
+                  ["check", tx("Cheque", "Cheque")],
+                  ["other", tx("Other", "Deegar")],
+                ] as const
+              ).map(([value, label]) => (
+                <TouchableOpacity
+                  key={value}
+                  onPress={() => setPaymentMethod(value)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor:
+                        paymentMethod === value ? colors.primary : colors.surface,
+                      borderColor:
+                        paymentMethod === value ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: paymentMethod === value ? colors.white : colors.text,
+                      fontSize: 12,
+                      fontWeight: "700",
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Input
+              label={tx("Note (optional)", "Note (ikhtiyari)")}
+              value={paymentNote}
+              onChangeText={setPaymentNote}
+              placeholder={tx("e.g. Bank transfer ref", "masalan bank transfer ref")}
+            />
+
+            <Button
+              title={tx("Save Payment", "Payment Mahfooz Karein")}
+              onPress={handleRecordPayment}
+              loading={submittingPayment}
+              disabled={submittingPayment}
+            />
+          </>
+        ) : null}
+      </FormModal>
+
       {/* 4. Current Warehouse Stocks */}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.md, marginBottom: 8 }}>
         <Text
@@ -746,6 +965,33 @@ export default function FeedManagementScreen() {
           />
         </View>
 
+        {purchases.length > 0 ? (
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 12,
+              backgroundColor: colors.surface,
+              padding: 10,
+              borderRadius: 8,
+              marginBottom: 10,
+            }}
+          >
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              {tx("Supplier Khata — Paid", "Supplier Khata — Ada Shuda")}:{" "}
+              <Text style={{ color: colors.text, fontWeight: "800" }}>
+                Rs. {summarizeFeedSupplierLedger(purchases).paidAmount.toLocaleString()}
+              </Text>
+            </Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              {tx("Balance Payable", "Baqi Dena")}:{" "}
+              <Text style={{ color: colors.primary, fontWeight: "800" }}>
+                Rs. {summarizeFeedSupplierLedger(purchases).balanceAmount.toLocaleString()}
+              </Text>
+            </Text>
+          </View>
+        ) : null}
+
         {purchases.length === 0 ? (
           <Card elevated style={{ alignItems: "center", padding: 24 }}>
             <Ionicons name="cart-outline" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
@@ -759,7 +1005,7 @@ export default function FeedManagementScreen() {
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 700, width: "100%" }}>
+              <View style={{ minWidth: 820, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
                   <Text style={[styles.colHeader, { flex: 1.7, color: colors.textSecondary }]}>
                     {tx("Date & Time / Supplier", "Tareekh, Waqt / Mill")}
@@ -778,7 +1024,9 @@ export default function FeedManagementScreen() {
                   </Text>
                 </View>
 
-                {purchases.map((p, idx) => (
+                {purchases.map((p, idx) => {
+                  const pay = summarizeFeedPurchase(p);
+                  return (
                   <View
                     key={p._id || p.id || idx}
                     style={[
@@ -818,20 +1066,34 @@ export default function FeedManagementScreen() {
 
                     <View style={{ flex: 1.1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 }}>
                       <Text style={{ fontSize: 13, fontWeight: "800", color: colors.primary, textAlign: "right" }}>
-                        Rs. {Number(p.totalAmount || 0).toLocaleString()}
+                        Rs. {pay.totalAmount.toLocaleString()}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2, textAlign: "right" }}>
+                        {tx("Paid", "Ada")}: Rs. {pay.paidAmount.toLocaleString()}
+                      </Text>
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: pay.balanceAmount > 0 ? colors.danger : colors.textMuted, marginTop: 1, textAlign: "right" }}>
+                        {tx("Balance", "Baqi")}: Rs. {pay.balanceAmount.toLocaleString()}
                       </Text>
                     </View>
 
-                    <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ flex: 1.1, alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 6 }}>
                       <Badge
                         size="sm"
-                        label={(p.paymentStatus || "paid").toUpperCase()}
-                        variant={p.paymentStatus === "paid" ? "success" : "warning"}
+                        label={pay.status}
+                        variant={pay.paymentStatus === "paid" ? "success" : "warning"}
                         style={{ alignSelf: "center" }}
                       />
+                      {pay.balanceAmount > 0 ? (
+                        <Button
+                          title={tx("Record Payment", "Payment Darj Karein")}
+                          size="sm"
+                          onPress={() => openRecordPayment(p)}
+                        />
+                      ) : null}
                     </View>
                   </View>
-                ))}
+                  );
+                })}
               </View>
             </ScrollView>
           </Card>

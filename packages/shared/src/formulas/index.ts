@@ -1161,3 +1161,88 @@ export function farmTodayStr(now: Date = new Date()): string {
     timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(now);
 }
+
+/**
+ * THE feed-purchase payment math (supplier khata). One formula for
+ * Feed Stock, supplier ledger, expenses and dashboard so Paid /
+ * Balance / status can never disagree between pages.
+ * Balance is ALWAYS total - paid (never a stale stored balanceAmount),
+ * paid is clamped to [0, total], status derives from the amounts:
+ * balance 0 -> paid/PAID, paid > 0 -> partial/PARTIAL, else pending.
+ * The purchase expense is logged once at purchase time for the FULL
+ * total, so recording a later payment must NOT create another
+ * expense — that would double-count in expenses/dashboard.
+ */
+export function summarizeFeedPurchase(p: any) {
+  const totalAmount = roundTo(Math.max(0, Number(p?.totalAmount) || 0), 2);
+  const rawPaid = Number(p?.amountPaid ?? p?.paidAmount) || 0;
+  const amountPaid = roundTo(Math.min(totalAmount, Math.max(0, rawPaid)), 2);
+  const balanceAmount = roundTo(Math.max(0, totalAmount - amountPaid), 2);
+  const paymentStatus: "paid" | "partial" | "pending" =
+    balanceAmount <= 0 ? "paid" : amountPaid > 0 ? "partial" : "pending";
+  return {
+    totalAmount,
+    amountPaid,
+    paidAmount: amountPaid,
+    balanceAmount,
+    balance: balanceAmount,
+    paymentStatus,
+    status: paymentStatus.toUpperCase() as "PAID" | "PARTIAL" | "PENDING",
+  };
+}
+
+/** Validate + apply one supplier payment; never exceeds the balance. */
+export function applyFeedPurchasePayment(purchase: any, paymentAmount: any) {
+  const before = summarizeFeedPurchase(purchase);
+  const amount = roundTo(Number(paymentAmount) || 0, 2);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false as const, error: "Payment amount must be greater than 0", ...before };
+  }
+  if (before.balanceAmount <= 0) {
+    return { ok: false as const, error: "This feed purchase is already fully paid (PAID)", ...before };
+  }
+  if (amount > before.balanceAmount) {
+    return {
+      ok: false as const,
+      error: `Payment Rs. ${amount.toLocaleString()} balance Rs. ${before.balanceAmount.toLocaleString()} se zyada hai`,
+      ...before,
+    };
+  }
+  const after = summarizeFeedPurchase({
+    totalAmount: before.totalAmount,
+    amountPaid: before.amountPaid + amount,
+  });
+  return { ok: true as const, paymentAmount: amount, ...after };
+}
+
+/** Supplier khata read-model: per-supplier + grand Paid / Balance. */
+export function summarizeFeedSupplierLedger(purchases: any[] = []) {
+  const bySupplier = new Map<string, any>();
+  let totalAmount = 0, amountPaid = 0, balanceAmount = 0;
+  for (const p of purchases || []) {
+    const s = summarizeFeedPurchase(p);
+    const supplier = String(p?.supplier || "Feed Mill").trim() || "Feed Mill";
+    const row = bySupplier.get(supplier) || {
+      supplier, purchases: 0, totalAmount: 0, amountPaid: 0, paidAmount: 0, balanceAmount: 0,
+    };
+    row.purchases += 1;
+    row.totalAmount = roundTo(row.totalAmount + s.totalAmount, 2);
+    row.amountPaid = roundTo(row.amountPaid + s.amountPaid, 2);
+    row.paidAmount = row.amountPaid;
+    row.balanceAmount = roundTo(row.balanceAmount + s.balanceAmount, 2);
+    bySupplier.set(supplier, row);
+    totalAmount = roundTo(totalAmount + s.totalAmount, 2);
+    amountPaid = roundTo(amountPaid + s.amountPaid, 2);
+    balanceAmount = roundTo(balanceAmount + s.balanceAmount, 2);
+  }
+  return {
+    suppliers: Array.from(bySupplier.values()).sort((a, b) =>
+      a.supplier.localeCompare(b.supplier),
+    ),
+    totalAmount,
+    amountPaid,
+    paidAmount: amountPaid,
+    balanceAmount,
+    payableAmount: balanceAmount,
+  };
+}

@@ -247,6 +247,7 @@ export default function AdminDashboardScreen() {
     totalCashReceived: Number(
       rawFin.totalCashReceived ?? rawFin.cashReceived ?? 0,
     ),
+    feedSupplierPayable: Number(rawFin.feedSupplierPayable ?? 0),
   };
   const feedStocks = Array.isArray(dashboardData?.feedStocks)
     ? dashboardData.feedStocks
@@ -356,6 +357,15 @@ export default function AdminDashboardScreen() {
             subtitle="All-time net margin"
             badgeLabel={financials.netFarmProfit >= 0 ? "Profit" : "Loss"}
             badgeVariant={financials.netFarmProfit >= 0 ? "success" : "danger"}
+          />
+        </View>
+        <View style={{ width: isWide ? "25%" : isSmallMobile ? "100%" : "50%", padding: 4 }}>
+          <StatCard
+            title={tx("Feed Supplier Payable", "Feed Supplier Ko Dena")}
+            value={`Rs. ${(financials.feedSupplierPayable || 0).toLocaleString()}`}
+            subtitle={tx("Unpaid feed balance (already in expenses)", "Baqi feed raqam (kharchay mein pehle se shamil)")}
+            badgeLabel="Payable"
+            badgeVariant="warning"
           />
         </View>
         <View style={{ width: isWide ? "25%" : isSmallMobile ? "100%" : "50%", padding: 4 }}>

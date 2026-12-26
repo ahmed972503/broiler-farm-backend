@@ -272,6 +272,15 @@ export interface FeedPartyLedger {
   summaryText: string;
 }
 
+export interface FeedPurchasePayment {
+  amount: number;
+  date: string; // YYYY-MM-DD
+  paymentMethod: "cash" | "bank_transfer" | "check" | "other";
+  notes?: string;
+  recordedBy?: string;
+  createdAt?: string;
+}
+
 export interface FeedPurchase {
   id: string;
   supplier: string;
@@ -285,7 +294,12 @@ export interface FeedPurchase {
   totalAmount: number;
   paymentStatus: PaymentStatus;
   amountPaid: number;
+  /** Alias of amountPaid (supplier khata naming). */
+  paidAmount?: number;
   balanceAmount: number;
+  /** Uppercase alias of paymentStatus: PAID | PARTIAL | PENDING. */
+  status?: "PAID" | "PARTIAL" | "PENDING";
+  payments?: FeedPurchasePayment[];
   notes?: string;
   createdAt?: string;
   updatedAt?: string;

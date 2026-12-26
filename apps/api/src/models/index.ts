@@ -529,7 +529,17 @@ export interface IFeedPurchase extends Document {
   totalAmount: number;
   paymentStatus: PaymentStatus;
   amountPaid: number;
+  paidAmount?: number;
   balanceAmount: number;
+  status?: "PAID" | "PARTIAL" | "PENDING";
+  payments?: Array<{
+    amount: number;
+    date: string;
+    paymentMethod: string;
+    notes?: string;
+    recordedBy?: string;
+    createdAt?: string;
+  }>;
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -556,7 +566,19 @@ const FeedPurchaseSchema = new Schema<IFeedPurchase>(
       default: "pending",
     },
     amountPaid: { type: Number, default: 0 },
+    paidAmount: { type: Number, default: 0 },
     balanceAmount: { type: Number, default: 0 },
+    status: { type: String, enum: ["PAID", "PARTIAL", "PENDING"], default: "PENDING" },
+    payments: [
+      {
+        amount: { type: Number, required: true },
+        date: { type: String, required: true },
+        paymentMethod: { type: String, default: "cash" },
+        notes: { type: String, default: "" },
+        recordedBy: { type: String, default: "" },
+        createdAt: { type: String, default: "" },
+      },
+    ],
     notes: { type: String, default: "" },
   },
   { timestamps: true },

@@ -7,6 +7,7 @@ import {
   CreateFeedPurchaseSchema,
   CreateFeedIssueSchema,
   CreateFeedTransferSchema,
+  RecordFeedPurchasePaymentSchema,
 } from "@broiler/shared";
 
 const router = Router();
@@ -20,6 +21,12 @@ router.post(
   requireAdmin,
   validateBody(CreateFeedPurchaseSchema),
   FeedController.createPurchase,
+);
+router.post(
+  "/purchases/:id/payments",
+  requireAdmin,
+  validateBody(RecordFeedPurchasePaymentSchema),
+  FeedController.recordPurchasePayment,
 );
 router.get("/issues", FeedController.getIssues);
 router.post(

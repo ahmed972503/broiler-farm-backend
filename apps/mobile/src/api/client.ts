@@ -528,6 +528,10 @@ export async function apiFetch<T = any>(
         } else if (netPath.includes("/feed")) {
           invalidateApiCache("/api/feed");
           invalidateApiCache("/api/dashboard");
+          // Feed purchase/payment syncs supplier khata + expenses view
+          // (payment adds no new expense, but lists must re-read).
+          invalidateApiCache("/api/expenses");
+          invalidateApiCache("/api/reports");
         } else if (netPath.includes("/sales")) {
           invalidateApiCache("/api/sales");
           invalidateApiCache("/api/sheets");

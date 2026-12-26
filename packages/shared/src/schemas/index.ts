@@ -280,6 +280,41 @@ export const CreateFeedPurchaseSchema = z.object({
 });
 export type CreateFeedPurchaseInput = z.infer<typeof CreateFeedPurchaseSchema>;
 
+/**
+ * Record a later payment against a PARTIAL/PENDING feed purchase.
+ * Accepts amount or paidAmount, paymentMethod or method, notes or note
+ * (popup + API aliases); normalized to one shape for the controller.
+ * Amount must be <= remaining balance — enforced server-side against
+ * the stored purchase (applyFeedPurchasePayment), not just here.
+ */
+export const RecordFeedPurchasePaymentSchema = z
+  .object({
+    amount: z.number().positive("Payment amount must be greater than 0").optional(),
+    paidAmount: z.number().positive("Payment amount must be greater than 0").optional(),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD")
+      .optional(),
+    paymentMethod: z.enum(["cash", "bank_transfer", "check", "other"]).optional(),
+    method: z.enum(["cash", "bank_transfer", "check", "other"]).optional(),
+    notes: z.string().max(500).optional(),
+    note: z.string().max(500).optional(),
+  })
+  .transform((v) => ({
+    amount: v.amount ?? v.paidAmount ?? 0,
+    paidAmount: v.amount ?? v.paidAmount ?? 0,
+    date: v.date,
+    paymentMethod: v.paymentMethod ?? v.method ?? ("cash" as const),
+    notes: (v.notes ?? v.note ?? "").trim(),
+  }))
+  .refine((v) => v.amount > 0, {
+    message: "Payment amount must be greater than 0",
+    path: ["amount"],
+  });
+export type RecordFeedPurchasePaymentInput = z.infer<
+  typeof RecordFeedPurchasePaymentSchema
+>;
+
 export const CreateFeedIssueSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
   shedId: z.string().min(1, "Shed ID is required"),
