@@ -81,6 +81,12 @@ export interface FlockAliasScope {
   shedAliases: string[];
   /** Ids/batchNumbers of OTHER known batches: never this flock. */
   knownOtherBatchIds?: string[];
+  /** Closed other flocks: their tag on a current-shed row dated in
+   * this flock's window is a stale tag, not that flock's entry. */
+  knownOtherClosedBatchIds?: string[];
+  placementDate?: any;
+  chicksPlaced?: number;
+  endDateStr?: string;
   closed?: boolean;
 }
 
@@ -104,15 +110,44 @@ export function normalizeFlockRecords(
   const batchAliases = new Set(uniqIds([scope.batchId, ...scope.batchAliases]));
   const shedAliases = new Set(uniqIds([scope.shedId, ...scope.shedAliases]));
   const knownOther = new Set(uniqIds(scope.knownOtherBatchIds || []));
+  const knownOtherClosed = new Set(
+    uniqIds(scope.knownOtherClosedBatchIds || []),
+  );
   const out: any[] = [];
   for (const r of records || []) {
     if (!r) continue;
     const rb = idOf(r.batchId);
     const rs = idOf(r.shedId);
-    if (rb && knownOther.has(rb) && !batchAliases.has(rb)) continue;
-    if (scope.closed && rb && !batchAliases.has(rb)) continue;
     const batchAlias = !!rb && batchAliases.has(rb);
     const shedAlias = !!rs && shedAliases.has(rs);
+    if (rb && knownOther.has(rb) && !batchAlias) {
+      // Live COBB-02 rows are tagged with the CLOSED COBB-01 batch
+      // id (sync kept the stale tag): worker/dashboard summarizeFlock
+      // counts them (shed match, date in window, opening <= placed)
+      // while reports dropped them outright -> mort 0 / 5000 vs
+      // worker 60 / 4940. Adopt ONLY that exact shape: active flock,
+      // closed other tag, this shed, date in [placement, end],
+      // opening not above placed. An ACTIVE other flock's row, or a
+      // closed flock's own pre-placement/above-placed row, never
+      // adopts; summarizeFlock re-checks the same window.
+      const dateKey = recordDateKey(r.date);
+      const placeKey = recordDateKey(scope.placementDate);
+      const endKey = recordDateKey(scope.endDateStr);
+      const placed = Number(scope.chicksPlaced) || 0;
+      const opening = Number(r.openingBirds);
+      const adoptStaleClosedTag =
+        !scope.closed &&
+        knownOtherClosed.has(rb) &&
+        shedAlias &&
+        !!dateKey &&
+        (!placeKey || dateKey >= placeKey) &&
+        (!endKey || dateKey <= endKey) &&
+        !(placed > 0 && Number.isFinite(opening) && opening > placed);
+      if (!adoptStaleClosedTag) continue;
+      out.push({ ...r, batchId: scope.batchId, shedId: scope.shedId || r.shedId });
+      continue;
+    }
+    if (scope.closed && rb && !batchAlias) continue;
     out.push({
       ...r,
       // Exact flock identity wins over a stale shed tag, and vice versa.
@@ -199,6 +234,7 @@ export class ReportService {
     // known other flock whose rows must never leak in.
     let batchAliases = uniqIds([bid, batch.id, batch._id, batch.batchNumber, batchId]);
     const knownOtherBatchIds: string[] = [];
+    const knownOtherClosedBatchIds: string[] = [];
     try {
       const allBatches: any[] = (await Batch.find({})) || [];
       for (const b of allBatches) {
@@ -210,7 +246,10 @@ export class ReportService {
         ) {
           batchAliases = uniqIds([...batchAliases, ...bIds]);
         } else {
-          knownOtherBatchIds.push(...bIds, ...uniqIds([b?.batchNumber]));
+          const otherIds = [...bIds, ...uniqIds([b?.batchNumber])];
+          knownOtherBatchIds.push(...otherIds);
+          if (String(b?.status || "") === "closed")
+            knownOtherClosedBatchIds.push(...otherIds);
         }
       }
     } catch {
@@ -280,6 +319,10 @@ export class ReportService {
       shedId,
       shedAliases,
       knownOtherBatchIds,
+      knownOtherClosedBatchIds,
+      placementDate: batch.placementDate,
+      chicksPlaced: Number(batch.chicksPlaced) || 0,
+      endDateStr,
       closed,
     };
     const summarize = (recs: any[]) =>
@@ -291,20 +334,19 @@ export class ReportService {
         todayStr: endDateStr,
         salesLiftedBirds: totalBirdsSold,
       });
-    let summary = summarize([
+    // Always merge the full daily-record set (dashboard/worker read
+    // batch+shed rows the same way): scoped $in queries miss rows
+    // whose batchId/shedId JSONB tag is an object/alias, and a
+    // partial scoped hit must not hide the remaining days. The
+    // strict normalize+summarize scope decides membership;
+    // summarizeFlock dedupes one row per day.
+    const allRecs: any[] =
+      (await DailyRecord.find({}).sort({ date: 1 })) || [];
+    const summary = summarize([
       ...((batchRecs as any[]) || []),
       ...((shedRecs as any[]) || []),
+      ...allRecs,
     ]);
-    if (summary.records.length === 0) {
-      // Scoped queries missed every row (unknown alias tags): fetch
-      // all daily records and let the same strict scope decide.
-      const allRecs: any[] =
-        (await DailyRecord.find({}).sort({ date: 1 })) || [];
-      if (allRecs.length) {
-        const widened = summarize(allRecs);
-        if (widened.records.length) summary = widened;
-      }
-    }
     const elapsedDays =
       flockDayNumber(batch.placementDate, endDateStr) ??
       Math.max(1, summary.records.length);

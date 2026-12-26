@@ -295,7 +295,7 @@ describe("reports agree (one flock scope)", () => {
       ],
       allBatches: [
         batch,
-        { _id: "batch_cobb01", id: "batch_cobb01", batchNumber: "COBB-01", status: "closed" },
+        { _id: "batch_cobb01", id: "batch_cobb01", batchNumber: "COBB-01", status: "active" },
       ],
     });
     const daily = await ReportService.getDailyRegisterReport("batch_cobb02");
@@ -404,5 +404,30 @@ describe("reports agree (one flock scope)", () => {
     const salesCsv = await ReportService.exportSalesLedgerCSV();
     expect(salesCsv).toContain('"Buyer A"');
     expect(salesCsv).toContain('"100"');
+  });
+});
+
+describe("live COBB-02 shape: closed-flock tag on current rows", () => {
+  beforeEach(() => jest.clearAllMocks());
+  it("rows tagged closed COBB-01, shed1, 21/25/26 Dec mort20 -> reports 60/4940 like worker", async () => {
+    const batch = { ...activeBatch, placementDate: "2026-12-20" };
+    const recs = [
+      { _id: "old", batchId: "batch_cobb01", shedId: "shed1", date: "2026-12-20", openingBirds: 6000, mortalityCount: 20 },
+      { _id: "r21", batchId: "batch_cobb01", shedId: "shed1", date: "2026-12-21", openingBirds: 5000, mortalityCount: 20 },
+      { _id: "r25", batchId: "batch_cobb01", shedId: "shed1", date: "2026-12-25", openingBirds: 4980, mortalityCount: 20 },
+      { _id: "r26", batchId: "batch_cobb01", shedId: "shed1", date: "2026-12-26", openingBirds: 4960, mortalityCount: 20 },
+    ];
+    setup({
+      batch, batchRecs: [], shedRecs: recs, allRecs: recs,
+      sheds: [{ _id: "shed1", id: "shed1", name: "Shed 1", shedNumber: 1, currentBatchId: "batch_cobb02" }],
+      allBatches: [batch, { _id: "batch_cobb01", id: "batch_cobb01", batchNumber: "COBB-01", status: "closed", closedAt: "2026-12-20" }],
+    });
+    const daily = await ReportService.getDailyRegisterReport("batch_cobb02");
+    expect(daily.rows).toHaveLength(3);
+    expect(daily.totalMortality).toBe(60);
+    expect(daily.birdsRemaining).toBe(4940);
+    const report = await ReportService.getBatchReport("batch_cobb02");
+    expect(report.metrics.totalMortality).toBe(60);
+    expect(report.metrics.birdsRemaining).toBe(4940);
   });
 });

@@ -233,6 +233,7 @@ export default function ReportsScreen() {
           } else {
             setReportData(res.data);
           }
+          return type === "weekly_paper" ? { ...res.data, batchNumber: res.data.batch?.batchNumber || res.data.batchNumber, chicksPlaced: res.data.batch?.chicksPlaced ?? res.data.chicksPlaced, placementDate: res.data.batch?.placementDate || res.data.placementDate, weeks: res.data.weeks || [] } : res.data;
         } else {
           showDialog("Report Error", res.error || "Failed to load report");
         }
@@ -379,21 +380,28 @@ export default function ReportsScreen() {
   // Real Print / Save PDF: formatted HTML print window (same pattern as the
   // worker chooza/feed PDF generators), built only from API/shared values
   // already on screen — no totals re-derived in the UI.
-  const handlePrintPDF = () => {
+  const handlePrintPDF = async () => {
+    // PDF must not say "load first" when the tab data has not landed
+    // yet: fetch the report fresh, then print from that payload.
+    let freshData: any = null;
+    if (!reportData) {
+      freshData = await loadReport(selectedReportType, selectedBatchId);
+    }
+    const pdfData = reportData || freshData;
     let title = "Report";
     let subtitle = "";
     let headers: string[] = [];
     let rows: string[][] = [];
 
-    if (selectedReportType === "weekly_paper" && reportData) {
+    if (selectedReportType === "weekly_paper" && pdfData) {
       title = "Weekly Flock Summary (FCR)";
-      subtitle = `Batch: ${reportData.batchNumber || "-"} • Placed Chicks: ${fmtNum(reportData.chicksPlaced)}`;
+      subtitle = `Batch: ${pdfData.batchNumber || "-"} • Placed Chicks: ${fmtNum(pdfData.chicksPlaced)}`;
       headers = [
         "Week", "Total Chicks", "Remaining", "Wk Feed (B)", "Tot Feed (B)",
         "Wk Mort", "Tot Mort", "Avg Wt (g)", "Tot Wt (kg)", "TRUE FCR",
         "Farm method (kg/bag)",
       ];
-      rows = visibleWeeks(reportData.weeks, reportData.placementDate).map(
+      rows = visibleWeeks(pdfData.weeks, pdfData.placementDate).map(
         (w: any) => [
           `W${w.weekNumber}`, fmtNum(w.totalChicks), fmtNum(w.remainingChicks),
           fmtNum(w.weeklyFeedBags), fmtNum(w.totalFeedBags),
@@ -403,15 +411,15 @@ export default function ReportsScreen() {
           fmtRatio(w.trueFcr), fmtRatio(w.farmMethodFcr),
         ],
       );
-    } else if (selectedReportType === "daily_paper" && reportData) {
+    } else if (selectedReportType === "daily_paper" && pdfData) {
       title = "Daily Flock Register";
-      subtitle = `Batch: ${reportData.batchNumber || "-"} • Chicks: ${fmtNum(reportData.chicksPlaced)}`;
+      subtitle = `Batch: ${pdfData.batchNumber || "-"} • Chicks: ${fmtNum(pdfData.chicksPlaced)}`;
       headers = [
         "Date", "Day", "Op Feed", "Feed Day", "Feed Ngt", "24h Feed",
         "Cum Feed", "Cls Feed", "Op Birds", "Mort Day", "Mort Ngt",
         "24h Mort", "Cum Mort", "Cls Birds", "Feed Remarks",
       ];
-      rows = (reportData.rows || []).map((r: any) => [
+      rows = (pdfData.rows || []).map((r: any) => [
         String(r.date ?? "-"), fmtNum(r.dayNumber),
         fmtNum(r.openingFeedStockBags), fmtNum(r.feedUsedDayBags),
         fmtNum(r.feedUsedNightBags), fmtNum(r.totalFeed24hBags),
@@ -421,13 +429,13 @@ export default function ReportsScreen() {
         fmtNum(r.cumulativeMortality), fmtNum(r.closingBirds),
         String(r.feedRemarks || "-"),
       ]);
-    } else if (selectedReportType === "batch" && reportData?.metrics) {
-      const m = reportData.metrics;
+    } else if (selectedReportType === "batch" && pdfData?.metrics) {
+      const m = pdfData.metrics;
       title = "Flock Cost & P&L Record";
-      subtitle = `${reportData.batch?.batchNumber || "-"} • ${reportData.batch?.shedName || "-"} • ${fmtNum(reportData.batch?.chicksPlaced)} chicks @ Rs. ${fmtNum(reportData.batch?.chickRate)} • Status: ${String(reportData.batch?.status || "-").toUpperCase()}`;
+      subtitle = `${pdfData.batch?.batchNumber || "-"} • ${pdfData.batch?.shedName || "-"} • ${fmtNum(pdfData.batch?.chicksPlaced)} chicks @ Rs. ${fmtNum(pdfData.batch?.chickRate)} • Status: ${String(pdfData.batch?.status || "-").toUpperCase()}`;
       headers = ["Metric", "Value"];
       rows = [
-        ["Chick Purchase Cost", `Rs. ${fmtNum(m.chickCost ?? reportData.batch?.initialCost)}`],
+        ["Chick Purchase Cost", `Rs. ${fmtNum(m.chickCost ?? pdfData.batch?.initialCost)}`],
         ["Total Flock Expenses", `Rs. ${fmtNum(m.totalBatchCost)}`],
         ["TRUE FCR", fmtRatio(m.fcr)],
         ["Mortality (Birds)", fmtNum(m.totalMortality)],
@@ -435,8 +443,8 @@ export default function ReportsScreen() {
         ["Sales Revenue", `Rs. ${fmtNum(m.totalSalesRevenue)}`],
         ["Net Profit", `Rs. ${fmtNum(m.netProfit)}`],
         ["Birds Remaining", fmtNum(m.birdsRemaining)],
-        ...(Array.isArray(reportData.expenses)
-          ? reportData.expenses.map((e: any) => [
+        ...(Array.isArray(pdfData.expenses)
+          ? pdfData.expenses.map((e: any) => [
               `${e.date || "-"} • ${e.category || "-"} • ${e.description || "-"}`,
               `Rs. ${fmtNum(e.amount)}`,
             ])
@@ -448,7 +456,7 @@ export default function ReportsScreen() {
       // Normalized state first; raw { ledger } payload as fallback.
       const partyRows = partyLedgerData.length
         ? partyLedgerData
-        : reportRows(reportData, ["ledger", "parties", "partyLedger", "data"]);
+        : reportRows(pdfData, ["ledger", "parties", "partyLedger", "data"]);
       rows = partyRows.map((p: any) => {
         const received = p.bagsReceived ?? p.totalBagsIn ?? p.bagsIn ?? 0;
         const given = p.bagsGiven ?? p.totalBagsOut ?? p.bagsOut ?? 0;
@@ -464,14 +472,15 @@ export default function ReportsScreen() {
       });
     } else if (selectedReportType === "sheds") {
       title = "Shed Comparison";
-      headers = ["Shed", "Batch", "Placed", "Live", "Mortality", "Feed (kg)", "Age (Days)"];
-      rows = reportRows(reportData, ["sheds", "comparison", "data"]).map(
+      headers = ["Shed", "Batch", "Placed", "Live", "Mortality", "Sold", "Feed (kg)", "Age (Days)"];
+      rows = reportRows(pdfData, ["sheds", "comparison", "data"]).map(
         (sh: any) => [
           String(sh.shedName || sh.name || sh.shed?.name || "-"),
           String(sh.batchNumber || sh.batch?.batchNumber || "-"),
           fmtNum(sh.chicksPlaced ?? sh.placed),
           fmtNum(sh.birdsRemaining ?? sh.liveBirds ?? sh.remaining),
           fmtNum(sh.cumulativeMortality ?? sh.totalMortality ?? sh.mortality),
+          `${fmtNum(sh.totalBirdsSold ?? sh.birdsSold ?? 0)}${sh.salesExceedPlaced ? " (exceeds placed!)" : ""}`,
           fmtNum(sh.feedConsumedKg ?? sh.feedKg),
           fmtNum(sh.ageInDays ?? sh.ageDays),
         ],
@@ -480,8 +489,8 @@ export default function ReportsScreen() {
       title = "Feed Usage Report";
       headers = ["Metric", "Value"];
       const feed =
-        reportData && !Array.isArray(reportData)
-          ? reportData.summary || reportData.totals || reportData
+        pdfData && !Array.isArray(pdfData)
+          ? pdfData.summary || pdfData.totals || pdfData
           : null;
       rows = feed
         ? [
@@ -493,7 +502,7 @@ export default function ReportsScreen() {
         : [];
     } else if (selectedReportType === "sales") {
       // API shape: { sales, buyers, grandTotal... } (bare array accepted).
-      const salesRows = reportRows(reportData, [
+      const salesRows = reportRows(pdfData, [
         "sales",
         "lifting",
         "records",
@@ -1695,7 +1704,8 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                 Placed: {Number(s.chicksPlaced || 0).toLocaleString()} · Live:{" "}
                 {Number(s.birdsRemaining || 0).toLocaleString()} · Mort:{" "}
                 {Number(s.cumulativeMortality ?? s.totalMortality ?? 0)} ·
-                Feed:{" "}
+                Sold: {Number(s.totalBirdsSold ?? s.birdsSold ?? 0).toLocaleString()}
+                {s.salesExceedPlaced ? " (sales exceed placed!)" : ""} · Feed:{" "}
                 {Number(s.feedConsumedKg || 0).toLocaleString()} kg · Age Day{" "}
                 {s.ageInDays || "—"}
               </Text>
