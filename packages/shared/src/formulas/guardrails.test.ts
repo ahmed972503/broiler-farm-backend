@@ -217,6 +217,20 @@ describe("guardrails: one formula, one source", () => {
     expect(s2.liveBirds).toBe(5000);
   });
 
+  it("shed isolation: one shed data never counts in another, empty shed zero", () => {
+    const rows = [
+      { id: "s1", batchId: "b1", shedId: "shed-1", date: "2026-12-25", openingBirds: 5000, mortalityCount: 20, feedUsedKg: 1000 },
+      { id: "s4", batchId: "b4", shedId: "shed-4", date: "2026-12-25", openingBirds: 0, mortalityCount: 0 },
+    ];
+    const shed4 = summarizeFlock(rows, { batchId: "b4", shedId: "shed-4", placementDate: "2026-12-25", chicksPlaced: 0, todayStr: "2026-12-26" });
+    expect(shed4.totalMortality).toBe(0);
+    expect(shed4.liveBirds).toBe(0);
+    expect(shed4.totalFeedKg).toBe(0);
+    const shed1 = summarizeFlock(rows, { batchId: "b1", shedId: "shed-1", placementDate: "2026-12-20", chicksPlaced: 5000, todayStr: "2026-12-26" });
+    expect(shed1.totalMortality).toBe(20);
+    expect(shed1.liveBirds).toBe(4980);
+  });
+
   it("vaccination due date: placement = Day 1, never a day late", () => {
     // 21-Dec placement: Day 1 vaccine due 21-Dec, Day 5 due 25-Dec
     // (not 26-Dec), Day 7 due 27-Dec.

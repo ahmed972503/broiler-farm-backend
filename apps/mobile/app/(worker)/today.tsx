@@ -332,7 +332,9 @@ export default function UserDashboardScreen() {
     0,
   );
   const kpiLiveBirds =
-    backendSummary?.liveBirds != null
+    !activeBatchId && !placementDateISO
+      ? 0
+      : backendSummary?.liveBirds != null
       ? Math.max(
           0,
           backendSummary.liveBirds -
@@ -351,7 +353,9 @@ export default function UserDashboardScreen() {
           })
         : currentLiveBirds;
   const kpiFeedStock =
-    backendSummary?.feedRemainingBags != null
+    !activeBatchId && !placementDateISO
+      ? 0
+      : backendSummary?.feedRemainingBags != null
       ? Math.max(
           0,
           backendSummary.feedRemainingBags -

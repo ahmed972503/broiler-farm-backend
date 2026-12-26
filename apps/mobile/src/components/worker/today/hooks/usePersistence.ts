@@ -87,10 +87,6 @@ export function usePersistence({
           `@broiler_farm_daily_closing_stock_${assignedShedId}`,
           `${updated[0].remainingBags}`
         );
-        await AsyncStorage.setItem(
-          "@broiler_farm_daily_closing_stock",
-          `${updated[0].remainingBags}`
-        );
       }
     } catch (e) {
       console.warn("AsyncStorage save error for feedLog", e);
@@ -214,9 +210,27 @@ export function usePersistence({
           setFeedSfOpen(dailyClose);
         }
 
-        const shedRes = await apiFetch(`/api/sheds/${assignedShedId}`, { forceRefresh: true });
+        const shedRes = assignedShedId
+          ? await apiFetch(`/api/sheds/${assignedShedId}`, { forceRefresh: true })
+          : null;
         const batch =
           shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+        // STRICT SHED ISOLATION: no active flock in THIS shed = empty.
+        // Never show another shed's feed/birds from local cache.
+        if (!batch) {
+          setFeedLog([]);
+          setChoozaLog([]);
+          setFeedSfOpen("0");
+          setChoozaStartingBirds("0");
+          setBackendSummary?.(null);
+          setInitialPlaced?.(0);
+          setActiveBatchId?.("");
+          await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
+          await AsyncStorage.setItem(STORAGE_KEY_CHOOZA, JSON.stringify([]));
+          await AsyncStorage.removeItem(`@broiler_farm_daily_closing_stock_${assignedShedId}`);
+          await AsyncStorage.removeItem("@broiler_farm_daily_closing_stock");
+          return;
+        }
         // Guardrail: issued bags are shed stock. Server shared formula
         // (summarizeShedFeed) is source of truth for Remaining + ledger
         // chain; daily closing alone showed 0 with 20 issued bags.
@@ -301,10 +315,6 @@ export function usePersistence({
                 setFeedSfOpen(`${latestStock}`);
                 await AsyncStorage.setItem(
                   `@broiler_farm_daily_closing_stock_${assignedShedId}`,
-                  `${latestStock}`,
-                );
-                await AsyncStorage.setItem(
-                  "@broiler_farm_daily_closing_stock",
                   `${latestStock}`,
                 );
               }
