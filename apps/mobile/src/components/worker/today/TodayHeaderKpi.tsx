@@ -19,6 +19,7 @@ export function TodayHeaderKpi({
   flockDay,
   initialPlaced,
 }: TodayHeaderKpiProps) {
+  void isShed1;
   const { colors, mode } = useTheme();
   const { i18n } = useTranslation();
   const isUrdu = i18n.language === "ur";
@@ -89,8 +90,11 @@ export function TodayHeaderKpi({
         </View>
       </View>
 
-      {/* Empty Shed Notification Card */}
-      {!isShed1 && feedLog.length === 0 && choozaLog.length === 0 && (
+      {/* Empty Shed Notification Card: only when the assigned shed truly
+          has no active flock. A placed flock with no entries yet (e.g.
+          Shed 2 Day 2, Live 5,000, Feed 10) is NOT empty — banner must
+          agree with the KPI cards above on every shed, Shed 1 included. */}
+      {!hasFlock && currentLiveBirds === 0 && currentFeedStock === 0 && (
         <View
           style={{
             marginHorizontal: 16,
