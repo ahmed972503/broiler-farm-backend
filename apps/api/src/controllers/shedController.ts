@@ -3,7 +3,7 @@ import { Shed, Batch, DailyRecord, FeedIssue, Sale } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { NeonShedRepository } from "../config/postgres";
-import { summarizeFlock, summarizeShedFeed, flockDayNumber, farmTodayStr } from "../utils/flockRecords";
+import { summarizeFlock, summarizeShedFeed, flockDayNumber, farmTodayStr, recordDateKey, recordFeedBags, recordFeedKg } from "../utils/flockRecords";
 
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
@@ -82,7 +82,7 @@ export class ShedController {
           const totalMortality = summary.totalMortality;
           const birdsRemaining = summary.liveBirds;
           const todayRecord = throughToday.find(
-            (r: any) => String(r.date || "").slice(0, 10) === todayStr,
+            (r: any) => recordDateKey(r.date) === todayStr,
           );
 
           currentBatchInfo = {
@@ -95,17 +95,8 @@ export class ShedController {
             totalBirdsSold: summary.totalLifted,
             salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
             hasEntryToday: !!todayRecord,
-            todayFeedBags: todayRecord
-              ? Number(todayRecord.feedUsedBags) ||
-                (Number(todayRecord.feedUsedDayShiftBags) || 0) +
-                  (Number(todayRecord.feedUsedNightShiftBags) || 0)
-              : 0,
-            feedConsumedTodayKg: todayRecord
-              ? Number(todayRecord.feedUsedKg) ||
-                (Number(todayRecord.feedUsedBags) ||
-                  (Number(todayRecord.feedUsedDayShiftBags) || 0) +
-                    (Number(todayRecord.feedUsedNightShiftBags) || 0)) * 50
-              : 0,
+            todayFeedBags: todayRecord ? recordFeedBags(todayRecord) : 0,
+            feedConsumedTodayKg: todayRecord ? recordFeedKg(todayRecord) : 0,
             // Guardrail: issued bags are shed stock (shared formula).
             feedRemainingBags: summarizeShedFeed(allIssues as any[], records, {
               batchId: String(batch._id || batch.id),

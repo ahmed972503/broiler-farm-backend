@@ -28,6 +28,7 @@ import {
   flockDayNumber,
   farmTodayStr,
   recordDateKey,
+  recordFeedKg,
 } from "@broiler/shared";
 import { recomputeVaccinationDueDates } from "../services/vaccinationDueDates";
 
@@ -200,12 +201,7 @@ export class DashboardController {
             totalBirdsSold: summary.totalLifted,
             salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
             mortalityPercent,
-            feedConsumedTodayKg: todayRecord
-              ? Number(todayRecord.feedUsedKg) ||
-                (Number(todayRecord.feedUsedBags) ||
-                  (Number(todayRecord.feedUsedDayShiftBags) || 0) +
-                    (Number(todayRecord.feedUsedNightShiftBags) || 0)) * 50
-              : 0,
+            feedConsumedTodayKg: todayRecord ? recordFeedKg(todayRecord) : 0,
             latestAvgWeightGrams: latestWeightGrams,
             fcrEstimate,
             lastEntryTime: todayRecord

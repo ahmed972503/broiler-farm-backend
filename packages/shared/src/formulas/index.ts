@@ -890,6 +890,22 @@ export function recordMortality(r: any): number {
   );
 }
 
+/** One day's feed bags: day+night shifts are canonical; stored
+ * 24h/total bags are aliases of the same feed, never added on top. */
+export function recordFeedBags(r: any): number {
+  const shifts =
+    (Number(r?.feedUsedDayShiftBags) || 0) +
+    (Number(r?.feedUsedNightShiftBags) || 0);
+  if (shifts > 0) return shifts;
+  return Number(r?.feedUsed24hBags) || Number(r?.feedUsedBags) || 0;
+}
+
+/** One day's feed kg — THE Feed Today value for Dashboard AND
+ * Sheds. Stored kg wins; otherwise bags (day+night) x 50. */
+export function recordFeedKg(r: any): number {
+  return Number(r?.feedUsedKg) || recordFeedBags(r) * DEFAULT_FEED_BAG_WEIGHT_KG;
+}
+
 export interface FlockSummary {
   records: any[];
   totalMortality: number;
@@ -918,7 +934,7 @@ export function summarizeFlock(
     }
     const score = (x: any) =>
       recordMortality(x) +
-      (Number(x.feedUsedKg) || 0) +
+      recordFeedKg(x) +
       (Number(x.liftedBirds) || 0);
     const newer =
       String(r.updatedAt || "") >= String(prev.updatedAt || "");
@@ -938,10 +954,7 @@ export function summarizeFlock(
   // Sale lifting never writes daily liftedBirds; max() unifies both
   // sources without double-counting when both record same lifting.
   const totalLifted = Math.max(dailyLifted, Number(w.salesLiftedBirds) || 0);
-  const totalFeedKg = rows.reduce(
-    (s, r) => s + (Number(r.feedUsedKg) || 0),
-    0,
-  );
+  const totalFeedKg = rows.reduce((s, r) => s + recordFeedKg(r), 0);
   return {
     records: rows,
     totalMortality,

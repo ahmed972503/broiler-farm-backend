@@ -11,6 +11,8 @@ import {
   flockDayNumber,
   vaccinationDueDate,
   recordDateKey,
+  recordFeedBags,
+  recordFeedKg,
 } from "./index";
 
 /**
@@ -205,6 +207,16 @@ describe("guardrails: one formula, one source", () => {
     expect(register.records.map((r: any) => recordDateKey(r.date))).toEqual(
       today.records.map((r: any) => recordDateKey(r.date)),
     );
+  });
+
+  it("feed today: day+night bags x50 = 200kg on Dashboard and Sheds", () => {
+    // Shed 2/3 2026-12-26: 2 day + 2 night bags, no stored kg.
+    const row = { date: "26-Dec-2026", feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2, feedUsedBags: 4, feedUsedKg: 0 };
+    expect(recordDateKey(row.date)).toBe("2026-12-26");
+    expect(recordFeedBags(row)).toBe(4);
+    expect(recordFeedKg(row)).toBe(200);
+    expect(recordFeedKg({ feedUsed24hBags: 4 })).toBe(200);
+    expect(recordFeedKg({ feedUsedKg: 200, feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2 })).toBe(200);
   });
 
   it("live COBB-02 shape: Dec20 old row out, Dec25 stale-opening row in, mort 0 live 5000", () => {
