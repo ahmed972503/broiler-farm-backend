@@ -14,6 +14,10 @@ import {
 import { dailySectionEmpty } from "../services/syncService";
 import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
+import {
+  deriveFeedStockDay,
+  overlayRecordsFeedStock,
+} from "../utils/feedStock";
 
 export class DailyRecordController {
   /**
@@ -157,12 +161,15 @@ export class DailyRecordController {
         scoped.sort((a, b) =>
           String(b.date).localeCompare(String(a.date)),
         );
+        // Authentic opening/closing from server ledger, never the
+        // stored client-sent value (Shed 3 stored opening 0 vs 20 issued).
+        const scopedAuthentic = await overlayRecordsFeedStock(scoped);
         res.json({
           success: true,
-          data: scoped,
+          data: scopedAuthentic,
           scope: "current",
           excludedCount: Math.max(0, (records as any[]).length - scoped.length),
-          totalMortality: scoped.reduce(
+          totalMortality: scopedAuthentic.reduce(
             (sum, r) => sum + recordMortality(r),
             0,
           ),
@@ -170,7 +177,10 @@ export class DailyRecordController {
         return;
       }
 
-      res.json({ success: true, data: records });
+      res.json({
+        success: true,
+        data: await overlayRecordsFeedStock(records as any[]),
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -205,7 +215,12 @@ export class DailyRecordController {
         date: todayStr,
       }).populate("createdBy", "name username");
 
-      res.json({ success: true, data: record });
+      res.json({
+        success: true,
+        data: record
+          ? (await overlayRecordsFeedStock([record]))[0]
+          : record,
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -288,12 +303,9 @@ export class DailyRecordController {
           existing.mortalityNightShift,
           scope.chooza && nightShiftSave,
         );
-        // Schema defaults fill omitted numbers with 0, so a zero
-        // here must not wipe stored stock-in/opening values.
-        const openingFeedStockBags =
-          scope.feed && dayShiftSave && Number(req.body.openingFeedStockBags) > 0
-            ? req.body.openingFeedStockBags
-            : existing.openingFeedStockBags;
+        // Opening/closing stock: server-derived ONLY (owner rule
+        // 2026-12-26). Client-sent opening (mobile local number)
+        // is ignored; dispatch + daily records decide via ledger.
         const feedReceivedBags =
           scope.feed && Number(req.body.feedReceivedBags) > 0
             ? req.body.feedReceivedBags
@@ -306,12 +318,31 @@ export class DailyRecordController {
           scope.chooza && req.body.openingBirds !== undefined && dayShiftSave
             ? req.body.openingBirds
             : existing.openingBirds || batch.chicksPlaced;
+        const feedDayStock = await deriveFeedStockDay({
+          batch,
+          shedId: String(
+            existing.shedId?.id || existing.shedId?._id || existing.shedId ||
+              req.body.shedId || (batch.shedId as any)?.id || (batch.shedId as any)?._id ||
+              batch.shedId || "",
+          ),
+          date: req.body.date,
+          candidate: {
+            feedUsedDayShiftBags: mergedDayFeed,
+            feedUsedNightShiftBags: mergedNightFeed,
+            feedReceivedBags,
+            feedTransferredOutBags,
+            openingBirds,
+          },
+        });
+        const openingFeedStockBags = feedDayStock.sfOpen;
 
         const summary = calculateDailyRecordSummary({
           openingFeedStockBags,
           feedUsedDayShiftBags: mergedDayFeed,
           feedUsedNightShiftBags: mergedNightFeed,
-          feedReceivedBags,
+          // Derived inbound delta, not raw Stock IN: a worker Stock
+          // IN duplicating admin dispatch must not double-count.
+          feedReceivedBags: feedDayStock.stockInBags,
           feedTransferredOutBags,
           openingBirds,
           mortalityDayShift: mergedDayMort,
@@ -337,8 +368,8 @@ export class DailyRecordController {
         existing.feedUsed24hBags = summary.feedUsed24hBags;
         existing.feedUsedBags = summary.feedUsed24hBags;
         existing.feedUsedKg = summary.feedUsedKg;
-        existing.closingFeedStockBags = summary.closingFeedStockBags;
-        existing.feedStockDiscrepancyBags = summary.feedStockDiscrepancyBags;
+        existing.closingFeedStockBags = feedDayStock.sfClose;
+        existing.feedStockDiscrepancyBags = 0;
         existing.hasFeedStockShortage = summary.hasFeedStockShortage;
         existing.mortalityDayShift = mergedDayMort;
         existing.mortalityNightShift = mergedNightMort;
@@ -380,7 +411,7 @@ export class DailyRecordController {
 
         res.json({
           success: true,
-          data: existing,
+          data: (await overlayRecordsFeedStock([existing]))[0],
           message: "Same-day entry updated (one entry per flock day)",
         });
         return;
@@ -439,14 +470,30 @@ export class DailyRecordController {
         }
       }
 
+      // Server-derived opening/closing ONLY; payload opening/closing
+      // (mobile local numbers) are ignored (owner rule 2026-12-26).
+      const feedDayStock = await deriveFeedStockDay({
+        batch,
+        shedId: String(
+          req.body.shedId || (batch.shedId as any)?.id || (batch.shedId as any)?._id ||
+            batch.shedId || "",
+        ),
+        date: req.body.date,
+        candidate: {
+          feedUsedDayShiftBags: feedDay,
+          feedUsedNightShiftBags: feedNight,
+          feedReceivedBags: req.body.feedReceivedBags || 0,
+          feedTransferredOutBags: req.body.feedTransferredOutBags || 0,
+          openingBirds,
+        },
+      });
       const summary = calculateDailyRecordSummary({
-        openingFeedStockBags: req.body.openingFeedStockBags || 0,
+        openingFeedStockBags: feedDayStock.sfOpen,
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
-        feedReceivedBags: req.body.feedReceivedBags || 0,
+        feedReceivedBags: feedDayStock.stockInBags,
         feedTransferredOutBags: req.body.feedTransferredOutBags || 0,
         previousCumulativeFeedBags: prevCumFeed,
-        reportedClosingFeedStockBags: req.body.closingFeedStockBags,
         openingBirds,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
@@ -457,6 +504,8 @@ export class DailyRecordController {
 
       // Entries are never locked (owner rule), past dates included.
       const {
+        openingFeedStockBags: _clientOpeningFeedStockBags,
+        closingFeedStockBags: _clientClosingFeedStockBags,
         customColumnES: _legacyCustomColumnES,
         esColumnValue: _legacyEsColumnValue,
         isLocked: _ignoredIsLocked,
@@ -479,8 +528,9 @@ export class DailyRecordController {
             ? req.body.feedUsedKg
             : summary.feedUsedKg,
         cumulativeFeedBags: summary.cumulativeFeedBags,
-        closingFeedStockBags: summary.closingFeedStockBags,
-        feedStockDiscrepancyBags: summary.feedStockDiscrepancyBags,
+        openingFeedStockBags: feedDayStock.sfOpen,
+        closingFeedStockBags: feedDayStock.sfClose,
+        feedStockDiscrepancyBags: 0,
         hasFeedStockShortage: summary.hasFeedStockShortage,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
@@ -509,7 +559,10 @@ export class DailyRecordController {
           console.error("Alert sweep error", e);
       });
 
-      res.status(201).json({ success: true, data: record });
+      res.status(201).json({
+        success: true,
+        data: (await overlayRecordsFeedStock([record]))[0],
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -617,25 +670,39 @@ export class DailyRecordController {
         mortNight = req.body.mortalityCount || 0;
       }
 
+      // Server-derived opening/closing ONLY (owner rule 2026-12-26):
+      // payload/stored opening is never trusted.
+      const updateBatch: any = record.batchId
+        ? await Batch.findById(record.batchId).catch(() => null)
+        : null;
+      const effectiveReceived =
+        scope.feed && req.body.feedReceivedBags !== undefined
+          ? req.body.feedReceivedBags
+          : record.feedReceivedBags;
+      const effectiveTransferredOut =
+        scope.feed && req.body.feedTransferredOutBags !== undefined
+          ? req.body.feedTransferredOutBags
+          : record.feedTransferredOutBags;
+      const feedDayStock = await deriveFeedStockDay({
+        batch: updateBatch || { _id: record.batchId },
+        shedId: String(
+          (record.shedId as any)?.id || (record.shedId as any)?._id || record.shedId || "",
+        ),
+        date: recordDateKey(record.date),
+        candidate: {
+          feedUsedDayShiftBags: feedDay,
+          feedUsedNightShiftBags: feedNight,
+          feedReceivedBags: effectiveReceived,
+          feedTransferredOutBags: effectiveTransferredOut,
+          openingBirds: record.openingBirds,
+        },
+      });
       const summary = calculateDailyRecordSummary({
-        openingFeedStockBags:
-          scope.feed && req.body.openingFeedStockBags !== undefined
-            ? req.body.openingFeedStockBags
-            : record.openingFeedStockBags,
+        openingFeedStockBags: feedDayStock.sfOpen,
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
-        feedReceivedBags:
-          scope.feed && req.body.feedReceivedBags !== undefined
-            ? req.body.feedReceivedBags
-            : record.feedReceivedBags,
-        feedTransferredOutBags:
-          scope.feed && req.body.feedTransferredOutBags !== undefined
-            ? req.body.feedTransferredOutBags
-            : record.feedTransferredOutBags,
-        reportedClosingFeedStockBags:
-          scope.feed && req.body.closingFeedStockBags !== undefined
-            ? req.body.closingFeedStockBags
-            : record.closingFeedStockBags,
+        feedReceivedBags: feedDayStock.stockInBags,
+        feedTransferredOutBags: effectiveTransferredOut,
         openingBirds:
           scope.chooza && req.body.openingBirds !== undefined
             ? req.body.openingBirds
@@ -664,6 +731,9 @@ export class DailyRecordController {
         ...restBody
       } = req.body || {};
       const safeBody: any = { ...restBody };
+      // Opening/closing are server-derived; never store client values.
+      delete safeBody.openingFeedStockBags;
+      delete safeBody.closingFeedStockBags;
       if (!scope.feed) {
         for (const f of [
           "openingFeedStockBags","feedUsedDayShiftBags","feedUsedNightShiftBags",
@@ -687,8 +757,9 @@ export class DailyRecordController {
           scope.feed && req.body.feedUsedKg !== undefined
             ? req.body.feedUsedKg
             : summary.feedUsedKg,
-        closingFeedStockBags: summary.closingFeedStockBags,
-        feedStockDiscrepancyBags: summary.feedStockDiscrepancyBags,
+        openingFeedStockBags: feedDayStock.sfOpen,
+        closingFeedStockBags: feedDayStock.sfClose,
+        feedStockDiscrepancyBags: 0,
         hasFeedStockShortage: summary.hasFeedStockShortage,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
@@ -720,7 +791,10 @@ export class DailyRecordController {
         }
       });
 
-      res.json({ success: true, data: record });
+      res.json({
+        success: true,
+        data: (await overlayRecordsFeedStock([record]))[0],
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -900,13 +974,26 @@ export class DailyRecordController {
             currentBirds - mort24h - (row.liftedBirds || 0), // culls not deducted
           );
 
+          // Opening/closing derived from server ledger like every
+          // other write path; imported opening/closing not stored.
+          const feedDayStock = await deriveFeedStockDay({
+            batch,
+            shedId,
+            date: row.date,
+            candidate: {
+              feedUsedDayShiftBags: row.feedUsedDayShiftBags,
+              feedUsedNightShiftBags: row.feedUsedNightShiftBags,
+              feedReceivedBags: row.feedReceivedBags,
+              feedTransferredOutBags: row.feedTransferredOutBags,
+              openingBirds: row.openingBirds || currentBirds + mort24h,
+            },
+          });
           const summary = calculateDailyRecordSummary({
-            openingFeedStockBags: row.openingFeedStockBags,
+            openingFeedStockBags: feedDayStock.sfOpen,
             feedUsedDayShiftBags: row.feedUsedDayShiftBags,
             feedUsedNightShiftBags: row.feedUsedNightShiftBags,
-            feedReceivedBags: row.feedReceivedBags,
+            feedReceivedBags: feedDayStock.stockInBags,
             feedTransferredOutBags: row.feedTransferredOutBags,
-            reportedClosingFeedStockBags: row.closingFeedStockBags,
             openingBirds: row.openingBirds || currentBirds + mort24h,
             mortalityDayShift: row.mortalityDayShift,
             mortalityNightShift: row.mortalityNightShift,
@@ -921,7 +1008,7 @@ export class DailyRecordController {
               shedId,
               date: row.date,
               ageInDays: row.dayNumber || i + 1,
-              openingFeedStockBags: row.openingFeedStockBags,
+              openingFeedStockBags: feedDayStock.sfOpen,
               openingBirds: row.openingBirds || currentBirds + mort24h,
               feedUsedDayShiftBags: row.feedUsedDayShiftBags,
               feedUsedNightShiftBags: row.feedUsedNightShiftBags,
@@ -931,8 +1018,8 @@ export class DailyRecordController {
               feedReceivedBags: row.feedReceivedBags,
               feedTransferredOutBags: row.feedTransferredOutBags,
               cumulativeFeedBags: runningCumFeed,
-              closingFeedStockBags: summary.closingFeedStockBags,
-              feedStockDiscrepancyBags: summary.feedStockDiscrepancyBags,
+              closingFeedStockBags: feedDayStock.sfClose,
+              feedStockDiscrepancyBags: 0,
               hasFeedStockShortage: summary.hasFeedStockShortage,
               feedRemarks: row.feedRemarks || "",
               mortalityDayShift: row.mortalityDayShift,

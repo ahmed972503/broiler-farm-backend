@@ -256,6 +256,7 @@ export default function UserDashboardScreen() {
     feedNightUsed,
     setFeedNightUsed,
     numFeedSfOpen,
+    feedSfOpenKnown,
     numFeedDayUsed,
     numFeedNightUsed,
     numFeed24hUsed,
@@ -624,8 +625,9 @@ export default function UserDashboardScreen() {
           ? -inOutBags
           : 0;
     const willSave =
-      !(feedInOutType === "OUT" && inOutBags > sfOpen) &&
-      dayUsed + nightUsed <= sfOpen + inDelta;
+      !feedSfOpenKnown ||
+      (!(feedInOutType === "OUT" && inOutBags > sfOpen) &&
+        dayUsed + nightUsed <= sfOpen + inDelta);
     const saved = await handleSaveFeedCalculation();
     if (willSave && saved !== false) setShowFeedFormModal(false);
   };

@@ -35,7 +35,7 @@ import {
   WeeklyFlockSummaryRow,
   recordDateKey,
 } from "@broiler/shared";
-import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, farmTodayStr } from "../utils/flockRecords";
+import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, farmTodayStr, overlayFeedStock } from "../utils/flockRecords";
 
 
 /** Invalid/unknown report id: controllers map this to 404 JSON, never 500. */
@@ -976,6 +976,29 @@ export class ReportService {
   static async getDailyRegisterReport(batchId: string) {
     const ctx = await this.flockContext(batchId);
     const { batch } = ctx;
+    // Authentic opening/closing from the shared ledger (dispatch +
+    // daily records), never stored client-sent opening (owner rule
+    // 2026-12-26: Shed 3 stored 0 vs 20 issued). CSV/PDF export use
+    // this same report, so all three agree.
+    const [issuesByShed, issuesByBatch] = await Promise.all([
+      ctx.shedId
+        ? FeedIssue.find({ shedId: ctx.shedId })
+        : Promise.resolve([] as any[]),
+      ctx.batchAliases?.length
+        ? FeedIssue.find({ batchId: { $in: ctx.batchAliases } })
+        : Promise.resolve([] as any[]),
+    ]);
+    const authenticRecords = overlayFeedStock(
+      ctx.records,
+      [...(issuesByShed as any[]), ...(issuesByBatch as any[])],
+      {
+        batchId: ctx.batchId,
+        shedId: ctx.shedId || undefined,
+        placementDate: batch.placementDate,
+        chicksPlaced: batch.chicksPlaced,
+        todayStr: ctx.endDateStr,
+      },
+    );
     // Cumulative columns are RECOMPUTED from the flock rows, never
     // read from stored cumulativeMortality/cumulativeFeedBags (those
     // were never maintained, so Cum. Mort showed 0). Opening/closing
@@ -984,9 +1007,8 @@ export class ReportService {
     let cumMort = 0;
     let cumFeed = 0;
     let cumLifted = 0;
-    let prevClosingFeed: number | null = null;
     const placed = Number(batch.chicksPlaced) || 0;
-    const rows = ctx.records.map((r: any) => {
+    const rows = authenticRecords.map((r: any) => {
       const mort = recordMortality(r);
       const feedBags = recordFeedBags(r);
       const lifted = Number(r.liftedBirds) || 0;
@@ -995,22 +1017,8 @@ export class ReportService {
       cumFeed = roundTo(cumFeed + feedBags, 2);
       cumLifted += lifted;
       const closingBirds = Math.max(0, placed - cumMort - cumLifted);
-      const openingFeedStockBags =
-        Number(r.openingFeedStockBags) || prevClosingFeed || 0;
-      const closingFeedStockBags =
-        r.closingFeedStockBags != null && Number(r.closingFeedStockBags) !== 0
-          ? Number(r.closingFeedStockBags)
-          : roundTo(
-              Math.max(
-                0,
-                openingFeedStockBags +
-                  (Number(r.feedReceivedBags) || 0) -
-                  feedBags -
-                  (Number(r.feedTransferredOutBags) || 0),
-              ),
-              2,
-            );
-      prevClosingFeed = closingFeedStockBags;
+      const openingFeedStockBags = Number(r.openingFeedStockBags) || 0;
+      const closingFeedStockBags = Number(r.closingFeedStockBags) || 0;
       return {
         date: recordDateKey(r.date) || r.date,
         dayNumber:

@@ -129,9 +129,10 @@ export function EditFeedModal({
             </View>
 
             <FormField
-              label={tx("Opening Stock (Bags)", "Shuru Stock (Borian)")}
+              label={tx("Opening Stock (Bags, server)", "Shuru Stock (Borian, server)")}
               value={sfOpen}
               onChangeText={onChangeSfOpen}
+              editable={false}
               placeholder="0"
               keyboardType="number-pad"
             />

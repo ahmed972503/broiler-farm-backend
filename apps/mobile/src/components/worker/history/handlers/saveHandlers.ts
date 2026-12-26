@@ -65,9 +65,9 @@ export function useSaveHandlers({
         const updated = [newIn, ...feedState.feedInList];
         feedState.setFeedInList(updated);
         await AsyncStorage.setItem(feedState.STORAGE_KEY_FEED_IN, JSON.stringify(updated));
-        const newStock = feedState.availableStockBags + numBags;
-        feedState.setAvailableStockBags(newStock);
-        await AsyncStorage.setItem(feedState.STORAGE_KEY_CLOSING_STOCK, `${newStock}`);
+        if (feedState.availableStockBags != null) {
+          feedState.setAvailableStockBags(feedState.availableStockBags + numBags);
+        }
       } else {
         const newOut = {
           id: `out-${Date.now()}`,
@@ -79,9 +79,9 @@ export function useSaveHandlers({
         const updated = [newOut, ...feedState.feedOutList];
         feedState.setFeedOutList(updated);
         await AsyncStorage.setItem(feedState.STORAGE_KEY_FEED_OUT, JSON.stringify(updated));
-        const newStock = Math.max(0, feedState.availableStockBags - numBags);
-        feedState.setAvailableStockBags(newStock);
-        await AsyncStorage.setItem(feedState.STORAGE_KEY_CLOSING_STOCK, `${newStock}`);
+        if (feedState.availableStockBags != null) {
+          feedState.setAvailableStockBags(Math.max(0, feedState.availableStockBags - numBags));
+        }
       }
 
       if (!isRealShedId(assignedShedId)) {

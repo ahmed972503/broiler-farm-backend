@@ -15,7 +15,6 @@ import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, showToast, LoadingScreen } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
 import { flockDayNumber, recordMortality, summarizeFlock } from "@broiler/shared";
@@ -36,7 +35,6 @@ export default function ShedDetailScreen() {
   const [dailyRecords, setDailyRecords] = useState<any[]>(
     getCachedApiData(`/api/daily-records?shedId=${id}`) || []
   );
-  const [localRegister, setLocalRegister] = useState<any[]>([]);
   const [remainingFeedBags, setRemainingFeedBags] = useState<number>(0);
   const [loading, setLoading] = useState(!cachedShed);
   const [refreshing, setRefreshing] = useState(false);
@@ -109,34 +107,6 @@ export default function ShedDetailScreen() {
         );
       }
 
-      // 3. Check Local Farm Register (only for Shed 1 offline testing if no server records)
-      const isShed1 =
-        id === "shed_001" ||
-        id === "1" ||
-        currentShed?.name?.toLowerCase().includes("shed 1") ||
-        currentShed?.assignedWorkerId?.name?.toLowerCase().includes("bashir");
-
-      if (isShed1 && (!recordsRes.success || !recordsRes.data || recordsRes.data.length === 0)) {
-        try {
-          const storedReg = await AsyncStorage.getItem("@broiler_farm_daily_register_v2");
-          if (storedReg) {
-            const parsed = JSON.parse(storedReg);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              setLocalRegister(parsed);
-            }
-          }
-
-          const storedStock = await AsyncStorage.getItem("@broiler_farm_daily_closing_stock");
-          if (storedStock) {
-            const parsedStock = parseInt(storedStock, 10);
-            if (!isNaN(parsedStock) && parsedStock > 0) {
-              setRemainingFeedBags(parsedStock);
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
     } catch (err) {
       console.warn("Error loading shed detail:", err);
     } finally {
@@ -157,7 +127,8 @@ export default function ShedDetailScreen() {
 
   const activeBatch = shed?.activeBatch || shed?.currentBatch;
 
-  const rawRecords = dailyRecords.length > 0 ? dailyRecords : (isShed1 ? localRegister : []);
+  // Server records only — never a local register (owner rule 2026-12-26).
+  const rawRecords = dailyRecords;
   // Same flock scope + shared formula as dashboard/reports: old-flock
   // placement-day row excluded, live recomputed from placed (stored
   // closingBirds 5980 on a 5000 flock must never show).

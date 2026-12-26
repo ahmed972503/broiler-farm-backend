@@ -39,7 +39,6 @@ import {
 } from "../../src/features/flags";
 import {
   flockDayFromPlacement,
-  latestFeedStockBags,
   nextFlockDay,
 } from "../../src/components/worker/today/helpers";
 import { showDialog } from "../../src/components/ui/AppDialog";
@@ -146,12 +145,14 @@ function mapDailyToRegisterRow(r: any, idx = 0, derived?: RegisterDerived) {
     date: dateLabel,
     rawDate: iso,
     day: derived?.day ?? (dayNum > 0 ? dayNum : "—"),
-    sfOpen: Number(r.openingFeedStockBags ?? r.sfOpen ?? 0),
+    // Server-derived only; pending offline row without a server
+    // value shows dash, never a local number (owner rule 2026-12-26).
+    sfOpen: numOrDash(r.sfOpen ?? r.openingFeedStockBags),
     feedDay,
     feedNight,
     feed24h,
     totalFeed: derived?.totalFeed ?? feed24h,
-    sfClose: Number(r.closingFeedStockBags ?? r.sfClose ?? 0),
+    sfClose: numOrDash(r.sfClose ?? r.closingFeedStockBags),
     feedRemarks: remarks,
     birdsOpen,
     mortDay,
@@ -302,7 +303,11 @@ export default function DailyEntryScreen() {
   // Shift-specific Feed
   const [feedDayBags, setFeedDayBags] = useState("");
   const [feedNightBags, setFeedNightBags] = useState("");
-  const [openingStockBags, setOpeningStockBags] = useState("");
+  // Opening stock is server-derived ONLY (owner rule 2026-12-26):
+  // null = not loaded yet / offline, shown as unavailable. Never
+  // seeded from AsyncStorage/local feed log/closing cache.
+  const [openingStockBags, setOpeningStockBags] = useState<number | null>(null);
+  const [serverStockInBags, setServerStockInBags] = useState(0);
   const [receivedBags, setReceivedBags] = useState("");
   const [transferredOutBags, setTransferredOutBags] = useState("");
   const [reportedClosingBags, setReportedClosingBags] = useState("");
@@ -394,45 +399,47 @@ export default function DailyEntryScreen() {
           }
         }
 
-        // Opening stock must match the Today page KPI: latest remainingBags
-        // among live-flock feed rows only. Sorting the raw log by its
-        // formatted date string ("31-Dec-2026") picked a future seed row
-        // and showed 673 while Today showed 396; the cached daily closing
-        // value can likewise go stale (606), so it is only a fallback
-        // when the feed log has no live-flock row yet.
-        const storedFeed = await AsyncStorage.getItem(`@broiler_farm_feed_log_${shedId}`);
-        if (storedFeed) {
-          const parsed = JSON.parse(storedFeed);
-          const latestStock = latestFeedStockBags(
-            Array.isArray(parsed) ? parsed : [],
-            placementISO,
+        // Opening stock: authentic server ledger ONLY. The shed
+        // payload's feedLedger (shared summarizeShedFeed on the
+        // server) gives this date's sfOpen; a date with no ledger
+        // row opens at the last ledger close before it. Mobile
+        // local numbers (feed log / closing cache) are NEVER used:
+        // an empty local log once sent opening 0 while 20 issued
+        // bags sat in Shed 3. Offline/no server value -> unavailable
+        // (null); the entry still queues and the server derives
+        // opening/closing when sync lands.
+        const ledger: any[] = Array.isArray(activeBatch?.feedLedger)
+          ? activeBatch.feedLedger
+          : [];
+        if (activeBatch && ledger.length >= 0 && activeBatch.feedRemainingBags != null) {
+          const entry = ledger.find(
+            (l: any) => String(l?.date || "").slice(0, 10) === date,
           );
-          if (latestStock != null) {
-            setOpeningStockBags(`${latestStock}`);
-            // Heal the shared cache so Today/Daily stop reviving stale
-            // values (606/673) on the next load.
-            await AsyncStorage.setItem(
-              `@broiler_farm_daily_closing_stock_${shedId}`,
-              `${latestStock}`,
-            );
-            return;
-          }
-        }
-
-        const storedDailyClose = await AsyncStorage.getItem(`@broiler_farm_daily_closing_stock_${shedId}`);
-        if (storedDailyClose && !isNaN(parseFloat(storedDailyClose))) {
-          setOpeningStockBags(storedDailyClose);
-          return;
+          const prev = [...ledger]
+            .reverse()
+            .find((l: any) => String(l?.date || "").slice(0, 10) < date);
+          const open = entry
+            ? Number(entry.sfOpen)
+            : prev
+              ? Number(prev.sfClose)
+              : 0;
+          setOpeningStockBags(Number.isFinite(open) ? open : null);
+          setServerStockInBags(
+            entry ? Math.max(0, Number(entry.stockInBags) || 0) : 0,
+          );
+        } else {
+          setOpeningStockBags(null);
+          setServerStockInBags(0);
         }
       } catch (err) {
         console.warn("Error loading opening stock", err);
+        setOpeningStockBags(null);
       }
 
-      setOpeningStockBags("0");
     };
 
     loadOpeningStock();
-  }, [shedId]);
+  }, [shedId, date]);
 
   // Live register table rows (saved entries — not hardcoded sample)
   const [registerRows, setRegisterRows] = useState<any[]>([]);
@@ -613,7 +620,8 @@ export default function DailyEntryScreen() {
   const numClosingBirds = computeCloseBirds(numOpeningBirds, totalMort24h);
 
   // Stock Reconciliation
-  const numOpening = parseFloat(openingStockBags) || 0;
+  const openingKnown = openingStockBags != null;
+  const numOpening = openingStockBags ?? 0;
   // Stock IN/OUT UI disabled — keep movement at 0 so closing math stays opening − used
   const numReceived = WORKER_STOCK_INOUT_ENABLED
     ? parseFloat(receivedBags) || 0
@@ -621,10 +629,11 @@ export default function DailyEntryScreen() {
   const numTransferOut = WORKER_STOCK_INOUT_ENABLED
     ? parseFloat(transferredOutBags) || 0
     : 0;
-  const expectedClosing = Math.max(
-    0,
-    numOpening - totalFeed24h + numReceived - numTransferOut,
-  );
+  // Server stock-in already dispatched today counts toward
+  // availability; worker Stock IN duplicating it must not double.
+  const availableBags =
+    numOpening + Math.max(serverStockInBags, numReceived) - numTransferOut;
+  const expectedClosing = Math.max(0, availableBags - totalFeed24h);
   const reportedClosingNum =
     reportedClosingBags !== ""
       ? parseFloat(reportedClosingBags)
@@ -659,6 +668,27 @@ export default function DailyEntryScreen() {
     // 1 din = 1 entry: same date upserts (same id). Block only if somehow invalid.
     const isUpdate = !!existingTodayEntry;
 
+    // Validation only against the authentic server opening. Offline
+    // (opening unknown) the entry queues; server derives on sync.
+    if (openingKnown && totalFeed24h > availableBags) {
+      showToast({
+        type: "warning",
+        title: tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
+        message: tx(
+          `Only ${availableBags} bags available (Opening ${numOpening}). You entered ${totalFeed24h} bags used.`,
+          `Sirf ${availableBags} boriyan maujood hain (Opening ${numOpening}). Aap ne ${totalFeed24h} use ki.`,
+        ),
+      });
+      showDialog(
+        tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
+        tx(
+          `Only ${availableBags} bags available (Opening ${numOpening}). You entered ${totalFeed24h} bags used. Reduce day/night feed or add Stock IN first.`,
+          `Sirf ${availableBags} boriyan maujood hain (Opening ${numOpening}). Aap ne ${totalFeed24h} use ki. Day/Night kam karein ya pehle Stock IN add karein.`,
+        ),
+      );
+      return;
+    }
+
     setLoading(true);
 
     const ageInDays = flockDay;
@@ -674,10 +704,10 @@ export default function DailyEntryScreen() {
       feedUsedNightShiftBags: shift === "day" ? 0 : numFeedNight,
       feedUsedBags: totalFeed24h,
       feedUsedKg: calculatedKg,
-      openingFeedStockBags: numOpening,
+      // No opening/closing in payload: server derives both from
+      // dispatch + daily records (owner rule 2026-12-26).
       feedReceivedBags: numReceived,
       feedTransferredOutBags: numTransferOut,
-      closingFeedStockBags: reportedClosingNum,
       feedRemarks: feedRemarks.trim(),
       mortalityDayShift: shift === "night" ? 0 : numMortDay,
       mortalityDayCause: mortDayCause.trim(),
@@ -704,11 +734,9 @@ export default function DailyEntryScreen() {
         { ...payload, id: recordId, _id: recordId },
         `daily_full_${date}_${shedId}`,
       );
-      await AsyncStorage.setItem(
-        `@broiler_farm_daily_closing_stock_${shedId}`,
-        `${reportedClosingNum}`,
-      );
-      // Sync live birds with Today / Ledger badges (closing stock already saved above)
+      // No local closing-stock cache: stock numbers come from the
+      // server only (owner rule 2026-12-26).
+      // Sync live birds with Today / Ledger badges
       if (numClosingBirds > 0 || numOpeningBirds > 0) {
         await AsyncStorage.setItem(
           `@broiler_farm_live_birds_${shedId}`,
@@ -724,7 +752,13 @@ export default function DailyEntryScreen() {
         ...registerSourceRef.current.filter(
           (r) => String(r.date || "").slice(0, 10) !== date,
         ),
-        { ...payload, id: recordId, _id: recordId },
+        {
+          ...payload,
+          id: recordId,
+          _id: recordId,
+          openingFeedStockBags: openingKnown ? numOpening : undefined,
+          closingFeedStockBags: openingKnown ? expectedClosing : undefined,
+        },
       ];
       registerSourceRef.current = optimisticSource;
       setRegisterRows(
@@ -1307,10 +1341,10 @@ export default function DailyEntryScreen() {
               <View style={{ flex: 1, marginRight: WORKER_STOCK_INOUT_ENABLED ? 6 : 0 }}>
                 <Input
                   testID="feed-opening-input"
-                  label={tx("Opening Stock", "Shuru Stock")}
-                  placeholder="0"
-                  value={openingStockBags}
-                  onChangeText={setOpeningStockBags}
+                  label={tx("Opening Stock (server)", "Shuru Stock (server)")}
+                  placeholder={tx("Unavailable offline", "Offline — server se ayega")}
+                  value={openingKnown ? `${numOpening}` : ""}
+                  editable={false}
                   keyboardType="numeric"
                 />
               </View>
@@ -1344,7 +1378,7 @@ export default function DailyEntryScreen() {
             <Input
               testID="feed-closing-input"
               label={tx("Reported Closing Stock", "Baqi Bachi Hui Feed")}
-              placeholder={expectedClosing.toString()}
+              placeholder={openingKnown ? expectedClosing.toString() : "—"}
               value={reportedClosingBags}
               onChangeText={setReportedClosingBags}
               keyboardType="numeric"
@@ -1628,7 +1662,8 @@ export default function DailyEntryScreen() {
                         feedUsedDayShiftBags: row.feedDay,
                         feedUsedNightShiftBags: row.feedNight,
                         feedUsedBags: row.feed24h,
-                        openingFeedStockBags: row.sfOpen,
+                        openingFeedStockBags:
+                          typeof row.sfOpen === "number" ? row.sfOpen : undefined,
                         feedReceivedBags: row.feedReceivedBags,
                         feedTransferredOutBags: row.feedTransferredOutBags,
                         mortalityDayShift: row.mortDay,

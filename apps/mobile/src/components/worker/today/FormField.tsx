@@ -12,6 +12,7 @@ export function FormField({
   containerStyle,
   textColor,
   rightHeader,
+  editable = true,
 }: {
   label: string;
   value: string;
@@ -21,6 +22,7 @@ export function FormField({
   containerStyle?: any;
   textColor?: string;
   rightHeader?: React.ReactNode;
+  editable?: boolean;
 }) {
   const { colors } = useTheme();
   const [isFocused, setIsFocused] = useState(false);
@@ -42,6 +44,7 @@ export function FormField({
           placeholder={placeholder}
           placeholderTextColor={colors.textMuted}
           keyboardType={keyboardType}
+          editable={editable}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           style={[styles.innerTextInput, { color: textColor || colors.text }]}

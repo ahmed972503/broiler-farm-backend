@@ -122,7 +122,6 @@ export function DailyRecordActions({
     const fn = Math.max(0, parseFloat(feedNight) || 0);
     const md = Math.max(0, parseInt(mortDay, 10) || 0);
     const mn = Math.max(0, parseInt(mortNight, 10) || 0);
-    const open = Math.max(0, parseFloat(openingFeed) || 0);
     const recv = Math.max(0, parseFloat(received) || 0);
     const transferred = Number(record?.feedTransferredOutBags) || 0;
     const payload = {
@@ -130,13 +129,13 @@ export function DailyRecordActions({
       date: dateKey,
       // Prefilled from the record: both sections apply, incl. zeroes.
       entrySection: "full",
-      openingFeedStockBags: open,
+      // No opening/closing: server derives both from dispatch +
+      // daily records (owner rule 2026-12-26).
       feedUsedDayShiftBags: fd,
       feedUsedNightShiftBags: fn,
       feedUsedBags: fd + fn,
       feedReceivedBags: recv,
       feedTransferredOutBags: transferred,
-      closingFeedStockBags: Math.max(0, open + recv - transferred - fd - fn),
       mortalityDayShift: md,
       mortalityNightShift: mn,
       mortalityCount: md + mn,
@@ -237,12 +236,14 @@ export function DailyRecordActions({
     label: string,
     value: string,
     onChangeText: (v: string) => void,
+    editable = true,
   ) => (
     <View style={{ flex: 1 }}>
       <Input
         label={label}
         value={value}
         onChangeText={onChangeText}
+        editable={editable}
         keyboardType="numeric"
       />
     </View>
@@ -358,7 +359,7 @@ export function DailyRecordActions({
           {field(tx("Opening Birds", "Shuru Chooza"), openingBirds, setOpeningBirds)}
         </View>
         <View style={{ flexDirection: "row", gap: 10 }}>
-          {field(tx("SF Open (bags)", "SF Shuru (borian)"), openingFeed, setOpeningFeed)}
+          {field(tx("SF Open (bags, server)", "SF Shuru (borian, server)"), openingFeed, setOpeningFeed, false)}
           {field(tx("Stock IN (bags)", "Stock IN (borian)"), received, setReceived)}
         </View>
         <View

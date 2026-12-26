@@ -1117,6 +1117,120 @@ export function summarizeShedFeed(
   };
 }
 
+export interface FeedStockDay {
+  date: string;
+  sfOpen: number;
+  stockInBags: number;
+  usedBags: number;
+  transferredOutBags: number;
+  sfClose: number;
+}
+
+/**
+ * THE opening/closing feed stock for one flock day (owner rule
+ * 2026-12-26): derived ONLY from authentic server records — admin
+ * feed issues (dispatch) + daily records — through the same
+ * summarizeShedFeed ledger Dashboard/Today use. A client-sent
+ * opening/closing (e.g. a phone's local AsyncStorage number) is
+ * NEVER an input here: the Daily Entry form once sent opening 0
+ * from an empty local log while 20 issued bags sat in the shed, and
+ * the stored 0 then disagreed with Dashboard remaining on every
+ * register/report surface.
+ *
+ * `candidate` is the record being created/updated for `date`
+ * (its used/received/transferred values count; its opening/closing
+ * do not). It replaces any stored row for that date. Same-day
+ * dispatch lands as that day's stockIn, so opening stays the
+ * previous close — identical to the Dashboard ledger. Worker
+ * Stock IN duplicating a dispatch does not double-count
+ * (inbound = max(issued, received) inside summarizeShedFeed).
+ */
+export function feedStockForDate(
+  issues: any[] = [],
+  records: any[] = [],
+  w: FlockRecordWindow = {},
+  date?: string | Date | null,
+  candidate?: any,
+): FeedStockDay {
+  const dateKey = recordDateKey(date);
+  const merged = (records || []).filter(
+    (r) => !candidate || recordDateKey(r?.date) !== dateKey,
+  );
+  if (candidate) {
+    merged.push({
+      ...candidate,
+      date: dateKey || candidate.date,
+      batchId: candidate.batchId ?? w.batchId,
+      shedId: candidate.shedId ?? w.shedId,
+    });
+  }
+  // Cap the window at the target date: future issues/records must
+  // never change a past day's opening/closing.
+  const ledger = summarizeShedFeed(issues, merged, {
+    ...w,
+    todayStr: dateKey || w.todayStr,
+  }).ledger;
+  const entry = ledger.find((l) => l.date === dateKey);
+  if (entry) return entry;
+  // No issue/record lands on this date (e.g. opening for a day with
+  // no entry yet): opening is the last ledger close before it.
+  const prev = [...ledger].reverse().find((l) => l.date < dateKey);
+  const sfOpen = prev ? prev.sfClose : 0;
+  const usedBags = candidate
+    ? Number(candidate.feedUsedBags) ||
+      (Number(candidate.feedUsedDayShiftBags) || 0) +
+        (Number(candidate.feedUsedNightShiftBags) || 0)
+    : 0;
+  const transferredOutBags = Number(candidate?.feedTransferredOutBags) || 0;
+  return {
+    date: dateKey,
+    sfOpen: roundTo(sfOpen, 2),
+    stockInBags: 0,
+    usedBags: roundTo(usedBags, 2),
+    transferredOutBags: roundTo(transferredOutBags, 2),
+    sfClose: roundTo(Math.max(0, sfOpen - usedBags - transferredOutBags), 2),
+  };
+}
+
+/**
+ * Overlay authentic opening/closing onto daily records for display:
+ * stored openingFeedStockBags/closingFeedStockBags may be a stale
+ * client-sent number (the 0 above), so every read surface replaces
+ * them from the shared ledger chain instead of trusting the row.
+ * Records must already be scoped to ONE flock (window w); shed and
+ * flock isolation come from summarizeShedFeed's own filtering.
+ */
+export function overlayFeedStock<T extends Record<string, any>>(
+  records: T[] = [],
+  issues: any[] = [],
+  w: FlockRecordWindow = {},
+): Array<
+  T & {
+    openingFeedStockBags: number;
+    closingFeedStockBags: number;
+    sfOpen: number;
+    sfClose: number;
+    feedStockInBags: number;
+  }
+> {
+  const ledger = summarizeShedFeed(issues, records as any[], w).ledger;
+  const byDate = new Map(ledger.map((l) => [l.date, l]));
+  return (records || []).map((r) => {
+    const dateKey = recordDateKey(r?.date);
+    const day =
+      byDate.get(dateKey) ||
+      feedStockForDate(issues, records as any[], w, dateKey, r);
+    return {
+      ...r,
+      openingFeedStockBags: day.sfOpen,
+      closingFeedStockBags: day.sfClose,
+      sfOpen: day.sfOpen,
+      sfClose: day.sfClose,
+      feedStockInBags: day.stockInBags,
+    };
+  });
+}
+
 /**
  * THE flock day number: placement day = Day 1, derived from the
  * placement date on every screen (never stored age/label, never

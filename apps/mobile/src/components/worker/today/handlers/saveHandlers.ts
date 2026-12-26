@@ -28,6 +28,7 @@ export interface FeedStateSaveParams {
   feedTimeStart: string;
   feedTimeEnd: string;
   numFeedSfOpen: number;
+  feedSfOpenKnown?: boolean;
   numFeedDayUsed: number;
   numFeedNightUsed: number;
   numFeed24hUsed: number;
@@ -208,7 +209,10 @@ export function useSaveHandlers({
       (feedState.feedInOutType === "OUT" ? inOutBags : 0);
     const available = sfOpen + receivedBags - transferredOutBags;
 
-    if (feedState.feedInOutType === "OUT" && inOutBags > sfOpenInput && !existingFeed) {
+    // Validation only against authentic server SF Open. Unknown
+    // (offline) -> queue; server derives opening/closing on sync.
+    const sfOpenKnown = feedState.feedSfOpenKnown !== false;
+    if (sfOpenKnown && feedState.feedInOutType === "OUT" && inOutBags > sfOpenInput && !existingFeed) {
       showToast({
         type: "warning",
         title: tx("Stock Short", "Stock Kam Hai"),
@@ -227,7 +231,7 @@ export function useSaveHandlers({
       return false;
     }
 
-    if (used24h > available) {
+    if (sfOpenKnown && used24h > available) {
       showToast({
         type: "warning",
         title: tx("Feed Cannot Go Negative", "Feed Minus Nahi Ho Sakti"),
@@ -327,13 +331,13 @@ export function useSaveHandlers({
           _id: `daily_${entryKey}_${assignedShedId}`,
           ageInDays: newFeed.dayNumber,
           dayNumber: newFeed.dayNumber,
-          openingFeedStockBags: newFeed.sfOpen,
+          // No opening/closing: server derives both (owner rule
+          // 2026-12-26); local sfOpen is display-only estimate.
           feedUsedDayShiftBags: newFeed.feedDay,
           feedUsedNightShiftBags: newFeed.feedNight,
           feedUsedBags: newFeed.usedBags,
           feedReceivedBags: newFeed.receivedBags || 0,
           feedTransferredOutBags: newFeed.transferredOutBags || 0,
-          closingFeedStockBags: newFeed.remainingBags,
           feedRemarks: newFeed.remarks || currentShedName,
           entrySection: "feed",
         },

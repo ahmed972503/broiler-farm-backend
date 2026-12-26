@@ -675,10 +675,12 @@ export class SheetsController {
           receivedOnShed: summary.receivedBags,
           transferredOut: summary.transferredOutBags,
           estimatedRemainingBags: summary.remainingBags,
-          latestClosingFeedStockBags:
-            latest?.closingFeedStockBags != null
-              ? Number(latest.closingFeedStockBags)
-              : null,
+          // Ledger-derived closing, never stored client-sent value.
+          latestClosingFeedStockBags: latest
+            ? (summary.ledger.find(
+                (l: any) => l.date === String(latest.date || "").slice(0, 10),
+              )?.sfClose ?? summary.remainingBags)
+            : null,
           latestRecordDate: latest?.date || null,
           byFeedType,
         };
@@ -857,10 +859,20 @@ export class SheetsController {
               },
             ],
           ).remainingBags,
-          latestClosingFeedStockBags:
-            latest?.closing != null && latest.closing !== ""
-              ? Number(latest.closing)
-              : null,
+          // Authentic remaining from dispatch/records, never the
+          // stored client-sent closing (owner rule 2026-12-26).
+          latestClosingFeedStockBags: latest
+            ? summarizeShedFeed(
+                issueRows.map((r: any) => ({ bags: r.bags })),
+                [
+                  {
+                    feedReceivedBags: receivedOnShed,
+                    feedUsedBags: usedBags,
+                    feedTransferredOutBags: transferredOut,
+                  },
+                ],
+              ).remainingBags
+            : null,
           latestRecordDate: latest?.date || null,
           byFeedType,
         };

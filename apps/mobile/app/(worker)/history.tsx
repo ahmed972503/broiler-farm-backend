@@ -549,7 +549,7 @@ export default function WorkerHistoryScreen() {
             {tx("AVAILABLE STOCK", "MOJOOD STOCK")}
           </Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: mode === "dark" ? "#93C5FD" : "#1E40AF" }}>
-            {availableStockBags}
+            {availableStockBags ?? "—"}
           </Text>
           <Text style={{ fontSize: 10, color: mode === "dark" ? "#BFDBFE" : "#1D4ED8" }}>{tx("Bags in Shed", "Shed Mein Borian")}</Text>
         </View>

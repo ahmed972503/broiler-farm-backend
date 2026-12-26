@@ -6,6 +6,8 @@ import {
   summarizeSales,
   summarizeFeedStock,
   summarizeShedFeed,
+  feedStockForDate,
+  overlayFeedStock,
   flockDayNumber,
   vaccinationDueDate,
   recordDateKey,
@@ -247,5 +249,101 @@ describe("guardrails: one formula, one source", () => {
     expect(vaccinationDueDate("2026-12-22", 5)).toBe("2026-12-26");
     expect(vaccinationDueDate(null, 5)).toBeNull();
     expect(vaccinationDueDate("2026-12-21", 0)).toBeNull();
+  });
+
+  // Owner rule 2026-12-26: opening stock ONLY from authentic server
+  // data (dispatch + daily records), never mobile/local numbers.
+  // Shed 3: 20 issued 25-Dec, first entry 26-Dec used 4, form sent
+  // opening 0 from empty local log -> stored 0 vs Dashboard 16.
+  describe("authentic opening stock (server ledger only)", () => {
+    const w3 = {
+      batchId: "cobb-04",
+      shedId: "shed-3",
+      placementDate: "2026-12-25",
+      chicksPlaced: 6000,
+      todayStr: "2026-12-27",
+    };
+    const issues3 = [
+      { id: "i1", batchId: "cobb-04", shedId: "shed-3", date: "2026-12-25", bags: 10 },
+      { id: "i2", batchId: "cobb-04", shedId: "shed-3", date: "2026-12-25", bags: 10 },
+    ];
+    // Stored row exactly as the bug left it: opening/closing 0.
+    const stored26 = {
+      id: "r26", batchId: "cobb-04", shedId: "shed-3", date: "2026-12-26",
+      openingBirds: 6000, openingFeedStockBags: 0, closingFeedStockBags: 0,
+      feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2, feedReceivedBags: 0,
+    };
+
+    it("dispatch day before first entry: opening 20, closing 16, tomorrow opening 16", () => {
+      const day = feedStockForDate(issues3, [], w3, "2026-12-26", {
+        feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2,
+        openingFeedStockBags: 0, closingFeedStockBags: 0, // client local numbers ignored
+      });
+      expect(day.sfOpen).toBe(20);
+      expect(day.stockInBags).toBe(0);
+      expect(day.sfClose).toBe(16);
+      const tomorrow = feedStockForDate(issues3, [stored26], w3, "2026-12-27");
+      expect(tomorrow.sfOpen).toBe(16);
+      // Dashboard remaining identity: opening - used = remaining.
+      expect(
+        summarizeShedFeed(issues3, [stored26], w3).remainingBags,
+      ).toBe(day.sfClose);
+    });
+
+    it("read overlay repairs stored 0 row on every surface", () => {
+      const [row] = overlayFeedStock([stored26], issues3, w3);
+      expect(row.openingFeedStockBags).toBe(20);
+      expect(row.closingFeedStockBags).toBe(16);
+      expect(row.sfOpen).toBe(20);
+      expect(row.sfClose).toBe(16);
+    });
+
+    it("same-day dispatch lands as stock-in, opening stays previous close", () => {
+      const day = feedStockForDate(
+        [{ batchId: "cobb-04", shedId: "shed-3", date: "2026-12-26", bags: 20 }],
+        [], w3, "2026-12-26",
+        { feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2 },
+      );
+      expect(day.sfOpen).toBe(0);
+      expect(day.stockInBags).toBe(20);
+      expect(day.sfClose).toBe(16);
+    });
+
+    it("worker Stock IN duplicating dispatch never double-counts", () => {
+      const day = feedStockForDate(issues3, [], w3, "2026-12-26", {
+        feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2,
+        feedReceivedBags: 20, // same bags admin dispatched 25-Dec
+      });
+      expect(day.sfOpen).toBe(20);
+      expect(day.sfClose).toBe(16);
+    });
+
+    it("fresh device / no local data: derivation needs no client opening", () => {
+      const day = feedStockForDate(issues3, [], w3, "2026-12-26", {
+        feedUsedBags: 4,
+      });
+      expect(day.sfOpen).toBe(20);
+      expect(day.sfClose).toBe(16);
+    });
+
+    it("shed isolation + old flock excluded from opening", () => {
+      const mixedIssues = [
+        ...issues3,
+        { batchId: "cobb-02", shedId: "shed-1", date: "2026-12-25", bags: 99 },
+        { batchId: "old-flock", shedId: "shed-3", date: "2026-12-20", bags: 77 },
+      ];
+      const day = feedStockForDate(mixedIssues, [], w3, "2026-12-26", {
+        feedUsedBags: 4,
+      });
+      expect(day.sfOpen).toBe(20);
+      expect(day.sfClose).toBe(16);
+      const emptyShed = feedStockForDate(
+        mixedIssues, [],
+        { batchId: "b5", shedId: "shed-5", placementDate: "2026-12-25", chicksPlaced: 0, todayStr: "2026-12-27" },
+        "2026-12-26", { feedUsedBags: 0 },
+      );
+      expect(emptyShed.sfOpen).toBe(0);
+      expect(emptyShed.sfClose).toBe(0);
+    });
   });
 });

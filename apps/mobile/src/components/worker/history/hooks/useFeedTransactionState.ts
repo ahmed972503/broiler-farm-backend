@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../../../../api/client";
-import { getTodayISO, latestFeedStockBags } from "../../today/helpers";
+import { getTodayISO } from "../../today/helpers";
 import { summarizeFlock, summarizeShedFeed } from "@broiler/shared";
 
 export const INITIAL_REAL_FEED_IN = [
@@ -90,7 +90,8 @@ export function useFeedTransactionState({
   // both sections or the header never matches the list under it.
   const [feedUsedList, setFeedUsedList] = useState<any[]>([]);
   const [feedDailyOutList, setFeedDailyOutList] = useState<any[]>([]);
-  const [availableStockBags, setAvailableStockBags] = useState<number>(0);
+  // Server-derived only; null = unavailable offline (never local).
+  const [availableStockBags, setAvailableStockBags] = useState<number | null>(null);
   // Ledger card totals from shared summarizeShedFeed (flock-scoped):
   // Available = IN - OUT = Today remaining. Null until server load.
   const [ledgerTotals, setLedgerTotals] = useState<{
@@ -375,31 +376,10 @@ export function useFeedTransactionState({
       setFeedInList(localIn.length > 0 ? localIn : []);
       setFeedOutList(localOut.length > 0 ? localOut : []);
 
-      // Feed log first (live rows only — parsed[0] can be a future seed
-      // row), then the cached closing stock.
-      const storedFeed = await AsyncStorage.getItem(
-        `@broiler_farm_feed_log_${assignedShedId}`,
-      );
-      if (storedFeed) {
-        const parsed = JSON.parse(storedFeed);
-        const feedStock = latestFeedStockBags(
-          Array.isArray(parsed) ? parsed : [],
-          null,
-        );
-        if (feedStock != null) {
-          setAvailableStockBags(feedStock);
-          return;
-        }
-      }
-      const storedStock = await AsyncStorage.getItem(STORAGE_KEY_CLOSING_STOCK);
-      if (storedStock) {
-        const numStock = parseInt(storedStock, 10);
-        if (!isNaN(numStock)) {
-          setAvailableStockBags(numStock);
-          return;
-        }
-      }
-      setAvailableStockBags(0);
+      // Available stock: server only. Offline it stays unavailable
+      // (null) instead of a local feed-log/closing-cache number
+      // (owner rule 2026-12-26).
+      setAvailableStockBags(null);
     } catch (err) {
       console.warn("Error loading feed transaction data", err);
     }

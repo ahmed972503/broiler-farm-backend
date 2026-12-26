@@ -25,6 +25,7 @@ import {
   recordMortality,
 } from "@broiler/shared";
 import { logAuditEvent } from "./auditService";
+import { deriveFeedStockDay } from "../utils/feedStock";
 
 /** Key-order-insensitive JSON (Postgres JSONB reorders keys). */
 export function canonicalJson(value: any): string {
@@ -53,8 +54,9 @@ export function dailySectionEmpty(record: any, section: "feed" | "chooza"): bool
       n(record.feedUsedNightShiftBags) === 0 &&
       n(record.feedUsedBags) === 0 &&
       n(record.feedReceivedBags) === 0 &&
-      n(record.feedTransferredOutBags) === 0 &&
-      n(record.openingFeedStockBags) === 0
+      n(record.feedTransferredOutBags) === 0
+      // openingFeedStockBags excluded: it is server-derived stock
+      // presence (dispatch), not a user feed entry.
     );
   }
   return (
@@ -608,13 +610,27 @@ export class SyncService {
           )[0]?.closingBirds ||
         payload.openingBirds ||
         batch.chicksPlaced;
+      // Server-derived opening/closing ONLY (owner rule 2026-12-26):
+      // a queued offline payload's opening (mobile local number) is
+      // ignored; dispatch + daily records decide via the ledger.
+      const feedDayStock = await deriveFeedStockDay({
+        batch,
+        shedId: String(payload.shedId || ""),
+        date: payload.date,
+        candidate: {
+          feedUsedDayShiftBags: feedDay,
+          feedUsedNightShiftBags: feedNight,
+          feedReceivedBags: payload.feedReceivedBags || 0,
+          feedTransferredOutBags: payload.feedTransferredOutBags || 0,
+          openingBirds: openingBirdsForSummary,
+        },
+      });
       const summary = calculateDailyRecordSummary({
-        openingFeedStockBags: payload.openingFeedStockBags || 0,
+        openingFeedStockBags: feedDayStock.sfOpen,
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
-        feedReceivedBags: payload.feedReceivedBags || 0,
+        feedReceivedBags: feedDayStock.stockInBags,
         feedTransferredOutBags: payload.feedTransferredOutBags || 0,
-        reportedClosingFeedStockBags: payload.closingFeedStockBags,
         openingBirds: openingBirdsForSummary,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
@@ -646,6 +662,8 @@ export class SyncService {
       // removed entirely; strip those legacy keys so old app versions
       // cannot re-write them into JSONB.
       const {
+        openingFeedStockBags: _clientOpeningFeedStockBags,
+        closingFeedStockBags: _clientClosingFeedStockBags,
         waterLiters: _legacyWaterLiters,
         minTemp: _legacyMinTemp,
         maxTemp: _legacyMaxTemp,
@@ -671,8 +689,9 @@ export class SyncService {
           payload.feedUsedKg !== undefined
             ? payload.feedUsedKg
             : summary.feedUsedKg,
-        closingFeedStockBags: summary.closingFeedStockBags,
-        feedStockDiscrepancyBags: summary.feedStockDiscrepancyBags,
+        openingFeedStockBags: feedDayStock.sfOpen,
+        closingFeedStockBags: feedDayStock.sfClose,
+        feedStockDiscrepancyBags: 0,
         hasFeedStockShortage: summary.hasFeedStockShortage,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
@@ -771,10 +790,8 @@ export class SyncService {
       // Effective stock fields: a section/shift save that does not
       // carry a field keeps the stored value. Stock IN recorded via
       // Today must not be wiped by a Daily Entry save sending 0.
-      const openingFeedStockBags =
-        isFeedSave && dayShiftSave && payload.openingFeedStockBags !== undefined
-          ? payload.openingFeedStockBags
-          : record.openingFeedStockBags;
+      // Opening/closing are server-derived ONLY (owner rule
+      // 2026-12-26); payload opening is never trusted.
       const feedReceivedBags =
         isFeedSave &&
         payload.feedReceivedBags !== undefined &&
@@ -798,11 +815,24 @@ export class SyncService {
           ? payload.culls
           : record.culls;
 
+      const feedDayStock = await deriveFeedStockDay({
+        batch,
+        shedId: String(payload.shedId || idOf(record.shedId) || ""),
+        date: payload.date,
+        candidate: {
+          feedUsedDayShiftBags: mergedDayFeed,
+          feedUsedNightShiftBags: mergedNightFeed,
+          feedReceivedBags,
+          feedTransferredOutBags,
+          openingBirds,
+        },
+      });
+      const openingFeedStockBags = feedDayStock.sfOpen;
       const summary = calculateDailyRecordSummary({
         openingFeedStockBags,
         feedUsedDayShiftBags: mergedDayFeed,
         feedUsedNightShiftBags: mergedNightFeed,
-        feedReceivedBags,
+        feedReceivedBags: feedDayStock.stockInBags,
         feedTransferredOutBags,
         openingBirds,
         mortalityDayShift: mergedDayMort,
@@ -827,8 +857,8 @@ export class SyncService {
         payload.feedUsedKg !== undefined && isFeedSave
           ? payload.feedUsedKg
           : summary.feedUsedKg;
-      record.closingFeedStockBags = summary.closingFeedStockBags;
-      record.feedStockDiscrepancyBags = summary.feedStockDiscrepancyBags;
+      record.closingFeedStockBags = feedDayStock.sfClose;
+      record.feedStockDiscrepancyBags = 0;
       record.hasFeedStockShortage = summary.hasFeedStockShortage;
       record.mortalityDayShift = mergedDayMort;
       record.mortalityNightShift = mergedNightMort;

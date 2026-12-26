@@ -112,7 +112,8 @@ export function useEditHandlers({
 
   const handleUpdateFeedRow = async () => {
     if (!editFeedTarget) return;
-    const sfOpen = Math.max(0, parseInt(editFeedSfOpen, 10) || 0);
+    // SF Open is server-derived (row's ledger value), never typed.
+    const sfOpen = Math.max(0, Number(editFeedTarget.sfOpen) || 0);
     const feedDay = Math.max(0, parseInt(editFeedDayUsed, 10) || 0);
     const feedNight = Math.max(0, parseInt(editFeedNightUsed, 10) || 0);
     const usedBags = feedDay + feedNight;
@@ -139,13 +140,11 @@ export function useEditHandlers({
       const result = await pushDailyRecordUpdate(serverSync, editFeedTarget.id, {
         date: entryDate,
         entrySection: "feed",
-        openingFeedStockBags: sfOpen,
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
         feedUsedBags: usedBags,
         feedReceivedBags: receivedBags,
         feedTransferredOutBags: Number(editFeedTarget.transferredOutBags) || 0,
-        closingFeedStockBags: remainingBags,
         feedRemarks: editFeedRemarks.trim() || "-",
       });
       if (!result.ok) {

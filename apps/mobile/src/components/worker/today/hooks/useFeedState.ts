@@ -34,8 +34,9 @@ export function useFeedState({
   const [feedTimeStart, setFeedTimeStart] = useState("08:00 AM");
   const [feedTimeEnd, setFeedTimeEnd] = useState("08:00 PM");
   // SF Open is synced from the backend summary by usePersistence;
-  // never seed it from the last stored row.
-  const [feedSfOpen, setFeedSfOpen] = useState("0");
+  // never seed it from the last stored row or any local number
+  // (owner rule 2026-12-26). "" = server value not loaded/offline.
+  const [feedSfOpen, setFeedSfOpen] = useState("");
   const [feedInOutType, setFeedInOutType] = useState<"NONE" | "IN" | "OUT">(
     "NONE"
   );
@@ -49,6 +50,8 @@ export function useFeedState({
   const [feedNightUsed, setFeedNightUsed] = useState("");
 
   // Feed Live Auto-Calculations
+  const feedSfOpenKnown =
+    feedSfOpen.trim() !== "" && Number.isFinite(parseFloat(feedSfOpen));
   const numFeedSfOpen = parseFloat(feedSfOpen) || 0;
   const numFeedDayUsed = parseFloat(feedDayUsed) || 0;
   const numFeedNightUsed = parseFloat(feedNightUsed) || 0;
@@ -117,6 +120,7 @@ export function useFeedState({
     setFeedNightUsed,
 
     // Derived
+    feedSfOpenKnown,
     numFeedSfOpen,
     numFeedDayUsed,
     numFeedNightUsed,

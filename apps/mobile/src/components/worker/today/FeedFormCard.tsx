@@ -127,24 +127,21 @@ export function FeedFormCard({
               <Text style={[styles.formSectionTitle, { color: colors.text }]}>{tx("2. Feed Bags Hisab", "2. Feed Ki Borian")}</Text>
             </View>
             {lastClosingStock !== undefined && (
-              <TouchableOpacity
-                onPress={() => onChangeSfOpen(`${lastClosingStock}`)}
-                style={styles.inheritBadgeGreen}
-                activeOpacity={0.7}
-              >
+              <View style={styles.inheritBadgeGreen}>
                 <Ionicons name="sparkles" size={11} color="#059669" />
                 <Text style={styles.inheritBadgeTextGreen}>
                   {tx("Yesterday Closing:", "Kal Ka Closing:")} {lastClosingStock}
                 </Text>
-              </TouchableOpacity>
+              </View>
             )}
           </View>
 
           <FormField
-            label={tx("OPENING STOCK (BAGS)", "SHURU STOCK (BORIAN)")}
+            label={tx("OPENING STOCK (BAGS, SERVER)", "SHURU STOCK (BORIAN, SERVER)")}
             value={sfOpen}
             onChangeText={onChangeSfOpen}
-            placeholder={lastClosingStock !== undefined ? `${lastClosingStock}` : "356"}
+            editable={false}
+            placeholder={tx("Unavailable offline", "Offline — server se ayega")}
             keyboardType="numeric"
             containerStyle={{ marginBottom: 12 }}
           />

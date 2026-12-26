@@ -142,20 +142,19 @@ export function usePersistence({
             receivedBags: Math.max(0, Number(r.receivedBags) || 0),
           }));
           setFeedLog(sanitized);
-          if (sanitized[0]?.remainingBags !== undefined) {
-            setFeedSfOpen(`${sanitized[0].remainingBags}`);
-          }
+          // SF Open NOT seeded from local log (owner rule
+          // 2026-12-26): server summary below is the only source.
           // Day number set after placement is known (below)
         } else {
           setFeedLog([]);
-          setFeedSfOpen("0");
+          setFeedSfOpen("");
           setFeedDay("1");
           await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify([]));
         }
       } else {
         // First visit: start empty. Real rows come from daily-records / worker saves.
         setFeedLog([]);
-        setFeedSfOpen("0");
+        setFeedSfOpen("");
         setFeedDay("1");
       }
 
@@ -201,14 +200,9 @@ export function usePersistence({
         setActiveTab(storedActiveTab);
       }
 
-      // Sync badge numbers from Daily Entry closing stock + active batch birds
+      // SF Open comes from the server summary only — never the
+      // local daily-closing cache (owner rule 2026-12-26).
       try {
-        const dailyClose = await AsyncStorage.getItem(
-          `@broiler_farm_daily_closing_stock_${assignedShedId}`,
-        );
-        if (dailyClose && !isNaN(parseFloat(dailyClose))) {
-          setFeedSfOpen(dailyClose);
-        }
 
         const shedRes = assignedShedId
           ? await apiFetch(`/api/sheds/${assignedShedId}`, { forceRefresh: true })
