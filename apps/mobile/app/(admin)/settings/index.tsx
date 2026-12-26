@@ -7,6 +7,34 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNotifications } from "../../../src/hooks/useNotifications";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { DEFAULT_FARM_SETTINGS } from "@broiler/shared";
+
+function textOrDefault(value: unknown, fallback: string, min = 1) {
+  const text = String(value ?? "").trim();
+  return text.length >= min ? text : fallback;
+}
+
+function formatSettingsError(res: { error?: string; details?: Array<{ path?: string; message?: string }> }) {
+  const detail = res.details?.[0];
+  if (detail?.path === "farmName") {
+    return "Farm name must be at least 2 characters.";
+  }
+  if (detail?.message) return detail.message;
+  const raw = String(res.error || "").trim();
+  if (raw.startsWith("[") || raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      const first = Array.isArray(parsed) ? parsed[0] : parsed;
+      if (first?.path?.[0] === "farmName" || first?.path === "farmName") {
+        return "Farm name must be at least 2 characters.";
+      }
+      if (first?.message) return first.message;
+    } catch {
+      // Keep the original server message if it is not JSON.
+    }
+  }
+  return raw || "Failed to update settings";
+}
 
 export default function SettingsScreen() {
   const { colors, typography, spacing, mode } = useTheme();
@@ -16,11 +44,18 @@ export default function SettingsScreen() {
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const cached = getCachedApiData("/api/settings");
-  // Empty until API/settings hydrate — do not invent owner/phone identity
-  const [farmName, setFarmName] = useState(cached?.farmName || "");
-  const [ownerName, setOwnerName] = useState(cached?.ownerName || "");
-  const [location, setLocation] = useState(cached?.location || "");
-  const [phone, setPhone] = useState(cached?.phone || "");
+  const [farmName, setFarmName] = useState(
+    textOrDefault(cached?.farmName, DEFAULT_FARM_SETTINGS.farmName, 2),
+  );
+  const [ownerName, setOwnerName] = useState(
+    textOrDefault(cached?.ownerName, DEFAULT_FARM_SETTINGS.ownerName),
+  );
+  const [location, setLocation] = useState(
+    textOrDefault(cached?.location, DEFAULT_FARM_SETTINGS.location),
+  );
+  const [phone, setPhone] = useState(
+    textOrDefault(cached?.phone, DEFAULT_FARM_SETTINGS.phone),
+  );
   const [bagWeight, setBagWeight] = useState(cached?.defaultFeedBagWeightKg?.toString() || "50.0");
 
   // Paper Register & Architecture Customizations
@@ -56,13 +91,13 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     const fetchSettings = async () => {
-      const res = await apiFetch("/api/settings");
+      const res = await apiFetch("/api/settings", { forceRefresh: true });
       if (res.success && res.data) {
         const d = res.data;
-        if (d.farmName) setFarmName(d.farmName);
-        if (d.ownerName) setOwnerName(d.ownerName);
-        if (d.location) setLocation(d.location);
-        if (d.phone) setPhone(d.phone);
+        setFarmName(textOrDefault(d.farmName, DEFAULT_FARM_SETTINGS.farmName, 2));
+        setOwnerName(textOrDefault(d.ownerName, DEFAULT_FARM_SETTINGS.ownerName));
+        setLocation(textOrDefault(d.location, DEFAULT_FARM_SETTINGS.location));
+        setPhone(textOrDefault(d.phone, DEFAULT_FARM_SETTINGS.phone));
         if (d.defaultFeedBagWeightKg)
           setBagWeight(d.defaultFeedBagWeightKg.toString());
         if (d.batchScope) setBatchScope(d.batchScope);
@@ -104,7 +139,7 @@ export default function SettingsScreen() {
         });
       } else {
         setShowFeedBrandManagement(!value);
-        showDialog("Error", res.error || "Failed to update settings");
+        showDialog("Error", formatSettingsError(res));
       }
     } catch (err: any) {
       setShowFeedBrandManagement(!value);
@@ -132,7 +167,7 @@ export default function SettingsScreen() {
         });
       } else {
         setShowHatcheriesBreedsCatalog(!value);
-        showDialog("Error", res.error || "Failed to update settings");
+        showDialog("Error", formatSettingsError(res));
       }
     } catch (err: any) {
       setShowHatcheriesBreedsCatalog(!value);
@@ -143,12 +178,23 @@ export default function SettingsScreen() {
   };
 
   const handleSave = async () => {
+    const nextFarmName = farmName.trim();
+    if (nextFarmName.length < 2) {
+      showDialog(
+        "Error",
+        tx(
+          "Farm name must be at least 2 characters.",
+          "Farm ka naam kam az kam 2 huroof ka hona chahiye.",
+        ),
+      );
+      return;
+    }
     setSaving(true);
     try {
       const res = await apiFetch("/api/settings", {
         method: "PUT",
         body: JSON.stringify({
-          farmName: farmName.trim(),
+          farmName: nextFarmName,
           ownerName: ownerName.trim(),
           location: location.trim(),
           phone: phone.trim(),
@@ -177,12 +223,13 @@ export default function SettingsScreen() {
           "Farm profile and alert thresholds updated.",
         );
       } else {
+        const message = formatSettingsError(res);
         showToast({
           type: "error",
           title: "Save Failed",
-          message: res.error || "Failed to update settings",
+          message,
         });
-        showDialog("Error", res.error || "Failed to update settings");
+        showDialog("Error", message);
       }
     } catch (err: any) {
       showToast({

@@ -57,27 +57,21 @@ export class SheetsController {
   static async listKharcha(req: AuthRequest, res: Response): Promise<void> {
     try {
       const p = getPostgresPool();
-      const batchId = req.query.batchId ? String(req.query.batchId) : "";
+      let batchId = req.query.batchId ? String(req.query.batchId) : "";
       const startDate = req.query.startDate
         ? String(req.query.startDate)
         : "";
       const endDate = req.query.endDate ? String(req.query.endDate) : "";
-      // Worker kharcha is current-flock only: closed batch -> active batch of same shed.
-      if (req.user?.role === "worker" && (batch as any).status !== "active") {
-        const shedId = idOf((batch as any).shedId);
-        const active = shedId
-          ? await Batch.findOne({ shedId, status: "active" })
-          : null;
-        if (active) req.body.batchId = String((active as any)._id || (active as any).id);
-      }
       const wShed = workerShedId(req);
 
-      // Worker + specific flock: verify shed ownership with 1 indexed lookup
+      // Worker + specific flock: verify shed ownership with 1 indexed lookup.
+      // Closed flock requests resolve to the shed's current active flock.
       if (wShed && batchId) {
         await ensureJsonbTable("batches");
         if (p) {
           const own = await p.query(
-            `SELECT 1 FROM batches
+            `SELECT data->>'status' AS status
+             FROM batches
              WHERE id = $1 AND data->>'shedId' = $2
              LIMIT 1`,
             [batchId, wShed],
@@ -86,7 +80,27 @@ export class SheetsController {
             res.json({ success: true, data: [], grandTotal: 0 });
             return;
           }
+          if (own.rows[0].status && own.rows[0].status !== "active") {
+            const active = await p.query(
+              `SELECT id FROM batches
+               WHERE data->>'shedId' = $1 AND data->>'status' = 'active'
+               ORDER BY data->>'placementDate' DESC
+               LIMIT 1`,
+              [wShed],
+            );
+            if (active.rows[0]?.id) batchId = String(active.rows[0].id);
+          }
         }
+      } else if (wShed && !batchId && p) {
+        await ensureJsonbTable("batches");
+        const active = await p.query(
+          `SELECT id FROM batches
+           WHERE data->>'shedId' = $1 AND data->>'status' = 'active'
+           ORDER BY data->>'placementDate' DESC
+           LIMIT 1`,
+          [wShed],
+        );
+        if (active.rows[0]?.id) batchId = String(active.rows[0].id);
       }
 
       // Fast path: raw SQL when we have a concrete batchId
@@ -193,15 +207,56 @@ export class SheetsController {
 
   static async updateKharcha(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const entry = await DailyKharchaEntry.findByIdAndUpdate(
-        req.params.id,
-        { ...req.body },
-        { new: true, runValidators: true },
-      );
-      if (!entry) {
+      const existing = await DailyKharchaEntry.findById(req.params.id);
+      if (!existing) {
         res.status(404).json({ success: false, error: "Kharcha entry not found" });
         return;
       }
+
+      const wShed = workerShedId(req);
+      if (wShed) {
+        const batch = await Batch.findById(idOf((existing as any).batchId));
+        if (!batch || idOf((batch as any).shedId) !== wShed) {
+          res.status(403).json({ success: false, error: "Forbidden" });
+          return;
+        }
+      }
+
+      const patch: Record<string, unknown> = {};
+      if (req.body.date != null) {
+        const date = String(req.body.date);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          res.status(400).json({ success: false, error: "Date format YYYY-MM-DD" });
+          return;
+        }
+        patch.date = date;
+      }
+      if (req.body.description != null) {
+        const description = String(req.body.description).trim();
+        if (!description) {
+          res.status(400).json({ success: false, error: "Description is required" });
+          return;
+        }
+        patch.description = description;
+      }
+      if (req.body.amount != null) {
+        const amount = Number(req.body.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          res.status(400).json({ success: false, error: "Amount must be positive" });
+          return;
+        }
+        patch.amount = amount;
+      }
+      if (Object.keys(patch).length === 0) {
+        res.status(400).json({ success: false, error: "Nothing to update" });
+        return;
+      }
+
+      const entry = await DailyKharchaEntry.findByIdAndUpdate(
+        req.params.id,
+        patch,
+        { new: true, runValidators: true },
+      );
       res.json({ success: true, data: entry });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });

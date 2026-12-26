@@ -870,6 +870,8 @@ export interface IStaff extends Document {
   phone: string;
   role: StaffRole;
   assignedShedId?: string | null;
+  /** Login worker this labour row belongs to, when auto-linked. */
+  userId?: string | null;
   dailyWage: number;
   /** Fixed monthly salary (preferred for simple labour UI). */
   monthlySalary?: number;
@@ -892,6 +894,7 @@ const StaffSchema = new Schema<IStaff>(
       default: "worker",
     },
     assignedShedId: { type: Schema.Types.ObjectId, ref: "Shed", default: null },
+    userId: { type: String, default: null },
     dailyWage: { type: Number, required: true, min: 0 },
     monthlySalary: { type: Number, min: 0, default: 0 },
     status: { type: String, enum: ["active", "inactive"], default: "active" },

@@ -8,13 +8,17 @@ export function validateBody(schema: ZodSchema<any>) {
       next();
     } catch (err) {
       if (err instanceof ZodError) {
+        const details = err.errors.map((e) => ({
+          path: e.path.join("."),
+          message: e.message,
+        }));
+        const first = details[0];
         res.status(400).json({
           success: false,
-          error: "Validation failed",
-          details: err.errors.map((e) => ({
-            path: e.path.join("."),
-            message: e.message,
-          })),
+          error: first
+            ? `${first.path || "field"}: ${first.message}`
+            : "Validation failed",
+          details,
         });
         return;
       }

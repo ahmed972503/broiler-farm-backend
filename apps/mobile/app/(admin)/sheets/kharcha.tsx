@@ -23,6 +23,8 @@ import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { sumExpenses } from "@broiler/shared";
+import { parseRsAmount } from "../../../src/utils/parseRsAmount";
+import { confirmAction } from "../../../src/utils/confirmAction";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -55,6 +57,7 @@ export default function BlankKharchaSheetScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [showFlockPicker, setShowFlockPicker] = useState(false);
   const [showKharchaForm, setShowKharchaForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const selectedFlock = flocks.find((f) => f.batchId === batchId);
 
@@ -75,7 +78,9 @@ export default function BlankKharchaSheetScreen() {
     const id = bid || batchId;
     try {
       const q = id ? `?batchId=${encodeURIComponent(id)}` : "";
-      const res = await apiFetch(`/api/sheets/kharcha${q}`);
+      const res = await apiFetch(`/api/sheets/kharcha${q}`, {
+        forceRefresh: true,
+      });
       if (res.success) {
         const list = res.data || [];
         setRows(list);
@@ -103,8 +108,24 @@ export default function BlankKharchaSheetScreen() {
     if (batchId) load(batchId);
   }, [batchId]);
 
+  const openAdd = () => {
+    setEditingId(null);
+    setDate(getTodayISO());
+    setDescription("");
+    setAmount("");
+    setShowKharchaForm(true);
+  };
+
+  const openEdit = (row: any) => {
+    setEditingId(String(row._id || row.id || ""));
+    setDate(String(row.date || getTodayISO()).slice(0, 10));
+    setDescription(String(row.description || ""));
+    setAmount(String(row.amount ?? ""));
+    setShowKharchaForm(true);
+  };
+
   const addRow = async () => {
-    const amt = Number(amount);
+    const amt = parseRsAmount(amount);
     if (!batchId) {
       showToast({
         type: "error",
@@ -112,33 +133,42 @@ export default function BlankKharchaSheetScreen() {
       });
       return;
     }
-    if (!description.trim() || !amt || amt <= 0) {
+    if (!description.trim() || !Number.isFinite(amt) || amt <= 0) {
       showToast({
         type: "error",
         title: tx(
-          "Description aur amount likho",
           "Enter description and amount",
+          "Description aur amount likho",
         ),
       });
       return;
     }
     setSubmitting(true);
     try {
-      const res = await apiFetch("/api/sheets/kharcha", {
-        method: "POST",
-        body: JSON.stringify({
-          date,
-          description: description.trim(),
-          amount: amt,
-          batchId,
-        }),
-      });
+      const payload = {
+        date,
+        description: description.trim(),
+        amount: amt,
+        batchId,
+      };
+      const res = editingId
+        ? await apiFetch(`/api/sheets/kharcha/${editingId}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          })
+        : await apiFetch("/api/sheets/kharcha", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
       if (res.success) {
         setDescription("");
         setAmount("");
+        setEditingId(null);
         showToast({
           type: "success",
-          title: tx("Added", "Add ho gaya"),
+          title: editingId
+            ? tx("Updated", "Update ho gaya")
+            : tx("Added", "Add ho gaya"),
         });
         setShowKharchaForm(false);
         await load(batchId);
@@ -150,9 +180,33 @@ export default function BlankKharchaSheetScreen() {
     }
   };
 
-  const remove = async (id: string) => {
-    await apiFetch(`/api/sheets/kharcha/${id}`, { method: "DELETE" });
-    await load(batchId);
+  const remove = (row: any) => {
+    const id = String(row._id || row.id || "");
+    if (!id) return;
+    confirmAction({
+      title: tx("Delete expense?", "Kharcha delete karein?"),
+      message: tx(
+        `Delete ${row.description || "this expense"} of Rs ${fmt(row.amount)}?`,
+        `${row.description || "Yeh kharcha"} Rs ${fmt(row.amount)} delete karein?`,
+      ),
+      confirmLabel: tx("Delete", "Delete"),
+      cancelLabel: tx("Cancel", "Cancel"),
+      destructive: true,
+      onConfirm: async () => {
+        const res = await apiFetch(`/api/sheets/kharcha/${id}`, {
+          method: "DELETE",
+        });
+        if (res.success) {
+          showToast({ type: "success", title: tx("Deleted", "Delete ho gaya") });
+          await load(batchId);
+        } else {
+          showToast({
+            type: "error",
+            title: res.error || tx("Delete failed", "Delete nahi hua"),
+          });
+        }
+      },
+    });
   };
 
   if (loading) return <LoadingScreen />;
@@ -191,8 +245,8 @@ export default function BlankKharchaSheetScreen() {
         }}
       >
         {tx(
+          "Each expense is linked to one flock (35–45 days).",
           "Har kharcha ek flock (35–45 din) se linked hota hai.",
-          "Har kharcha ek flock (35–45 din) se linked.",
         )}
       </Text>
 
@@ -276,14 +330,21 @@ export default function BlankKharchaSheetScreen() {
 
         <Button
           title={tx("Add to this flock", "Is flock pe add")}
-          onPress={() => setShowKharchaForm(true)}
+          onPress={openAdd}
         />
       </Card>
 
       <FormModal
         visible={showKharchaForm}
-        title={tx("Add to this flock", "Is flock pe add")}
-        onClose={() => setShowKharchaForm(false)}
+        title={
+          editingId
+            ? tx("Edit expense", "Kharcha edit karein")
+            : tx("Add to this flock", "Is flock pe add")
+        }
+        onClose={() => {
+          setShowKharchaForm(false);
+          setEditingId(null);
+        }}
       >
         <DatePickerField
           label={tx("Date", "Tareekh")}
@@ -314,7 +375,11 @@ export default function BlankKharchaSheetScreen() {
           placeholder="8000"
         />
         <Button
-          title={tx("Add to this flock", "Is flock pe add")}
+          title={
+            editingId
+              ? tx("Save changes", "Tabdeeli save karein")
+              : tx("Add to this flock", "Is flock pe add")
+          }
           onPress={addRow}
           loading={submitting}
         />
@@ -347,89 +412,102 @@ export default function BlankKharchaSheetScreen() {
         ) : null}
       </View>
 
-      <View
-        style={{
-          flexDirection: "row",
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          paddingBottom: 8,
-          marginBottom: 4,
-        }}
-      >
-        {[
-          { k: "Date", f: 1.1 },
-          { k: "Description", f: 2 },
-          { k: "Amount", f: 1 },
-          { k: "Running", f: 1 },
-          { k: "", f: 0.5 },
-        ].map((h) => (
-          <Text
-            key={h.k || "x"}
+      <ScrollView horizontal showsHorizontalScrollIndicator>
+        <View style={{ minWidth: 560, width: "100%" }}>
+          <View
             style={{
-              flex: h.f,
-              color: colors.textMuted,
-              fontSize: 11,
-              fontWeight: "700",
+              flexDirection: "row",
+              borderBottomWidth: 1,
+              borderBottomColor: colors.border,
+              paddingBottom: 8,
+              marginBottom: 4,
             }}
           >
-            {h.k}
-          </Text>
-        ))}
-      </View>
+            {[
+              { k: tx("Date", "Tareekh"), f: 1.1 },
+              { k: tx("Description", "Tafseel"), f: 2 },
+              { k: tx("Amount", "Raqam"), f: 1 },
+              { k: tx("Running", "Kul"), f: 1 },
+              { k: "", f: 0.7 },
+            ].map((h) => (
+              <Text
+                key={h.k || "actions"}
+                style={{
+                  flex: h.f,
+                  color: colors.textMuted,
+                  fontSize: 11,
+                  fontWeight: "700",
+                }}
+              >
+                {h.k}
+              </Text>
+            ))}
+          </View>
 
-      {rows.map((r) => (
-        <View
-          key={r._id || r.id}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            paddingVertical: 10,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: colors.border,
-          }}
-        >
-          <Text style={{ flex: 1.1, color: colors.text, fontSize: 12 }}>
-            {r.date}
-          </Text>
-          <Text style={{ flex: 2, color: colors.text, fontSize: 12 }}>
-            {r.description}
-          </Text>
-          <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>
-            {fmt(r.amount)}
-          </Text>
-          <Text
-            style={{
-              flex: 1,
-              color: colors.primary,
-              fontSize: 12,
-              fontWeight: "700",
-            }}
-          >
-            {fmt(r.runningTotal)}
-          </Text>
-          <TouchableOpacity
-            onPress={() => remove(r._id || r.id)}
-            style={{ flex: 0.5, alignItems: "flex-end" }}
-          >
-            <Ionicons name="trash-outline" size={16} color={colors.danger} />
-          </TouchableOpacity>
+          {rows.map((r) => (
+            <View
+              key={r._id || r.id}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                paddingVertical: 10,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: colors.border,
+              }}
+            >
+              <Text style={{ flex: 1.1, color: colors.text, fontSize: 12 }}>
+                {String(r.date || "").slice(0, 10)}
+              </Text>
+              <Text style={{ flex: 2, color: colors.text, fontSize: 12 }}>
+                {r.description}
+              </Text>
+              <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>
+                {fmt(r.amount)}
+              </Text>
+              <Text
+                style={{
+                  flex: 1,
+                  color: colors.primary,
+                  fontSize: 12,
+                  fontWeight: "700",
+                }}
+              >
+                {fmt(r.runningTotal)}
+              </Text>
+              <View
+                style={{
+                  flex: 0.7,
+                  flexDirection: "row",
+                  justifyContent: "flex-end",
+                  gap: 10,
+                }}
+              >
+                <TouchableOpacity onPress={() => openEdit(r)}>
+                  <Ionicons name="pencil-outline" size={16} color={colors.primary} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => remove(r)}>
+                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+
+          {rows.length === 0 ? (
+            <Text
+              style={{
+                color: colors.textMuted,
+                marginTop: 20,
+                textAlign: "center",
+              }}
+            >
+              {tx(
+                "No kharcha on this flock yet.",
+                "Is flock pe abhi koi kharcha nahi.",
+              )}
+            </Text>
+          ) : null}
         </View>
-      ))}
-
-      {rows.length === 0 ? (
-        <Text
-          style={{
-            color: colors.textMuted,
-            marginTop: 20,
-            textAlign: "center",
-          }}
-        >
-          {tx(
-            "Is flock pe abhi koi kharcha nahi.",
-            "No kharcha on this flock yet.",
-          )}
-        </Text>
-      ) : null}
+      </ScrollView>
     </ScrollView>
   );
 }

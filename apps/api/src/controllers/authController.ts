@@ -11,6 +11,7 @@ import {
   rotateSession,
   removeSession,
 } from "../services/refreshSessions";
+import { ensureWorkerLabourRecords } from "../services/labourSync";
 
 const refreshExpiryMs = () =>
   Date.now() + Number(config.jwtRefreshExpiresIn) * 1000;
@@ -353,6 +354,14 @@ export class AuthController {
         assignedShedId: assignedShedId || null,
       });
 
+      if ((createdUser.role || role || "worker") === "worker") {
+        try {
+          await ensureWorkerLabourRecords();
+        } catch (syncErr) {
+          console.warn("[Labour] worker sync skipped:", syncErr);
+        }
+      }
+
       res.status(201).json({
         success: true,
         data: {
@@ -476,6 +485,14 @@ export class AuthController {
           await mongoUser.save();
         }
       } catch (e) {}
+
+      if ((updatedNeon?.role || updates.role) === "worker") {
+        try {
+          await ensureWorkerLabourRecords();
+        } catch (syncErr) {
+          console.warn("[Labour] worker sync skipped:", syncErr);
+        }
+      }
 
       res.json({
         success: true,

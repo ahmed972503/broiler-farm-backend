@@ -295,6 +295,15 @@ describe("Zod Schemas Validation Tests", () => {
     expect(validSettings.success).toBe(true);
   });
 
+  it("treats blank farmName as omitted on settings update", () => {
+    const parsed = UpdateFarmSettingsSchema.safeParse({
+      farmName: "   ",
+      showFeedBrandManagement: false,
+    });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.farmName).toBeUndefined();
+  });
+
   it("validates Day/Night shift fields on Daily Record Schema", () => {
     const validShiftRecord = CreateDailyRecordSchema.safeParse({
       batchId: "batch-1",

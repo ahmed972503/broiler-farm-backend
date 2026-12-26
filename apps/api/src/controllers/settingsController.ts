@@ -1,16 +1,78 @@
 import { Response } from "express";
+import { DEFAULT_FARM_SETTINGS } from "@broiler/shared";
 import { FarmSettings } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
+
+function asPlain(settings: any): Record<string, any> {
+  if (!settings) return {};
+  if (typeof settings.toObject === "function") return settings.toObject();
+  return { ...settings };
+}
+
+function textOrDefault(value: unknown, fallback: string, min = 1): string {
+  const text = String(value ?? "").trim();
+  return text.length >= min ? text : fallback;
+}
+
+/** Sparse settings rows (toggle-only saves) must still expose a usable farm profile. */
+export function normalizeFarmSettings(raw: any): Record<string, any> {
+  const src = asPlain(raw);
+  return {
+    ...DEFAULT_FARM_SETTINGS,
+    ...src,
+    farmName: textOrDefault(src.farmName, DEFAULT_FARM_SETTINGS.farmName, 2),
+    ownerName: textOrDefault(src.ownerName, DEFAULT_FARM_SETTINGS.ownerName),
+    location: textOrDefault(src.location, DEFAULT_FARM_SETTINGS.location),
+    phone: textOrDefault(src.phone, DEFAULT_FARM_SETTINGS.phone),
+    totalSheds: Number(src.totalSheds) || DEFAULT_FARM_SETTINGS.totalSheds,
+    defaultFeedBagWeightKg:
+      Number(src.defaultFeedBagWeightKg) ||
+      DEFAULT_FARM_SETTINGS.defaultFeedBagWeightKg,
+    currency: src.currency || DEFAULT_FARM_SETTINGS.currency,
+    defaultLanguage: src.defaultLanguage || DEFAULT_FARM_SETTINGS.defaultLanguage,
+    batchScope: src.batchScope || DEFAULT_FARM_SETTINGS.batchScope,
+    showFeedBrandManagement:
+      src.showFeedBrandManagement ?? true,
+    showHatcheriesBreedsCatalog:
+      src.showHatcheriesBreedsCatalog ?? true,
+    alertThresholds: {
+      ...DEFAULT_FARM_SETTINGS.alertThresholds,
+      ...(src.alertThresholds || {}),
+    },
+  };
+}
+
+function assignDefined(target: any, source: Record<string, any>) {
+  for (const [key, value] of Object.entries(source || {})) {
+    if (value !== undefined) target[key] = value;
+  }
+}
+
+async function persistIfIncomplete(settings: any, normalized: Record<string, any>) {
+  const src = asPlain(settings);
+  const missingIdentity =
+    String(src.farmName || "").trim().length < 2 ||
+    !src.ownerName ||
+    !src.location ||
+    !src.phone ||
+    !src.alertThresholds;
+  if (!missingIdentity) return settings;
+  Object.assign(settings, normalized);
+  await settings.save();
+  return settings;
+}
 
 export class SettingsController {
   static async getSettings(_req: AuthRequest, res: Response): Promise<void> {
     try {
       let settings = await FarmSettings.findOne();
       if (!settings) {
-        settings = await FarmSettings.create({});
+        settings = await FarmSettings.create({ ...DEFAULT_FARM_SETTINGS });
       }
-      res.json({ success: true, data: settings });
+      const normalized = normalizeFarmSettings(settings);
+      settings = await persistIfIncomplete(settings, normalized);
+      res.json({ success: true, data: normalizeFarmSettings(settings) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -26,17 +88,21 @@ export class SettingsController {
       } = req.body || {};
       let settings = await FarmSettings.findOne();
       if (!settings) {
-        settings = await FarmSettings.create(settingsBody);
+        settings = await FarmSettings.create(
+          normalizeFarmSettings({ ...DEFAULT_FARM_SETTINGS, ...settingsBody }),
+        );
       } else {
         const previousState = settings.toObject();
         const { alertThresholds, ...rest } = settingsBody;
-        Object.assign(settings, rest);
+        assignDefined(settings, rest);
         if (alertThresholds) {
           settings.alertThresholds = {
             ...(settings.alertThresholds as any),
             ...alertThresholds,
           } as any;
         }
+        const normalized = normalizeFarmSettings(settings);
+        Object.assign(settings, normalized);
         await settings.save();
 
         await logAuditEvent({
@@ -49,7 +115,7 @@ export class SettingsController {
         });
       }
 
-      res.json({ success: true, data: settings });
+      res.json({ success: true, data: normalizeFarmSettings(settings) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

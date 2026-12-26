@@ -11,12 +11,14 @@ import {
   TextInput,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, getTodayISO } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
 import { EXPENSE_CATEGORIES, sumExpenses } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { parseRsAmount } from "../../../src/utils/parseRsAmount";
+import { expenseYearMonth } from "../../../src/utils/expenseFilters";
 
 export default function ExpensesScreen() {
   const { colors, typography, spacing, mode } = useTheme();
@@ -26,11 +28,6 @@ export default function ExpensesScreen() {
 
   const cachedExpenses = getCachedApiData("/api/expenses");
   const [expenses, setExpenses] = useState<any[]>(cachedExpenses || []);
-  const [totalAmount, setTotalAmount] = useState(() =>
-    cachedExpenses
-      ? sumExpenses(cachedExpenses, [])
-      : 0
-  );
   const [loading, setLoading] = useState(!cachedExpenses);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -49,7 +46,7 @@ export default function ExpensesScreen() {
   const [showForm, setShowForm] = useState(false);
   const [category, setCategory] = useState<string>("electricity");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(() => getTodayISO());
   const [description, setDescription] = useState("");
   const [paidTo, setPaidTo] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank_transfer" | "check">("cash");
@@ -71,14 +68,9 @@ export default function ExpensesScreen() {
         selectedBatchId !== "all"
           ? `?batchId=${encodeURIComponent(selectedBatchId)}`
           : "";
-      const res = await apiFetch(`/api/expenses${q}`);
+      const res = await apiFetch(`/api/expenses${q}`, { forceRefresh: true });
       if (res.success && res.data) {
         setExpenses(res.data);
-        const total =
-          (res as any).totalAmount !== undefined
-            ? (res as any).totalAmount
-            : sumExpenses(res.data as any[], []);
-        setTotalAmount(total);
       }
     } catch (err) {
       console.warn("loadExpenses error", err);
@@ -111,10 +103,10 @@ export default function ExpensesScreen() {
   const availableMonths = useMemo(() => {
     const monthsMap = new Map<string, { key: string; label: string; count: number; total: number }>();
     for (const exp of expenses) {
-      const d = exp.date ? new Date(exp.date) : new Date();
-      if (!isNaN(d.getTime())) {
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        const label = d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+      const key = expenseYearMonth(exp);
+      if (key) {
+        const [year, month] = key.split("-");
+        const label = new Date(Number(year), Number(month) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
         const cur = monthsMap.get(key) || { key, label, count: 0, total: 0 };
         cur.count += 1;
         cur.total += (exp.amount || 0);
@@ -129,11 +121,7 @@ export default function ExpensesScreen() {
     return expenses.filter((exp) => {
       // Month Filter
       if (selectedMonth !== "all") {
-        const d = exp.date ? new Date(exp.date) : new Date();
-        if (!isNaN(d.getTime())) {
-          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-          if (key !== selectedMonth) return false;
-        }
+        if (expenseYearMonth(exp) !== selectedMonth) return false;
       }
       // Category Filter
       if (selectedCategory !== "all") {
@@ -159,12 +147,10 @@ export default function ExpensesScreen() {
   const groupedByMonth = useMemo(() => {
     const groups: { [key: string]: { key: string; monthLabel: string; items: any[]; total: number } } = {};
     for (const exp of filteredExpenses) {
-      const d = exp.date ? new Date(exp.date) : new Date();
-      const monthKey = !isNaN(d.getTime())
-        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
-        : "other";
-      const monthLabel = !isNaN(d.getTime())
-        ? d.toLocaleDateString("en-US", { month: "long", year: "numeric" })
+      const monthKey = expenseYearMonth(exp) || "other";
+      const monthLabel = monthKey !== "other"
+        ? new Date(Number(monthKey.slice(0, 4)), Number(monthKey.slice(5, 7)) - 1, 1)
+            .toLocaleDateString("en-US", { month: "long", year: "numeric" })
         : (isUrdu ? "Deegar" : "Other");
 
       if (!groups[monthKey]) {
@@ -203,8 +189,8 @@ export default function ExpensesScreen() {
 
   // CREATE EXPENSE (POST)
   const handleCreateExpense = async () => {
-    const numAmt = parseFloat(amount);
-    if (isNaN(numAmt) || numAmt <= 0 || !description.trim()) {
+    const numAmt = parseRsAmount(amount);
+    if (!Number.isFinite(numAmt) || numAmt <= 0 || !description.trim()) {
       showToast({
         type: "warning",
         title: tx("Required Fields", "Zaroori Khanay Khali Hain"),
@@ -218,7 +204,7 @@ export default function ExpensesScreen() {
     try {
       const expDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date.trim())
         ? date.trim()
-        : new Date().toISOString().split("T")[0];
+        : getTodayISO();
 
       const res = await apiFetch("/api/expenses", {
         method: "POST",
@@ -242,7 +228,7 @@ export default function ExpensesScreen() {
         setAmount("");
         setDescription("");
         setPaidTo("");
-        setDate(new Date().toISOString().split("T")[0]);
+        setDate(getTodayISO());
         invalidateApiCache("/api/expenses");
         loadExpenses();
       } else {
@@ -268,7 +254,7 @@ export default function ExpensesScreen() {
     setEditingExpense(exp);
     setEditCategory(exp.category || "electricity");
     setEditAmount(String(exp.amount || ""));
-    setEditDate(exp.date ? exp.date.split("T")[0] : new Date().toISOString().split("T")[0]);
+    setEditDate(exp.date ? exp.date.split("T")[0] : getTodayISO());
     setEditDescription(exp.description || "");
     setEditPaidTo(exp.paidTo || "");
     setEditPaymentMethod(exp.paymentMethod || "cash");
@@ -277,8 +263,8 @@ export default function ExpensesScreen() {
   // UPDATE EXPENSE (PUT)
   const handleUpdateExpense = async () => {
     if (!editingExpense) return;
-    const numAmt = parseFloat(editAmount);
-    if (isNaN(numAmt) || numAmt <= 0 || !editDescription.trim()) {
+    const numAmt = parseRsAmount(editAmount);
+    if (!Number.isFinite(numAmt) || numAmt <= 0 || !editDescription.trim()) {
       showToast({
         type: "warning",
         title: tx("Required Fields", "Zaroori Khanay Khali Hain"),
@@ -295,7 +281,7 @@ export default function ExpensesScreen() {
         body: JSON.stringify({
           category: editCategory,
           amount: numAmt,
-          date: editDate.trim() || new Date().toISOString().split("T")[0],
+          date: editDate.trim() || getTodayISO(),
           description: editDescription.trim(),
           paidTo: editPaidTo.trim(),
           paymentMethod: editPaymentMethod,
@@ -422,7 +408,7 @@ export default function ExpensesScreen() {
             }}
           >
             {selectedMonth === "all"
-              ? `${tx("Total Recorded:", "Kul Kharche:")} Rs. ${totalAmount.toLocaleString()} (${expenses.length} entries)`
+              ? `${tx("Total Recorded:", "Kul Kharche:")} Rs. ${filteredTotal.toLocaleString()} (${filteredExpenses.length} entries)`
               : `${availableMonths.find((m) => m.key === selectedMonth)?.label || selectedMonth}: Rs. ${filteredTotal.toLocaleString()} (${filteredExpenses.length} entries)`}
           </Text>
         </View>
@@ -501,7 +487,7 @@ export default function ExpensesScreen() {
           </View>
 
           <Input
-            label={tx("Description (Tafseel) *", "Tafseel *")}
+            label={tx("Description *", "Tafseel *")}
             placeholder="e.g. Monthly WAPDA Bill / Generator Diesel"
             value={description}
             onChangeText={setDescription}
@@ -619,7 +605,7 @@ export default function ExpensesScreen() {
       {/* Month Selector Tabs (4-Month History Tabs) */}
       <View style={{ marginBottom: 10, marginTop: 4 }}>
         <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textSecondary, marginBottom: 5 }}>
-          {tx("Filter by Month (Maheena Chunein):", "Maheena ke Hisab se Filter Karein:")}
+          {tx("Filter by month:", "Maheena ke hisab se filter karein:")}
         </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {/* All Months Pill */}
@@ -1070,9 +1056,11 @@ export default function ExpensesScreen() {
                               flexDirection: "row",
                               justifyContent: "space-between",
                               alignItems: "flex-start",
+                              flexWrap: "wrap",
+                              gap: 8,
                             }}
                           >
-                            <View style={{ flex: 1, marginRight: 8 }}>
+                            <View style={{ flex: 1, minWidth: 180, marginRight: 8 }}>
                               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 3 }}>
                                 <Badge
                                   label={(exp.category || "misc").toUpperCase()}
@@ -1105,7 +1093,7 @@ export default function ExpensesScreen() {
                               ) : null}
                             </View>
 
-                            <View style={{ alignItems: "flex-end" }}>
+                            <View style={{ alignItems: "flex-end", minWidth: 108 }}>
                               <Text
                                 style={{ color: colors.danger, fontSize: 16, fontWeight: "800" }}
                               >

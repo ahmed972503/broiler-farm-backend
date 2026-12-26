@@ -12,6 +12,32 @@ export const STORAGE_KEY_API_URL = "@broiler_farm_api_url";
 interface CacheEntry<T = any> {
   data: T;
   timestamp: number;
+  extras?: Record<string, unknown>;
+}
+
+const CACHE_EXTRA_KEYS = ["totalAmount", "grandTotal", "kharchaTotal"] as const;
+
+function extrasFromResponse(res: Record<string, unknown> | null | undefined) {
+  const extras: Record<string, unknown> = {};
+  if (!res) return extras;
+  for (const key of CACHE_EXTRA_KEYS) {
+    if (res[key] !== undefined) extras[key] = res[key];
+  }
+  return extras;
+}
+
+function cachedGetResult<T>(cached: CacheEntry): {
+  success: true;
+  data: T;
+  totalAmount?: unknown;
+  grandTotal?: unknown;
+  kharchaTotal?: unknown;
+} {
+  return {
+    success: true,
+    data: cached.data as T,
+    ...(cached.extras || {}),
+  };
 }
 
 const memoryCache = new Map<string, CacheEntry>();
@@ -48,18 +74,23 @@ export function getCachedApiData<T = any>(path: string): T | null {
   return entry.data as T;
 }
 
-export function setCachedApiData(path: string, data: any) {
+export function setCachedApiData(
+  path: string,
+  data: any,
+  extras?: Record<string, unknown>,
+) {
   const norm = normalizePath(path);
   if (isEmptyGuardedPayload(norm, data)) {
     memoryCache.delete(norm);
     AsyncStorage.removeItem(`${CACHE_STORAGE_PREFIX}${norm}`).catch(() => {});
     return;
   }
-  memoryCache.set(norm, { data, timestamp: Date.now() });
+  const entry = { data, timestamp: Date.now(), extras: extras || {} };
+  memoryCache.set(norm, entry);
   try {
     AsyncStorage.setItem(
       `${CACHE_STORAGE_PREFIX}${norm}`,
-      JSON.stringify({ data, timestamp: Date.now() })
+      JSON.stringify(entry),
     ).catch(() => {});
   } catch {}
 
@@ -412,21 +443,26 @@ export async function apiFetch<T = any>(
     if (cached && !isEmptyGuardedPayload(normPath, cached.data)) {
       const isFresh = Date.now() - cached.timestamp < DEFAULT_STALE_TIME_MS;
       if (isFresh && !options.forceRefresh) {
-        // Instant 0ms return from memory cache
-        return { success: true, data: cached.data as T };
+        // Instant 0ms return from memory cache, including totals that
+        // live beside `data` (grandTotal / totalAmount).
+        return cachedGetResult<T>(cached);
       }
 
       // Stale-While-Revalidate: Trigger silent background update
       executeNetworkFetch<T>(normPath, options, headers)
         .then((freshRes) => {
           if (freshRes.success && freshRes.data !== undefined) {
-            setCachedApiData(normPath, freshRes.data);
+            setCachedApiData(
+              normPath,
+              freshRes.data,
+              extrasFromResponse(freshRes as Record<string, unknown>),
+            );
           }
         })
         .catch(() => {});
 
       // Return cached data immediately so UI switches instantaneously
-      return { success: true, data: cached.data as T };
+      return cachedGetResult<T>(cached);
     }
   }
 
@@ -446,8 +482,12 @@ export async function apiFetch<T = any>(
 
     if (res.success && res.data !== undefined) {
       if (isGet) {
-        // Cache successful GET results
-        setCachedApiData(normPath, res.data);
+        // Cache successful GET results, including sibling totals.
+        setCachedApiData(
+          normPath,
+          res.data,
+          extrasFromResponse(res as Record<string, unknown>),
+        );
       } else {
         // Automatic Mutation Cache Invalidation
         if (normPath.includes("/daily-records")) {
@@ -470,6 +510,8 @@ export async function apiFetch<T = any>(
           invalidateApiCache("/api/batches");
           invalidateApiCache("/api/reports");
         } else if (normPath.includes("/sheets")) {
+          // Worker Kharcha reads /api/sheets/worker-overview, not /kharcha.
+          // Invalidating only the POST path left the saved row off the list.
           invalidateApiCache("/api/sheets");
           invalidateApiCache("/api/expenses");
           invalidateApiCache("/api/dashboard");

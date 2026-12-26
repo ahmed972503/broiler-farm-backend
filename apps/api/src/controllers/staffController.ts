@@ -3,10 +3,16 @@ import { Staff, Attendance, StaffAdvance, Expense } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { calculateStaffWage } from "@broiler/shared";
+import { ensureWorkerLabourRecords } from "../services/labourSync";
 
 export class StaffController {
   static async getStaff(_req: AuthRequest, res: Response): Promise<void> {
     try {
+      try {
+        await ensureWorkerLabourRecords();
+      } catch (syncErr) {
+        console.warn("[Labour] worker sync skipped:", syncErr);
+      }
       const staffList = await Staff.find()
         .populate("assignedShedId", "name shedNumber")
         .sort({ name: 1 });
@@ -181,6 +187,12 @@ export class StaffController {
     try {
       const monthStr =
         (req.query.month as string) || new Date().toISOString().substring(0, 7);
+      // Workers are labour: link login workers onto the staff table first.
+      try {
+        await ensureWorkerLabourRecords();
+      } catch (syncErr) {
+        console.warn("[Labour] worker sync skipped:", syncErr);
+      }
       // Include left labour too — UI shows Status / leaving date
       const staffList = await Staff.find({}).sort({ name: 1 });
 

@@ -26,6 +26,20 @@ import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
 import { summarizeFeedStock } from "@broiler/shared";
 
+function formatPurchaseWhen(purchase: { date?: string; createdAt?: string | Date }) {
+  const datePart = String(purchase.date || "").slice(0, 10);
+  if (!purchase.createdAt) return datePart || "—";
+  const recorded = new Date(purchase.createdAt);
+  if (Number.isNaN(recorded.getTime())) return datePart || "—";
+  const time = recorded.toLocaleTimeString("en-PK", {
+    timeZone: "Asia/Karachi",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return datePart ? `${datePart}, ${time}` : time;
+}
+
 export default function FeedManagementScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
   const { width } = useWindowDimensions();
@@ -158,6 +172,7 @@ export default function FeedManagementScreen() {
         _id: `temp-${Date.now()}`,
         supplier: supplier.trim(),
         date: new Date().toISOString().split("T")[0],
+        createdAt: new Date().toISOString(),
         bags,
         ratePerBag: rate,
         totalAmount,
@@ -744,10 +759,10 @@ export default function FeedManagementScreen() {
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 640, width: "100%" }}>
+              <View style={{ minWidth: 700, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.colHeader, { flex: 1.4, color: colors.textSecondary }]}>
-                    {tx("Date / Supplier", "Tareekh / Mill")}
+                  <Text style={[styles.colHeader, { flex: 1.7, color: colors.textSecondary }]}>
+                    {tx("Date & Time / Supplier", "Tareekh, Waqt / Mill")}
                   </Text>
                   <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Feed Type", "Qisam")}
@@ -774,12 +789,12 @@ export default function FeedManagementScreen() {
                       },
                     ]}
                   >
-                    <View style={{ flex: 1.4, justifyContent: "center" }}>
+                    <View style={{ flex: 1.7, justifyContent: "center" }}>
                       <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
                         {p.supplier || tx("Feed Mill", "Feed Mill")}
                       </Text>
                       <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }}>
-                        {p.date}
+                        {formatPurchaseWhen(p)}
                       </Text>
                     </View>
 

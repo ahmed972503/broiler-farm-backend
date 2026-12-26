@@ -473,12 +473,21 @@ export const SyncPacketSchema = z.object({
 });
 export type SyncPacketInput = z.infer<typeof SyncPacketSchema>;
 
+const optionalTrimmedString = (min = 0) =>
+  z.preprocess((val) => {
+    if (val === undefined || val === null) return undefined;
+    if (typeof val !== "string") return val;
+    const trimmed = val.trim();
+    return trimmed.length === 0 ? undefined : trimmed;
+  }, min > 0 ? z.string().min(min).optional() : z.string().optional());
+
+
 // Farm Settings Schema
 export const UpdateFarmSettingsSchema = z.object({
-  farmName: z.string().min(2).optional(),
-  location: z.string().optional(),
-  ownerName: z.string().optional(),
-  phone: z.string().optional(),
+  farmName: optionalTrimmedString(2),
+  location: optionalTrimmedString(),
+  ownerName: optionalTrimmedString(),
+  phone: optionalTrimmedString(),
   defaultFeedBagWeightKg: z.number().positive().optional(),
   currency: z.string().default("PKR"),
   defaultLanguage: z.enum(["en", "ur"]).optional(),

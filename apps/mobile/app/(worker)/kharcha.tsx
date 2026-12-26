@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import {
   Button,
@@ -23,8 +24,8 @@ import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../src/api/c
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
-// COMMENTED OUT — only used by flock picker UI
-// import { Ionicons } from "@expo/vector-icons";
+import { parseRsAmount } from "../../src/utils/parseRsAmount";
+import { confirmAction } from "../../src/utils/confirmAction";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -48,8 +49,7 @@ const styles = StyleSheet.create({
  * Worker farm-floor needs:
  * - Rozana blank kharcha (kiryana, labour, chhoti purchases) on THEIR active flock
  * - Flock is automatic (current active flock) — no picker
- * COMMENTED OUT: shed feed-baqi card + flock dropdown (see JSX below)
- * NOT: buyer khata, flock P&L, medicine purchase rates, warehouse buy
+ * - Worker can edit or delete a wrong entry on the active flock
  */
 export default function WorkerKharchaScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
@@ -62,7 +62,6 @@ export default function WorkerKharchaScreen() {
   const cachedOverview = getCachedApiData("/api/sheets/worker-overview");
   const [flocks, setFlocks] = useState<any[]>(cachedOverview?.flocks || []);
   const [batchId, setBatchId] = useState(cachedOverview?.batchId || "");
-  // COMMENTED OUT — feed baqi card state (kept for restore)
   const [, setShedFeed] = useState<any | null>(null);
   const [rows, setRows] = useState<any[]>(cachedOverview?.kharcha || []);
   const [grandTotal, setGrandTotal] = useState(Number(cachedOverview?.grandTotal) || 0);
@@ -72,10 +71,8 @@ export default function WorkerKharchaScreen() {
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  // Kharcha entry form opens as a pop-up (FormModal); totals/table stay on screen.
   const [showKharchaForm, setShowKharchaForm] = useState(false);
-  // COMMENTED OUT — flock picker UI (expense always uses active flock)
-  // const [showFlockPicker, setShowFlockPicker] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const selectedFlock = flocks.find((f) => f.batchId === batchId);
   const activeFlocks = flocks.filter((f) => f.status === "active");
@@ -84,7 +81,6 @@ export default function WorkerKharchaScreen() {
     const list = payload?.flocks || [];
     setFlocks(list);
     setShedFeed(payload?.shedFeed || null);
-    // Always bind to current active flock — no manual flock pick
     const active =
       list.find((f: any) => f.status === "active") ||
       list.find((f: any) => f.batchId === payload?.batchId) ||
@@ -106,7 +102,9 @@ export default function WorkerKharchaScreen() {
       const q = preferBatch
         ? `?batchId=${encodeURIComponent(preferBatch)}`
         : "";
-      const res = await apiFetch(`/api/sheets/worker-overview${q}`);
+      const res = await apiFetch(`/api/sheets/worker-overview${q}`, {
+        forceRefresh: true,
+      });
       if (res.success) {
         applyOverview(res.data, preferBatch);
       }
@@ -124,6 +122,7 @@ export default function WorkerKharchaScreen() {
     try {
       const res = await apiFetch(
         `/api/sheets/worker-overview?batchId=${encodeURIComponent(bid)}`,
+        { forceRefresh: true },
       );
       if (res.success) {
         applyOverview(res.data, bid);
@@ -145,9 +144,50 @@ export default function WorkerKharchaScreen() {
     return unsub;
   }, []);
 
+  const openAdd = () => {
+    setEditingId(null);
+    setDate(getTodayISO());
+    setDescription("");
+    setAmount("");
+    setShowKharchaForm(true);
+  };
+
+  const openEdit = (row: any) => {
+    setEditingId(String(row._id || row.id || ""));
+    setDate(String(row.date || getTodayISO()).slice(0, 10));
+    setDescription(String(row.description || ""));
+    setAmount(String(row.amount ?? ""));
+    setShowKharchaForm(true);
+  };
+
+  const removeRow = (row: any) => {
+    const id = String(row._id || row.id || "");
+    if (!id) return;
+    confirmAction({
+      title: tx("Delete expense?", "Kharcha delete karein?"),
+      message: tx(
+        `Delete ${row.description || "this expense"} of Rs ${fmt(row.amount)}?`,
+        `${row.description || "Yeh kharcha"} Rs ${fmt(row.amount)} delete karein?`,
+      ),
+      confirmLabel: tx("Delete", "Delete"),
+      cancelLabel: tx("Cancel", "Cancel"),
+      destructive: true,
+      onConfirm: async () => {
+        const res = await apiFetch(`/api/sheets/kharcha/${id}`, {
+          method: "DELETE",
+        });
+        if (res.success) {
+          showToast({ type: "success", title: tx("Deleted", "Delete ho gaya") });
+          await loadKharcha(batchId);
+        } else {
+          showToast({ type: "error", title: res.error || tx("Delete failed", "Delete nahi hua") });
+        }
+      },
+    });
+  };
+
   const addRow = async () => {
-    const amt = Number(amount);
-    // Resolve active flock at save time (common sense — no picker)
+    const amt = parseRsAmount(amount);
     const activeId =
       batchId ||
       activeFlocks[0]?.batchId ||
@@ -157,35 +197,47 @@ export default function WorkerKharchaScreen() {
       showToast({
         type: "error",
         title: tx(
-          "Is shed pe active flock nahi mila",
           "No active flock on this shed",
+          "Is shed pe active flock nahi mila",
         ),
       });
       return;
     }
-    if (!description.trim() || !amt || amt <= 0) {
+    if (!description.trim() || !Number.isFinite(amt) || amt <= 0) {
       showToast({
         type: "error",
-        title: tx("Description + amount likho", "Enter description + amount"),
+        title: tx("Enter description + amount", "Description + amount likho"),
       });
       return;
     }
     setSubmitting(true);
     try {
-      const res = await apiFetch("/api/sheets/kharcha", {
-        method: "POST",
-        body: JSON.stringify({
-          date,
-          description: description.trim(),
-          amount: amt,
-          batchId: activeId,
-        }),
-      });
+      const payload = {
+        date,
+        description: description.trim(),
+        amount: amt,
+        batchId: activeId,
+      };
+      const res = editingId
+        ? await apiFetch(`/api/sheets/kharcha/${editingId}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          })
+        : await apiFetch("/api/sheets/kharcha", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
       if (res.success) {
         setDescription("");
         setAmount("");
+        setEditingId(null);
         setBatchId(activeId);
-        showToast({ type: "success", title: tx("Save ho gaya", "Saved") });
+        showToast({
+          type: "success",
+          title: editingId
+            ? tx("Updated", "Update ho gaya")
+            : tx("Saved", "Save ho gaya"),
+        });
         setShowKharchaForm(false);
         await loadKharcha(activeId);
       } else {
@@ -197,12 +249,6 @@ export default function WorkerKharchaScreen() {
   };
 
   if (loading) return <LoadingScreen />;
-
-  // COMMENTED OUT — feed baqi card (image UI)
-  // const remaining =
-  //   shedFeed?.latestClosingFeedStockBags != null
-  //     ? shedFeed.latestClosingFeedStockBags
-  //     : shedFeed?.estimatedRemainingBags;
 
   return (
     <ScrollView
@@ -227,7 +273,7 @@ export default function WorkerKharchaScreen() {
           fontSize: typography.sizes.lg,
         }}
       >
-        {tx("Worker Kharcha", "Worker Kharcha")}
+        {tx("Worker Expense", "Worker Kharcha")}
       </Text>
       <Text
         style={{
@@ -238,26 +284,12 @@ export default function WorkerKharchaScreen() {
         }}
       >
         {tx(
-          `${shedName} — current flock pe rozana kharcha.`,
+          `${shedName} — daily expenses for the current flock.`,
           `${shedName} — current flock pe rozana kharcha.`,
         )}
       </Text>
 
-      {/* ============================================================
-          COMMENTED OUT — "Meri shed — feed baqi" card (per client)
-          Restore by uncommenting this block.
-      {shedFeed ? (
-        <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
-            {tx("Merí shed — feed baqi", "My shed — feed left")}
-          </Text>
-          ...
-        </Card>
-      ) : null}
-          ============================================================ */}
-
       <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
-        {/* Active flock label only — no picker (expense always on current flock) */}
         {selectedFlock?.label ? (
           <Text
             style={{
@@ -272,30 +304,23 @@ export default function WorkerKharchaScreen() {
           </Text>
         ) : null}
 
-        {/* ============================================================
-            COMMENTED OUT — flock picker dropdown (per client)
-            Expense always uses the shed's current active flock.
-        <Text ...>{tx("Flock (apni shed)", ...)}</Text>
-        <TouchableOpacity onPress={() => setShowFlockPicker(...)}>...</TouchableOpacity>
-        {showFlockPicker ? ( ... flock list ... ) : null}
-            ============================================================ */}
-
         <Button
-          title={tx("+ Add Kharcha", "+ Kharcha Add Karein")}
-          onPress={() => {
-            setDate(getTodayISO());
-            setDescription("");
-            setAmount("");
-            setShowKharchaForm(true);
-          }}
+          title={tx("+ Add Expense", "+ Kharcha Add Karein")}
+          onPress={openAdd}
         />
       </Card>
 
-      {/* Kharcha entry form pop-up */}
       <FormModal
         visible={showKharchaForm}
-        title={tx("Add Kharcha", "Kharcha Add Karein")}
-        onClose={() => setShowKharchaForm(false)}
+        title={
+          editingId
+            ? tx("Edit Expense", "Kharcha Edit Karein")
+            : tx("Add Expense", "Kharcha Add Karein")
+        }
+        onClose={() => {
+          setShowKharchaForm(false);
+          setEditingId(null);
+        }}
       >
         <DatePickerField
           label={tx("Date", "Tareekh")}
@@ -310,11 +335,11 @@ export default function WorkerKharchaScreen() {
           ]}
         />
         <Input
-          label={tx("Kya kharcha?", "Kya kharcha?")}
+          label={tx("What expense?", "Kya kharcha?")}
           value={description}
           onChangeText={setDescription}
           placeholder={tx(
-            "Kiryana, labour, chai, kapde…",
+            "Groceries, labour, tea, clothes…",
             "Kiryana, labour, chai, kapde…",
           )}
         />
@@ -326,7 +351,11 @@ export default function WorkerKharchaScreen() {
           placeholder="500"
         />
         <Button
-          title={tx("Save Kharcha", "Kharcha Save")}
+          title={
+            editingId
+              ? tx("Save Changes", "Tabdeeli Save Karein")
+              : tx("Save Expense", "Kharcha Save")
+          }
           onPress={addRow}
           loading={submitting}
         />
@@ -341,14 +370,13 @@ export default function WorkerKharchaScreen() {
         }}
       >
         <Text style={{ color: "#fff", fontSize: 12 }}>
-          {tx("Is flock ka kul kharcha", "This flock total")}
+          {tx("This flock total", "Is flock ka kul kharcha")}
         </Text>
         <Text style={{ color: "#fff", fontSize: 24, fontWeight: "800" }}>
           Rs {fmt(grandTotal)}
         </Text>
       </View>
 
-      {/* Kharcha entries table */}
       <View
         style={{
           backgroundColor: colors.card,
@@ -360,11 +388,10 @@ export default function WorkerKharchaScreen() {
       >
         <ScrollView
           horizontal
-          showsHorizontalScrollIndicator={false}
+          showsHorizontalScrollIndicator
           contentContainerStyle={{ flexGrow: 1 }}
         >
-          <View style={{ width: "100%", minWidth: 560 }}>
-            {/* Header */}
+          <View style={{ width: "100%", minWidth: 520 }}>
             <View
               style={{
                 flexDirection: "row",
@@ -374,37 +401,29 @@ export default function WorkerKharchaScreen() {
                 paddingHorizontal: 6,
               }}
             >
-              <Text style={[styles.thCell, { width: 36 }]}>#</Text>
-              <Text style={[styles.thCell, { width: 110 }]}>
+              <Text style={[styles.thCell, { width: 28 }]}>#</Text>
+              <Text style={[styles.thCell, { width: 88 }]}>
                 {tx("DATE", "TAREEKH")}
               </Text>
               <Text
                 style={[
                   styles.thCell,
-                  { flex: 1, textAlign: "left", paddingLeft: 8 },
+                  { flex: 1, textAlign: "left", paddingLeft: 6 },
                 ]}
               >
-                {tx("KHARCHA", "KHARCHA")}
+                {tx("EXPENSE", "KHARCHA")}
               </Text>
-              <Text
-                style={[
-                  styles.thCell,
-                  { width: 110, textAlign: "right", paddingRight: 8 },
-                ]}
-              >
-                {tx("AMOUNT (Rs)", "RAQAM (Rs)")}
+              <Text style={[styles.thCell, { width: 72, textAlign: "right" }]}>
+                {tx("AMOUNT", "RAQAM")}
               </Text>
-              <Text
-                style={[
-                  styles.thCell,
-                  { width: 120, textAlign: "right", paddingRight: 8 },
-                ]}
-              >
-                {tx("KUL (Rs)", "KUL (Rs)")}
+              <Text style={[styles.thCell, { width: 78, textAlign: "right" }]}>
+                {tx("TOTAL", "KUL")}
+              </Text>
+              <Text style={[styles.thCell, { width: 64 }]}>
+                {tx("EDIT", "EDIT")}
               </Text>
             </View>
 
-            {/* Rows */}
             {rows.map((r, index) => (
               <View
                 key={r._id || r.id || index}
@@ -423,7 +442,7 @@ export default function WorkerKharchaScreen() {
                 <Text
                   style={[
                     styles.tdCell,
-                    { width: 36, color: colors.textMuted, fontWeight: "600" },
+                    { width: 28, color: colors.textMuted, fontWeight: "600" },
                   ]}
                 >
                   {index + 1}
@@ -431,7 +450,7 @@ export default function WorkerKharchaScreen() {
                 <Text
                   style={[
                     styles.tdCell,
-                    { width: 110, fontWeight: "800", color: colors.text },
+                    { width: 88, fontWeight: "800", color: colors.text },
                   ]}
                 >
                   {String(r.date || "").slice(0, 10)}
@@ -442,7 +461,7 @@ export default function WorkerKharchaScreen() {
                     {
                       flex: 1,
                       textAlign: "left",
-                      paddingLeft: 8,
+                      paddingLeft: 6,
                       fontWeight: "700",
                       color: colors.text,
                     },
@@ -453,12 +472,7 @@ export default function WorkerKharchaScreen() {
                 <Text
                   style={[
                     styles.tdCell,
-                    {
-                      width: 110,
-                      textAlign: "right",
-                      paddingRight: 8,
-                      color: colors.text,
-                    },
+                    { width: 72, textAlign: "right", color: colors.text },
                   ]}
                 >
                   {fmt(r.amount)}
@@ -467,9 +481,8 @@ export default function WorkerKharchaScreen() {
                   style={[
                     styles.tdCell,
                     {
-                      width: 120,
+                      width: 78,
                       textAlign: "right",
-                      paddingRight: 8,
                       fontWeight: "800",
                       color: colors.text,
                     },
@@ -477,6 +490,27 @@ export default function WorkerKharchaScreen() {
                 >
                   {fmt(r.runningTotal)}
                 </Text>
+                <View
+                  style={{
+                    width: 64,
+                    flexDirection: "row",
+                    justifyContent: "flex-end",
+                    gap: 8,
+                  }}
+                >
+                  <TouchableOpacity
+                    onPress={() => openEdit(r)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="pencil-outline" size={16} color={colors.primary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => removeRow(r)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                  </TouchableOpacity>
+                </View>
               </View>
             ))}
 
@@ -488,10 +522,9 @@ export default function WorkerKharchaScreen() {
                   paddingVertical: 16,
                 }}
               >
-                {tx("Abhi koi entry nahi", "No entries yet")}
+                {tx("No entries yet", "Abhi koi entry nahi")}
               </Text>
             ) : (
-              /* Footer total */
               <View
                 style={{
                   flexDirection: "row",
@@ -514,15 +547,14 @@ export default function WorkerKharchaScreen() {
                     },
                   ]}
                 >
-                  {tx("Kul Kharcha", "Total")}
+                  {tx("Total", "Kul Kharcha")}
                 </Text>
                 <Text
                   style={[
                     styles.tdCell,
                     {
-                      width: 110,
+                      width: 78,
                       textAlign: "right",
-                      paddingRight: 8,
                       fontWeight: "800",
                       color: colors.text,
                     },
@@ -530,7 +562,7 @@ export default function WorkerKharchaScreen() {
                 >
                   {fmt(grandTotal)}
                 </Text>
-                <Text style={[styles.tdCell, { width: 120 }]} />
+                <Text style={[styles.tdCell, { width: 64 }]} />
               </View>
             )}
           </View>

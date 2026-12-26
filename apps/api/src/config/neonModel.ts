@@ -691,6 +691,16 @@ export class NeonQuery<T = any> implements PromiseLike<T> {
   ): Promise<TResult1 | TResult2> {
     return this.exec().then(onfulfilled, onrejected);
   }
+
+  catch<TResult = never>(
+    onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null,
+  ): Promise<T | TResult> {
+    return this.exec().catch(onrejected);
+  }
+
+  finally(onfinally?: (() => void) | null): Promise<T> {
+    return this.exec().finally(onfinally);
+  }
 }
 
 function wrapDocument(tableName: string, data: any): DocumentLike {

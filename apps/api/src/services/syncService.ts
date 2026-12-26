@@ -691,7 +691,11 @@ export class SyncService {
     // (legacy payloads sent "active-batch").
     let batch: any = null;
     if (payload.batchId && payload.batchId !== "active-batch") {
-      batch = await Batch.findById(payload.batchId).catch(() => null);
+      try {
+        batch = await Batch.findById(payload.batchId);
+      } catch {
+        batch = null;
+      }
     }
     if (!batch && payload.shedId) {
       batch = await Batch.findOne({

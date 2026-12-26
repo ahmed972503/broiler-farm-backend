@@ -160,7 +160,7 @@ describe("Middleware Unit & Branch Coverage Tests", () => {
       expect(mockRes.json).toHaveBeenCalledWith(
         expect.objectContaining({
           success: false,
-          error: "Validation failed",
+          error: expect.any(String),
           details: expect.any(Array),
         }),
       );

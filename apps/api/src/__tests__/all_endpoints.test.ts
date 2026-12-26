@@ -497,6 +497,13 @@ describe("Comprehensive End-to-End API Integration & RBAC Tests", () => {
         .get("/api/staff/wages?month=2026-03")
         .set("Authorization", `Bearer ${adminToken}`);
       expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(
+        res.body.data.some(
+          (row: any) =>
+            String(row.staffName || "").toLowerCase() === "bashir worker",
+        ),
+      ).toBe(true);
     });
   });
 
