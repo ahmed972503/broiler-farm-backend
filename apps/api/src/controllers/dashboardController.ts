@@ -329,16 +329,32 @@ export class DashboardController {
         };
       });
 
+      // Stale missed-entry alerts: if the shed card itself says
+      // TODAY LOGGED, the "Daily Record Missing" alert must not
+      // show (sweep may not have run since the entry was saved).
+      const loggedBatchIds = new Set(
+        shedCards.filter((c:any)=>c.currentBatch?.hasEntryToday).map((c:any)=>String(c.currentBatch.batchId)),
+      );
+      const loggedShedIds = new Set(
+        shedCards.filter((c:any)=>c.currentBatch?.hasEntryToday).map((c:any)=>String(c.shedId)),
+      );
+      const staleAlertIds = (alerts as any[])
+        .filter((a:any)=>a.type==="missed_daily_entry" && (loggedBatchIds.has(String(a.batchId?.id||a.batchId?._id||a.batchId||"")) || loggedShedIds.has(String(a.shedId?.id||a.shedId?._id||a.shedId||""))))
+        .map((a:any)=>String(a._id||a.id)).filter(Boolean);
+      if (staleAlertIds.length) {
+        await Alert.updateMany({ id: { $in: staleAlertIds } }, { isResolved: true, resolvedAt: new Date() }).catch(()=>{});
+      }
+      const liveAlerts = (alerts as any[]).filter((a:any)=>!staleAlertIds.includes(String(a._id||a.id)));
       res.json({
         success: true,
         data: {
           sheds: shedCards,
           alerts: {
-            total: alerts.length,
-            criticalCount: alerts.filter((a) => a.severity === "critical")
+            total: liveAlerts.length,
+            criticalCount: liveAlerts.filter((a) => a.severity === "critical")
               .length,
-            warningCount: alerts.filter((a) => a.severity === "warning").length,
-            list: alerts,
+            warningCount: liveAlerts.filter((a) => a.severity === "warning").length,
+            list: liveAlerts,
           },
           pendingVaccinations,
           feedStocks,
