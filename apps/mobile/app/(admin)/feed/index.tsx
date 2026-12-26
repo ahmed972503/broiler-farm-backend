@@ -60,9 +60,14 @@ export default function FeedManagementScreen() {
 
   const cachedStock = getCachedApiData("/api/feed/stock");
   const [stocks, setStocks] = useState<any[]>(cachedStock || []);
-  const [reconciliation, setReconciliation] = useState<any>(
-    getCachedApiData("/api/feed/reconciliation") || null,
-  );
+  // Reconciliation totals are NEVER seeded from the local cache:
+  // a pre-fix cached payload (Issued 200 / Used 4 / Remaining 196)
+  // rendered instantly while the fresh server answer took 2-3.5s,
+  // so the card showed stale local numbers as authentic
+  // (2026-12-27). Fresh server response only, loading until then.
+  const [reconciliation, setReconciliation] = useState<any>(null);
+  const [reconLoading, setReconLoading] = useState(true);
+  const [reconError, setReconError] = useState<string | null>(null);
   const [sheds, setSheds] = useState<any[]>(getCachedApiData("/api/sheds") || []);
   const [purchases, setPurchases] = useState<any[]>(
     getCachedApiData("/api/feed/purchases") || [],
@@ -100,11 +105,29 @@ export default function FeedManagementScreen() {
   const [submittingPayment, setSubmittingPayment] = useState(false);
 
   const loadData = async () => {
+    // Reconciliation applies the moment ITS response lands — it
+    // must not wait behind the slowest sibling fetch in
+    // Promise.all while a stale card sits on screen.
+    setReconLoading(true);
+    apiFetch("/api/feed/reconciliation", { forceRefresh: true })
+      .then((reconRes: any) => {
+        if (reconRes.success && reconRes.data) {
+          setReconciliation(reconRes.data);
+          setReconError(null);
+        } else {
+          setReconError(
+            reconRes.error || "Reconciliation server se nahi aaya",
+          );
+        }
+      })
+      .catch((err: any) =>
+        setReconError(err?.message || "Reconciliation server se nahi aaya"),
+      )
+      .finally(() => setReconLoading(false));
     try {
-      const [stockRes, reconRes, shedRes, purchasesRes, issuesRes] =
+      const [stockRes, shedRes, purchasesRes, issuesRes] =
         await Promise.all([
           apiFetch("/api/feed/stock"),
-          apiFetch("/api/feed/reconciliation", { forceRefresh: true }),
           apiFetch("/api/sheds"),
           apiFetch("/api/feed/purchases"),
           apiFetch("/api/feed/issues"),
@@ -120,7 +143,6 @@ export default function FeedManagementScreen() {
           })),
         );
       }
-      if (reconRes.success && reconRes.data) setReconciliation(reconRes.data);
       if (shedRes.success && shedRes.data) {
         setSheds(shedRes.data);
         if (!issueShedId && shedRes.data.length > 0) {
@@ -1224,9 +1246,8 @@ export default function FeedManagementScreen() {
         )}
       </View>
 
-      {/* 7. Feed Balance — Current Flocks */}
-      {reconciliation ? (
-        <Card elevated style={{ marginTop: spacing.lg }}>
+      {/* 7. Feed Balance — Current Flocks (fresh server only) */}
+      <Card elevated style={{ marginTop: spacing.lg }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
             <Ionicons name="git-compare-outline" size={20} color={colors.primary} />
             <Text
@@ -1238,7 +1259,27 @@ export default function FeedManagementScreen() {
             >
               {tx("Feed Balance — Current Flocks", "Feed Balance — Current Flocks")}
             </Text>
+            {reconLoading && reconciliation ? (
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                {tx("updating…", "update ho raha hai…")}
+              </Text>
+            ) : null}
           </View>
+
+          {!reconciliation ? (
+            <Text style={{ color: colors.textSecondary }}>
+              {reconLoading
+                ? tx(
+                    "Loading from server…",
+                    "Server se hisaab aa raha hai…",
+                  )
+                : tx(
+                    `Could not load: ${reconError || "unknown error"}`,
+                    `Load nahi hua: ${reconError || "unknown error"}`,
+                  )}
+            </Text>
+          ) : (
+            <>
 
           <View style={styles.reconRow}>
             <Text style={{ color: colors.textSecondary }}>
@@ -1291,6 +1332,19 @@ export default function FeedManagementScreen() {
             </Text>
           </View>
 
+          <View style={styles.reconRow}>
+            <Text style={{ color: colors.textSecondary }}>
+              {tx(
+                "Warehouse balance (all-time):",
+                "Warehouse balance (all-time):",
+              )}
+            </Text>
+            <Text style={{ color: colors.text, fontWeight: "700" }}>
+              {reconciliation.warehouseBalanceBags ?? "—"}{" "}
+              {tx("bags", "borian")}
+            </Text>
+          </View>
+
           {Array.isArray(reconciliation.byShed) &&
           reconciliation.byShed.length > 0 ? (
             <View style={{ marginTop: 8 }}>
@@ -1310,8 +1364,9 @@ export default function FeedManagementScreen() {
               ))}
             </View>
           ) : null}
-        </Card>
-      ) : null}
+            </>
+          )}
+      </Card>
     </ScrollView>
   );
 }

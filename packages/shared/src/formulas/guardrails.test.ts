@@ -6,6 +6,7 @@ import {
   summarizeSales,
   summarizeFeedStock,
   summarizeShedFeed,
+  summarizeFeedReconciliation,
   feedStockForDate,
   overlayFeedStock,
   flockDayNumber,
@@ -468,5 +469,51 @@ describe("guardrails: sheets + sales surfaces agree (2026-12-26)", () => {
     expect(CreateSaleSchema.safeParse({ ...base, totalLiveWeightKg: 0, amountPaid: 0 }).success).toBe(false);
     expect(CreateBuyerSchema.safeParse({ buyerName: "Ali" }).success).toBe(true);
     expect(CreateBuyerSchema.safeParse({ buyerName: "A" }).success).toBe(false);
+  });
+
+  it("reconciliation card: current-flock 50/8/42, old flock out, warehouse all-time", () => {
+    // Live shape 2026-12-27: Shed 1 old flock dispatched 50+100,
+    // current flocks 20+10+20, Sheds 2/3 used day2+night2 each.
+    // Card showed all-time 200 / stored-total 4 / 196 from a stale
+    // cached payload; the shared totals must be 50 / 8 / 42 and
+    // remaining must equal Dashboard shed remaining sum.
+    const scopes = [
+      { shedId: "shed-1", shedName: "Shed 1", batchId: "cobb-02", placementDate: "2026-12-20", chicksPlaced: 5000 },
+      { shedId: "shed-2", shedName: "Shed 2", batchId: "cobb-03", placementDate: "2026-12-25", chicksPlaced: 5000 },
+      { shedId: "shed-3", shedName: "Shed 3", batchId: "cobb-04", placementDate: "2026-12-25", chicksPlaced: 6000 },
+      { shedId: "shed-4", shedName: "Shed 4", batchId: "cobb-05", placementDate: "2026-12-25", chicksPlaced: 4000 },
+      { shedId: "shed-5", shedName: "Shed 5", batchId: "cobb-06", placementDate: "2026-12-25", chicksPlaced: 10000 },
+    ];
+    const issues = [
+      { id: "old-1", shedId: "shed-1", batchId: "cobb-01", date: "2026-12-10", bags: 50 },
+      { id: "old-2", shedId: "shed-1", batchId: "cobb-01", date: "2026-12-15", bags: 100 },
+      { id: "i1", shedId: "shed-1", batchId: "cobb-02", date: "2026-12-25", bags: 20 },
+      { id: "i2", shedId: "shed-2", batchId: "cobb-03", date: "2026-12-25", bags: 10 },
+      { id: "i3", shedId: "shed-3", batchId: "cobb-04", date: "2026-12-25", bags: 10 },
+      { id: "i4", shedId: "shed-3", batchId: "cobb-04", date: "2026-12-25", bags: 10 },
+      // Same dispatch returned by a second query: counts once.
+      { id: "i4", shedId: "shed-3", batchId: "cobb-04", date: "2026-12-25", bags: 10 },
+    ];
+    const records = [
+      { id: "r2", shedId: "shed-2", batchId: "cobb-03", date: "2026-12-26", openingBirds: 5000, feedReceivedBags: 10, feedUsedBags: 2, feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2 },
+      { id: "r3", shedId: "shed-3", batchId: "cobb-04", date: "2026-12-26", openingBirds: 6000, feedReceivedBags: 20, feedUsedBags: 2, feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2 },
+    ];
+    const recon = summarizeFeedReconciliation(scopes, issues, records, {
+      todayStr: "2026-12-27",
+      purchasedBags: 600,
+      manualTransferOutBags: 0,
+    });
+    expect(recon.totalIssuedBags).toBe(50);
+    expect(recon.totalConsumedBags).toBe(8);
+    expect(recon.totalTransferredOutBags).toBe(0);
+    expect(recon.remainingInShedsBags).toBe(42);
+    expect(
+      recon.totalIssuedBags -
+        recon.totalConsumedBags -
+        recon.totalTransferredOutBags,
+    ).toBe(recon.remainingInShedsBags);
+    expect(recon.byShed.map((r) => r.remainingBags)).toEqual([20, 6, 16, 0, 0]);
+    expect(recon.allTimeIssuedBags).toBe(200);
+    expect(recon.warehouseBalanceBags).toBe(400);
   });
 });

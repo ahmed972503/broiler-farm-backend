@@ -1295,6 +1295,106 @@ export function summarizeShedFeed(
   };
 }
 
+export interface FeedReconciliationScope {
+  shedId: string;
+  shedName?: string;
+  batchId: string;
+  batchNumber?: string | null;
+  placementDate?: string;
+  chicksPlaced?: number;
+}
+
+/**
+ * THE Feed Stock reconciliation card totals (2026-12-27). Issued /
+ * consumed / remaining are CURRENT-FLOCK scope only: each shed's
+ * current batch through summarizeShedFeed, so old-flock dispatch
+ * (Shed 1's 50+100) never inflates issued and consumed is day+night
+ * shifts. Remaining therefore equals the sum of shed remaining on
+ * Dashboard / shed-feed sheet. Warehouse balance is the one
+ * all-time figure: purchased - every dispatch ever (deduped by
+ * issue id) - manual transfer-out to parties.
+ */
+export function summarizeFeedReconciliation(
+  scopes: FeedReconciliationScope[] = [],
+  issues: any[] = [],
+  records: any[] = [],
+  opts: {
+    todayStr?: string;
+    purchasedBags?: number;
+    manualTransferOutBags?: number;
+  } = {},
+) {
+  const KG_PER_BAG = 50;
+  const byShed = (scopes || []).map((scope) => {
+    const summary = summarizeShedFeed(issues || [], records || [], {
+      batchId: scope.batchId,
+      shedId: scope.shedId,
+      placementDate: scope.placementDate,
+      chicksPlaced: scope.chicksPlaced,
+      todayStr: opts.todayStr,
+    });
+    return {
+      shedId: scope.shedId,
+      shedName: scope.shedName || "Shed",
+      batchId: scope.batchId,
+      batchNumber: scope.batchNumber || null,
+      openingBags: summary.openingBags,
+      issuedBags: summary.issuedBags,
+      issuedKg: roundTo(summary.issuedBags * KG_PER_BAG, 2),
+      receivedBags: summary.inboundBags,
+      workerReceivedBags: summary.receivedBags,
+      consumedBags: summary.usedBags,
+      usedBags: summary.usedBags,
+      consumedKg: roundTo(summary.usedBags * KG_PER_BAG, 2),
+      transferredOutBags: summary.transferredOutBags,
+      remainingBags: summary.remainingBags,
+      remainingKg: roundTo(summary.remainingBags * KG_PER_BAG, 2),
+    };
+  });
+  const sum = (key: string) =>
+    roundTo(
+      byShed.reduce((acc, r: any) => acc + (Number(r[key]) || 0), 0),
+      2,
+    );
+  // All-time issued for the warehouse figure: one dispatch row
+  // counts once, however many queries returned it.
+  const seenIssueIds = new Set<string>();
+  let allTimeIssuedBags = 0;
+  for (const i of issues || []) {
+    if (!i) continue;
+    const issueId = String(i.id || i._id || "").trim();
+    if (issueId) {
+      if (seenIssueIds.has(issueId)) continue;
+      seenIssueIds.add(issueId);
+    }
+    allTimeIssuedBags += Number(i.bags) || 0;
+  }
+  allTimeIssuedBags = roundTo(allTimeIssuedBags, 2);
+  const purchasedBags = roundTo(Number(opts.purchasedBags) || 0, 2);
+  const manualTransferOutBags = roundTo(
+    Number(opts.manualTransferOutBags) || 0,
+    2,
+  );
+  const remainingInShedsBags = sum("remainingBags");
+  return {
+    byShed,
+    totalIssuedBags: sum("issuedBags"),
+    totalIssuedKg: sum("issuedKg"),
+    totalConsumedBags: sum("consumedBags"),
+    totalConsumedKg: sum("consumedKg"),
+    totalTransferredOutBags: sum("transferredOutBags"),
+    remainingInShedsBags,
+    remainingInShedsKg: sum("remainingKg"),
+    purchasedBags,
+    allTimeIssuedBags,
+    manualTransferOutBags,
+    warehouseBalanceBags: roundTo(
+      purchasedBags - allTimeIssuedBags - manualTransferOutBags,
+      2,
+    ),
+  };
+}
+
 export interface FeedStockDay {
   date: string;
   sfOpen: number;
