@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -47,7 +47,12 @@ export default function AdminDailyRecordsScreen() {
   const [culls, setCulls] = useState("0");
   const [notes, setNotes] = useState("");
 
+  // Sequence guard: only the latest load may apply. An earlier
+  // in-flight load resolving after an edit refresh must not put
+  // pre-edit rows/totals back on screen.
+  const loadSeq = useRef(0);
   const loadRecords = async (force = false) => {
+    const seq = ++loadSeq.current;
     try {
       // Flock-scoped like the dashboard: current flock only, so the
       // total here matches dashboard mortality. Old-flock rows are
@@ -58,6 +63,7 @@ export default function AdminDailyRecordsScreen() {
       const res: any = await apiFetch("/api/daily-records?scope=current", {
         forceRefresh: force,
       });
+      if (seq !== loadSeq.current) return;
       if (res.success && Array.isArray(res.data)) {
         setRecords(res.data);
         setExcludedCount(Number(res.excludedCount) || 0);
@@ -65,9 +71,49 @@ export default function AdminDailyRecordsScreen() {
     } catch (err) {
       console.warn("Failed to load daily records:", err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === loadSeq.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
+  };
+
+  // Edit/delete: totals recompute optimistically from the change
+  // immediately, then server truth replaces the list (forceRefresh,
+  // awaited). Totals are derived from `records`, so the optimistic
+  // row update moves them in the same render — no stale totals
+  // while the refresh is in flight.
+  const handleChanged = async (change?: {
+    type: "update" | "delete";
+    id: string;
+    payload?: any;
+  }) => {
+    if (change?.type === "delete") {
+      setRecords((prev) =>
+        prev.filter((r) => String(r._id || r.id || "") !== change.id),
+      );
+    } else if (change?.type === "update" && change.payload) {
+      const p = change.payload;
+      setRecords((prev) =>
+        prev.map((r) =>
+          String(r._id || r.id || "") === change.id
+            ? {
+                ...r,
+                feedUsedDayShiftBags: p.feedUsedDayShiftBags,
+                feedUsedNightShiftBags: p.feedUsedNightShiftBags,
+                feedUsedBags: p.feedUsedBags,
+                feedUsedKg: p.feedUsedBags * 50,
+                mortalityDayShift: p.mortalityDayShift,
+                mortalityNightShift: p.mortalityNightShift,
+                mortalityCount: p.mortalityCount,
+                mortality24h: p.mortalityCount,
+                culls: p.culls,
+              }
+            : r,
+        ),
+      );
+    }
+    await loadRecords(true);
   };
 
   useEffect(() => {
@@ -368,7 +414,7 @@ export default function AdminDailyRecordsScreen() {
                         <DailyRecordActions
                           record={record}
                           tx={tx}
-                          onChanged={() => loadRecords(true)}
+                          onChanged={handleChanged}
                         />
                       </View>
                     </View>

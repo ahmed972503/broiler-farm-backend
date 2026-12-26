@@ -20,8 +20,14 @@ import { Button, FormModal, Input } from "../ui";
 export interface DailyRecordActionsProps {
   record: any;
   tx: (en: string, ur: string) => string;
-  /** Reload the list after a successful/queued edit or delete. */
-  onChanged?: () => void | Promise<void>;
+  /** Reload the list after a successful/queued edit or delete.
+   *  Receives the change so the list can update totals optimistically
+   *  before the server refresh returns. */
+  onChanged?: (change?: {
+    type: "update" | "delete";
+    id: string;
+    payload?: any;
+  }) => void | Promise<void>;
   variant?: "icons" | "buttons";
 }
 
@@ -178,7 +184,7 @@ export function DailyRecordActions({
           `${dateKey} ki entry update ho gayi${syncState === "synced" ? "." : " — sync pending hai."}`,
         ),
       });
-      await onChanged?.();
+      await onChanged?.({ type: "update", id: recordId, payload });
     } catch (e: any) {
       showToast({
         type: "error",
@@ -220,7 +226,7 @@ export function DailyRecordActions({
           `${dateKey} ki entry delete ho gayi${syncState === "synced" ? "." : " — sync pending hai."}`,
         ),
       });
-      await onChanged?.();
+      await onChanged?.({ type: "delete", id: recordId });
     } catch (e: any) {
       showToast({
         type: "error",

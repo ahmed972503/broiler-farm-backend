@@ -42,6 +42,11 @@ function cachedGetResult<T>(cached: CacheEntry): {
 
 const memoryCache = new Map<string, CacheEntry>();
 const cacheSubscribers = new Map<string, Set<(data: any) => void>>();
+// Incremented on every mutation invalidation. A background SWR GET
+// started BEFORE an edit must never write its pre-edit payload back
+// into cache after the edit landed — that resurrected stale totals
+// on Daily Records after a successful edit.
+let cacheEpoch = 0;
 const CACHE_STORAGE_PREFIX = "@broiler_cache_swr_";
 const DEFAULT_STALE_TIME_MS = 45 * 1000; // 45 seconds fresh time
 
@@ -127,6 +132,7 @@ export function setCachedApiData(
 }
 
 export function invalidateApiCache(pattern?: string | RegExp) {
+  cacheEpoch += 1;
   if (!pattern) {
     memoryCache.clear();
     return;
@@ -470,9 +476,13 @@ export async function apiFetch<T = any>(
         return cachedGetResult<T>(cached);
       }
 
-      // Stale-While-Revalidate: Trigger silent background update
+      // Stale-While-Revalidate: Trigger silent background update.
+      // Epoch guard: if a mutation invalidated cache while this GET
+      // was in flight, its payload predates the edit — drop it.
+      const epochAtStart = cacheEpoch;
       executeNetworkFetch<T>(netPath, options, headers)
         .then((freshRes) => {
+          if (epochAtStart !== cacheEpoch) return;
           if (freshRes.success && freshRes.data !== undefined) {
             setCachedApiData(
               normPath,
@@ -499,6 +509,7 @@ export async function apiFetch<T = any>(
   }
 
   // 2. Network Fetch if not in cache or if a mutation
+  const epochAtStart = cacheEpoch;
   try {
     const res = await executeNetworkFetch<T>(netPath, options, headers);
 
@@ -507,6 +518,10 @@ export async function apiFetch<T = any>(
     // sales lots in the persistent cache, resurrecting them on screen.
     if (res.success && (isGet ? res.data !== undefined : true)) {
       if (isGet) {
+        // A mutation landed while this GET was in flight: payload may
+        // predate it, so do not cache (caller still gets the response
+        // and its own sequence guard decides whether to apply it).
+        if (epochAtStart !== cacheEpoch) return res;
         // Cache successful GET results, including sibling totals.
         setCachedApiData(
           normPath,
