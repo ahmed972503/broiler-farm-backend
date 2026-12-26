@@ -14,7 +14,18 @@ export async function loadFlockDailyRecords(
   shedId: string,
   window: FlockRecordWindow,
 ): Promise<{ records: any[]; fromServer: boolean }> {
-  const pending = await OfflineStore.getQueue().catch(() => []);
+  const pending = await OfflineStore.getQueue().catch((err: any) => {
+    // Queue read error != empty: surface it on the sync banner
+    // instead of silently showing server-only rows as complete.
+    try {
+      const { useSyncStore } = require("../store/useSyncStore");
+      useSyncStore.setState({
+        queueError: err?.message || "Sync queue parhi nahi ja saki",
+        syncError: err?.message || "Sync queue parhi nahi ja saki",
+      });
+    } catch {}
+    return [];
+  });
   try {
     const res = await apiFetch(
       `/api/daily-records?shedId=${encodeURIComponent(shedId)}`,

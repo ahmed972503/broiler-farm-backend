@@ -131,12 +131,11 @@ export function useEditHandlers({
     const entryDate = toDateKey(editFeedTarget.date);
 
     let reloadAfter = false;
+    let editQueued = false;
     if (serverSync) {
-      // Full payload (both sections): the update schema fills defaults
-      // for omitted fields, so omitting chooza values would zero them.
-      const sameDayChooza = choozaLog.find(
-        (c) => toDateKey(c.date) === entryDate,
-      );
+      // Section-only payload: counterpart (chooza) fields are NOT
+      // sent, so a counterpart absent from the local log can never
+      // be zeroed on the server. Backend merges by entrySection.
       const result = await pushDailyRecordUpdate(serverSync, editFeedTarget.id, {
         date: entryDate,
         entrySection: "feed",
@@ -148,21 +147,17 @@ export function useEditHandlers({
         feedTransferredOutBags: Number(editFeedTarget.transferredOutBags) || 0,
         closingFeedStockBags: remainingBags,
         feedRemarks: editFeedRemarks.trim() || "-",
-        mortalityDayShift: Number(sameDayChooza?.mortDay) || 0,
-        mortalityNightShift: Number(sameDayChooza?.mortNight) || 0,
-        mortalityCount: Number(sameDayChooza?.totalMort24h) || 0,
-        culls: Number(sameDayChooza?.culls) || 0,
-        openingBirds: Number(sameDayChooza?.chicksPlaced) || undefined,
       });
       if (!result.ok) {
         showToast({
           type: "error",
           title: tx("Update Failed", "Update Nahi Hua"),
-          message: result.error,
+          message: (result as any).error,
         });
         return;
       }
       reloadAfter = !result.queued;
+      editQueued = result.queued;
     }
 
     const updated = feedLog.map((item) =>
@@ -192,8 +187,8 @@ export function useEditHandlers({
       type: "success",
       title: tx("Record Updated!", "Record Update Ho Gaya!"),
       message: tx(
-        "Feed record updated successfully.",
-        "Feed ka record kamyabi se update ho gaya hai."
+        editQueued ? "Feed record phone mein update — sync pending hai." : "Feed record updated successfully.",
+        editQueued ? "Feed record phone mein update — sync pending hai." : "Feed ka record kamyabi se update ho gaya hai."
       ),
     });
   };
@@ -223,10 +218,8 @@ export function useEditHandlers({
     const cullsNum = parseInt(editChoozaCulls, 10) || 0;
 
     let reloadAfter = false;
+    let editQueued = false;
     if (serverSync) {
-      const sameDayFeed = feedLog.find(
-        (f) => toDateKey(f.date) === entryDate,
-      );
       const result = await pushDailyRecordUpdate(serverSync, editChoozaTarget.id, {
         date: entryDate,
         entrySection: "chooza",
@@ -236,23 +229,17 @@ export function useEditHandlers({
         culls: cullsNum,
         openingBirds: chicksPlaced,
         deathReason: editChoozaReason.trim() || "Normal",
-        openingFeedStockBags: Number(sameDayFeed?.sfOpen) || 0,
-        feedUsedDayShiftBags: Number(sameDayFeed?.feedDay) || 0,
-        feedUsedNightShiftBags: Number(sameDayFeed?.feedNight) || 0,
-        feedUsedBags: Number(sameDayFeed?.usedBags) || 0,
-        feedReceivedBags: Number(sameDayFeed?.receivedBags) || 0,
-        feedTransferredOutBags: Number(sameDayFeed?.transferredOutBags) || 0,
-        closingFeedStockBags: Number(sameDayFeed?.remainingBags) || 0,
       });
       if (!result.ok) {
         showToast({
           type: "error",
           title: tx("Update Failed", "Update Nahi Hua"),
-          message: result.error,
+          message: (result as any).error,
         });
         return;
       }
       reloadAfter = !result.queued;
+      editQueued = result.queued;
     }
 
     const updated = choozaLog.map((item) =>
@@ -281,8 +268,8 @@ export function useEditHandlers({
       type: "success",
       title: tx("Record Updated!", "Record Update Ho Gaya!"),
       message: tx(
-        "Chick record updated successfully.",
-        "Chooza ka record kamyabi se update ho gaya hai."
+        editQueued ? "Chooza record phone mein update — sync pending hai." : "Chick record updated successfully.",
+        editQueued ? "Chooza record phone mein update — sync pending hai." : "Chooza ka record kamyabi se update ho gaya hai."
       ),
     });
   };

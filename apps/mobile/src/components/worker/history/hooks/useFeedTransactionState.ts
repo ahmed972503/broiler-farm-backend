@@ -73,7 +73,7 @@ function formatShortFeedDate(rawDate?: string): string {
 
 export function useFeedTransactionState({
   isShed1 = true,
-  assignedShedId = "shed_001",
+  assignedShedId = "",
   token = null,
 }: UseFeedTransactionStateProps) {
   const STORAGE_KEY_FEED_IN = `@broiler_farm_feed_in_${assignedShedId}`;

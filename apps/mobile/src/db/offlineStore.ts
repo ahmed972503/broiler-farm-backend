@@ -32,6 +32,203 @@ const WEB_QUEUE_KEY = "@broiler_offline_sync_queue_v1";
 const WEB_CACHE_KEY = "@broiler_offline_entity_cache_v1";
 const WEB_CONFLICT_KEY = "@broiler_offline_conflict_log_v1";
 
+
+const WEB_QUEUE_CORRUPT_KEY = "@broiler_offline_sync_queue_v1_corrupt";
+
+/**
+ * Serializes every queue read-modify-write. Without this, an enqueue
+ * (chooza save) interleaved with sync-completion removal (feed) wrote
+ * a stale whole-array snapshot and silently wiped the new mutation.
+ */
+let queueLock: Promise<unknown> = Promise.resolve();
+export function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queueLock.then(fn, fn);
+  queueLock = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+type QueueItem = SyncItem & { createdAt: number };
+
+function dateKeyOf(payload: any): string {
+  return String(payload?.date || "").slice(0, 10);
+}
+function entityOf(item: any): string {
+  return String(item?.entityType || "").toUpperCase();
+}
+function actionOf(item: any): string {
+  return String(item?.action || "").toUpperCase();
+}
+function payloadIds(payload: any): string[] {
+  return [payload?.id, payload?._id, payload?.serverId, payload?.taskId]
+    .filter(Boolean)
+    .map(String);
+}
+/** Same daily row: same calendar date and compatible shed. */
+function sameDailyRow(a: any, b: any): boolean {
+  if (!dateKeyOf(a) || dateKeyOf(a) !== dateKeyOf(b)) return false;
+  const sa = a?.shedId ? String(a.shedId) : "";
+  const sb = b?.shedId ? String(b.shedId) : "";
+  return !sa || !sb || sa === sb;
+}
+function zeroDailySection(payload: any, section: string): any {
+  const next = { ...payload };
+  if (section === "feed") {
+    next.feedUsedDayShiftBags = 0;
+    next.feedUsedNightShiftBags = 0;
+    next.feedUsedBags = 0;
+    next.feedReceivedBags = 0;
+    next.feedTransferredOutBags = 0;
+  } else if (section === "chooza") {
+    next.mortalityDayShift = 0;
+    next.mortalityNightShift = 0;
+    next.mortalityCount = 0;
+    next.mortality24h = 0;
+    next.culls = 0;
+  }
+  return next;
+}
+
+/**
+ * Queue compaction, applied inside the mutex before persisting:
+ * - same clientMutationId: replace payload (an edit is never dropped)
+ * - DAILY_RECORD CREATE/UPDATE for a section already pending: replace
+ *   that pending payload instead of stacking stale partials FIFO
+ * - UPDATE over a pending CREATE of the same entity: merge into CREATE
+ * - DELETE cancels pending CREATE/UPDATE it supersedes (whole daily
+ *   delete cancels the day; section delete cancels that section and
+ *   zeroes it inside a pending full-day payload, keeping the other
+ *   section; non-daily delete cancels a pending create of that id and
+ *   is itself dropped when the row only ever existed locally)
+ * Returns the queue to persist and whether `item` itself is queued.
+ */
+export function compactQueue(
+  queue: QueueItem[],
+  item: QueueItem,
+): { queue: QueueItem[]; queued: boolean; result: QueueItem } {
+  const sameId = queue.findIndex(
+    (q) => q.clientMutationId === item.clientMutationId,
+  );
+  if (sameId >= 0) {
+    const existing = queue[sameId];
+    const replaced = {
+      ...existing,
+      entityType: item.entityType,
+      // UPDATE over a pending CREATE stays a CREATE with merged
+      // payload (server has never seen the row; an UPDATE against a
+      // local id would error forever).
+      action:
+        actionOf(existing) === "CREATE" && actionOf(item) === "UPDATE"
+          ? existing.action
+          : item.action,
+      payload:
+        actionOf(existing) === "CREATE" && actionOf(item) === "UPDATE"
+          ? { ...existing.payload, ...item.payload }
+          : item.payload,
+      clientTimestamp: item.clientTimestamp,
+    };
+    const next = [...queue];
+    next[sameId] = replaced;
+    return { queue: next, queued: true, result: replaced };
+  }
+
+  const entity = entityOf(item);
+  const action = actionOf(item);
+
+  if (action === "DELETE") {
+    let cancelledCreate = false;
+    const section = item.payload?.entrySection;
+    const targetIds = payloadIds(item.payload);
+    const next: QueueItem[] = [];
+    for (const q of queue) {
+      if (entityOf(q) !== entity || actionOf(q) === "DELETE") {
+        next.push(q);
+        continue;
+      }
+      if (entity === "DAILY_RECORD") {
+        if (!sameDailyRow(q.payload, item.payload)) {
+          next.push(q);
+          continue;
+        }
+        const qSection = q.payload?.entrySection;
+        if (!section) {
+          if (actionOf(q) === "CREATE") cancelledCreate = true;
+          continue; // whole-day delete supersedes the day
+        }
+        if (qSection === section) {
+          if (actionOf(q) === "CREATE") cancelledCreate = true;
+          continue;
+        }
+        if (!qSection) {
+          // Pending full-day payload: zero only the deleted section.
+          next.push({ ...q, payload: zeroDailySection(q.payload, section) });
+          continue;
+        }
+        next.push(q);
+        continue;
+      }
+      const qIds = [...payloadIds(q.payload), q.clientMutationId];
+      if (targetIds.some((id) => qIds.includes(id))) {
+        if (actionOf(q) === "CREATE") cancelledCreate = true;
+        continue;
+      }
+      next.push(q);
+    }
+    // A row that only existed as a pending local create needs no
+    // server DELETE (it would resolve against some other row).
+    const hasServerId = Boolean(
+      item.payload?.serverId ||
+        (targetIds[0] &&
+          !/^(exp|f|c|in|out|sample)-/.test(targetIds[0]) &&
+          !targetIds[0].startsWith("daily_")),
+    );
+    if (cancelledCreate && !hasServerId && entity !== "DAILY_RECORD") {
+      return { queue: next, queued: false, result: item };
+    }
+    next.push(item);
+    return { queue: next, queued: true, result: item };
+  }
+
+  // CREATE/UPDATE: replace/merge into an equivalent pending item.
+  const matchIdx = queue.findIndex((q) => {
+    if (entityOf(q) !== entity || actionOf(q) === "DELETE") return false;
+    if (entity === "DAILY_RECORD") {
+      return (
+        sameDailyRow(q.payload, item.payload) &&
+        (q.payload?.entrySection || "") ===
+          (item.payload?.entrySection || "")
+      );
+    }
+    if (action === "UPDATE" && actionOf(q) === "CREATE") {
+      const qIds = [...payloadIds(q.payload), q.clientMutationId];
+      return payloadIds(item.payload).some((id) => qIds.includes(id));
+    }
+    return false;
+  });
+  if (matchIdx >= 0) {
+    const existing = queue[matchIdx];
+    const merged: QueueItem = {
+      ...existing,
+      // A pending CREATE stays a CREATE (server has never seen it);
+      // its payload becomes the newest values.
+      action:
+        actionOf(existing) === "CREATE" ? existing.action : item.action,
+      payload:
+        actionOf(existing) === "CREATE" && action === "UPDATE"
+          ? { ...existing.payload, ...item.payload }
+          : item.payload,
+      clientTimestamp: item.clientTimestamp,
+    };
+    const next = [...queue];
+    next[matchIdx] = merged;
+    return { queue: next, queued: true, result: merged };
+  }
+
+  return { queue: [...queue, item], queued: true, result: item };
+}
+
 type WebCacheRow = {
   key: string;
   entityType: string;
@@ -51,17 +248,33 @@ function shouldUseWebStore(): boolean {
   return useWebStore;
 }
 
-async function readWebQueue(): Promise<
-  Array<SyncItem & { createdAt: number }>
-> {
+async function readWebQueue(): Promise<QueueItem[]> {
+  const raw = await AsyncStorage.getItem(WEB_QUEUE_KEY);
+  if (!raw) return [];
+  let parsed: any;
   try {
-    const raw = await AsyncStorage.getItem(WEB_QUEUE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    parsed = JSON.parse(raw);
   } catch {
-    return [];
+    // Corrupt queue is NOT an empty queue: preserve the raw payload
+    // under a quarantine key and surface the error. Returning []
+    // here made the banner show "synced" and let the next enqueue
+    // overwrite every stranded mutation.
+    try {
+      const existing = await AsyncStorage.getItem(WEB_QUEUE_CORRUPT_KEY);
+      if (!existing) await AsyncStorage.setItem(WEB_QUEUE_CORRUPT_KEY, raw);
+    } catch {
+      // quarantine is best-effort; the original key stays untouched
+    }
+    throw new Error(
+      "Sync queue data kharab hai — entry mehfooz hai, sync nahi hua",
+    );
   }
+  if (!Array.isArray(parsed)) {
+    throw new Error(
+      "Sync queue data kharab hai — entry mehfooz hai, sync nahi hua",
+    );
+  }
+  return parsed;
 }
 
 async function writeWebQueue(
@@ -105,6 +318,7 @@ export class OfflineStore {
   static __resetForTests(): void {
     useWebStore = null;
     dbInstance = null;
+    queueLock = Promise.resolve();
   }
 
   /**
@@ -172,20 +386,23 @@ export class OfflineStore {
     return dbInstance;
   }
 
-  /**
-   * Retrieves all currently pending sync mutations in FIFO sequence
-   */
-  static async getQueue(): Promise<SyncItem[]> {
+
+  private static bumpPendingCount(): void {
     try {
-      if (shouldUseWebStore()) {
-        const rows = await readWebQueue();
-        return rows
-          .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-          .map(({ createdAt: _c, ...item }) => item);
-      }
+      const { useSyncStore } = require("../store/useSyncStore");
+      useSyncStore.getState().refreshPendingCount?.().catch?.(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Raw queue read. Throws on storage/parse error — never fakes empty. */
+  private static async readQueueRaw(): Promise<QueueItem[]> {
+    try {
+      if (shouldUseWebStore()) return await readWebQueue();
       const db = await this.getDb();
       const rows = await db.getAllAsync(
-        "SELECT clientMutationId, entityType, action, payload, clientTimestamp FROM sync_queue ORDER BY createdAt ASC",
+        "SELECT clientMutationId, entityType, action, payload, clientTimestamp, createdAt FROM sync_queue ORDER BY createdAt ASC",
       );
       return rows.map((r: any) => ({
         clientMutationId: r.clientMutationId,
@@ -194,18 +411,63 @@ export class OfflineStore {
         payload:
           typeof r.payload === "string" ? JSON.parse(r.payload) : r.payload,
         clientTimestamp: r.clientTimestamp,
+        createdAt: Number(r.createdAt) || 0,
       }));
     } catch (err: any) {
       if (String(err?.message || err).includes("WEB_OFFLINE_STORE")) {
         useWebStore = true;
-        const rows = await readWebQueue();
-        return rows
-          .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-          .map(({ createdAt: _c, ...item }) => item);
+        return await readWebQueue();
       }
-      console.warn("Error reading sync queue", err);
-      return [];
+      throw err;
     }
+  }
+
+  private static async writeQueueRaw(items: QueueItem[]): Promise<void> {
+    try {
+      if (shouldUseWebStore()) {
+        await writeWebQueue(items);
+        return;
+      }
+      const db = await this.getDb();
+      const rewrite = async () => {
+        await db.runAsync("DELETE FROM sync_queue");
+        for (const item of items) {
+          await db.runAsync(
+            "INSERT INTO sync_queue (clientMutationId, entityType, action, payload, clientTimestamp, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
+            item.clientMutationId,
+            item.entityType,
+            item.action,
+            JSON.stringify(item.payload),
+            item.clientTimestamp,
+            item.createdAt || Date.now(),
+          );
+        }
+      };
+      if (typeof db.withTransactionAsync === "function") {
+        await db.withTransactionAsync(rewrite);
+      } else {
+        await rewrite();
+      }
+    } catch (err: any) {
+      if (String(err?.message || err).includes("WEB_OFFLINE_STORE")) {
+        useWebStore = true;
+        await writeWebQueue(items);
+        return;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Retrieves all currently pending sync mutations in FIFO sequence
+   */
+  static async getQueue(): Promise<SyncItem[]> {
+    return withQueueLock(async () => {
+      const rows = await this.readQueueRaw();
+      return rows
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+        .map(({ createdAt: _c, ...item }) => item as SyncItem);
+    });
   }
 
   /**
@@ -218,92 +480,52 @@ export class OfflineStore {
     customMutationId?: string,
   ): Promise<SyncItem> {
     const clientMutationId = customMutationId || generateUUID();
-    const clientTimestamp = new Date().toISOString();
-    const createdAt = Date.now();
-    const item: SyncItem & { createdAt: number } = {
+    const item: QueueItem = {
       clientMutationId,
       entityType,
       action,
       payload,
-      clientTimestamp,
-      createdAt,
+      clientTimestamp: new Date().toISOString(),
+      createdAt: Date.now(),
     };
+    // Whole read-modify-write under the mutex: a concurrent sync
+    // removal or second save can no longer wipe this mutation.
+    // Enqueue errors propagate — callers must not toast success.
+    const result = await withQueueLock(async () => {
+      const queue = await this.readQueueRaw();
+      const compacted = compactQueue(queue, item);
+      await this.writeQueueRaw(compacted.queue);
+      return compacted.result;
+    });
+    await this.updateLocalEntityCache(entityType, payload);
+    this.bumpPendingCount();
+    const { createdAt: _c, ...rest } = result;
+    return rest as SyncItem;
+  }
 
-    const bumpPendingCount = () => {
-      try {
-        // Lazy import avoids circular init with useSyncStore
-        const { useSyncStore } = require("../store/useSyncStore");
-        useSyncStore.getState().refreshPendingCount?.().catch?.(() => {});
-      } catch {
-        // ignore
-      }
-    };
-
-    const enqueueWeb = async () => {
-      const queue = await readWebQueue();
-      if (queue.some((q) => q.clientMutationId === clientMutationId)) {
-        const existing = queue.find(
-          (q) => q.clientMutationId === clientMutationId,
-        )!;
-        const { createdAt: _c, ...rest } = existing;
-        return rest as SyncItem;
-      }
-      queue.push(item);
-      await writeWebQueue(queue);
-      await this.updateLocalEntityCache(entityType, payload);
-      bumpPendingCount();
-      const { createdAt: _c, ...rest } = item;
-      return rest as SyncItem;
-    };
-
-    try {
-      if (shouldUseWebStore()) {
-        return await enqueueWeb();
-      }
-      const db = await this.getDb();
-
-      const existing = await db.getFirstAsync(
-        "SELECT clientMutationId FROM sync_queue WHERE clientMutationId = ?",
-        clientMutationId,
-      );
-      if (existing) {
-        return {
-          clientMutationId,
-          entityType,
-          action,
-          payload,
-          clientTimestamp,
-        };
-      }
-
-      const payloadJson = JSON.stringify(payload);
-      await db.runAsync(
-        "INSERT INTO sync_queue (clientMutationId, entityType, action, payload, clientTimestamp, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
-        clientMutationId,
-        entityType,
-        action,
-        payloadJson,
-        clientTimestamp,
-        createdAt,
-      );
-
-      await this.updateLocalEntityCache(entityType, payload);
-      bumpPendingCount();
-
-      return {
-        clientMutationId,
-        entityType,
-        action,
-        payload,
-        clientTimestamp,
-      };
-    } catch (err: any) {
-      if (String(err?.message || err).includes("WEB_OFFLINE_STORE")) {
-        useWebStore = true;
-        return await enqueueWeb();
-      }
-      throw err;
-    }
+  /**
+   * Cancel pending mutations for an entity id (e.g. expense delete
+   * cancelling its still-queued CREATE so it cannot resurrect).
+   * Returns how many were removed.
+   */
+  static async cancelPendingMutations(
+    entityType: string,
+    ids: string[],
+  ): Promise<number> {
+    const wanted = new Set(ids.filter(Boolean).map(String));
+    if (wanted.size === 0) return 0;
+    const removed = await withQueueLock(async () => {
+      const queue = await this.readQueueRaw();
+      const next = queue.filter((q) => {
+        if (entityOf(q) !== entityType.toUpperCase()) return true;
+        const qIds = [...payloadIds(q.payload), q.clientMutationId];
+        return !qIds.some((id) => wanted.has(id));
+      });
+      if (next.length !== queue.length) await this.writeQueueRaw(next);
+      return queue.length - next.length;
+    });
+    if (removed > 0) this.bumpPendingCount();
+    return removed;
   }
 
   /**
@@ -311,32 +533,15 @@ export class OfflineStore {
    */
   static async removeProcessedMutations(mutationIds: string[]): Promise<void> {
     if (!mutationIds || mutationIds.length === 0) return;
-    try {
-      if (shouldUseWebStore()) {
-        const queue = await readWebQueue();
-        const next = queue.filter(
-          (q) => !mutationIds.includes(q.clientMutationId),
-        );
-        await writeWebQueue(next);
-        return;
-      }
-      const db = await this.getDb();
-      for (const id of mutationIds) {
-        await db.runAsync(
-          "DELETE FROM sync_queue WHERE clientMutationId = ?",
-          id,
-        );
-      }
-    } catch (err: any) {
-      if (String(err?.message || err).includes("WEB_OFFLINE_STORE")) {
-        useWebStore = true;
-        const queue = await readWebQueue();
-        const next = queue.filter(
-          (q) => !mutationIds.includes(q.clientMutationId),
-        );
-        await writeWebQueue(next);
-      }
-    }
+    const ids = new Set(mutationIds);
+    // Re-read inside the mutex: mutations enqueued while sync was
+    // running survive the removal write.
+    await withQueueLock(async () => {
+      const queue = await this.readQueueRaw();
+      const next = queue.filter((q) => !ids.has(q.clientMutationId));
+      if (next.length !== queue.length) await this.writeQueueRaw(next);
+    });
+    this.bumpPendingCount();
   }
 
   /**
@@ -449,12 +654,27 @@ export class OfflineStore {
 
       if (shouldUseWebStore()) {
         const rows = await readWebCache();
+        // Merge fields: a feed partial must not evict chooza fields
+        // cached for the same daily row (and vice versa).
+        const prior = rows.find((r) => r.key === key);
+        let mergedData = dataJson;
+        if (prior) {
+          try {
+            mergedData = JSON.stringify({
+              ...JSON.parse(prior.data),
+              ...payload,
+              isOffline,
+            });
+          } catch {
+            mergedData = dataJson;
+          }
+        }
         const next = rows.filter((r) => r.key !== key);
         next.unshift({
           key,
           entityType,
           entityId: String(entityId),
-          data: dataJson,
+          data: mergedData,
           clientUpdatedAt,
           isOffline: isOffline ? 1 : 0,
         });
@@ -463,12 +683,28 @@ export class OfflineStore {
       }
 
       const db = await this.getDb();
+      let mergedData = dataJson;
+      try {
+        const prior = await db.getFirstAsync(
+          "SELECT data FROM entity_cache WHERE key = ?",
+          key,
+        );
+        if (prior?.data) {
+          mergedData = JSON.stringify({
+            ...JSON.parse(prior.data),
+            ...payload,
+            isOffline,
+          });
+        }
+      } catch {
+        mergedData = dataJson;
+      }
       await db.runAsync(
         "INSERT OR REPLACE INTO entity_cache (key, entityType, entityId, data, clientUpdatedAt, isOffline) VALUES (?, ?, ?, ?, ?, ?)",
         key,
         entityType,
         String(entityId),
-        dataJson,
+        mergedData,
         clientUpdatedAt,
         isOffline ? 1 : 0,
       );
@@ -506,6 +742,7 @@ export class OfflineStore {
    * Clears the entire queue and cache
    */
   static async clearAll(): Promise<void> {
+    return withQueueLock(async () => {
     const clearWeb = async () => {
       await AsyncStorage.multiRemove([
         WEB_QUEUE_KEY,
@@ -530,5 +767,6 @@ export class OfflineStore {
       }
       console.error("Clear offline store error", err);
     }
+    });
   }
 }

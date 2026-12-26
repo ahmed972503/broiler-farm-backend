@@ -25,7 +25,7 @@ import { useTranslation } from "react-i18next";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
-import { useSyncStore } from "../../src/store/useSyncStore";
+import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
 import {
   flockDayFromPlacement,
@@ -422,16 +422,19 @@ export default function WorkerWeightScreen() {
 
     await persistFlocks(updated);
 
-    // Queue server sync (WEIGHT_RECORD) — local AsyncStorage remains archive
+    // Queue server sync (WEIGHT_RECORD) — enqueue failure is a save
+    // failure, never a success toast. Deterministic id replaces the
+    // queued payload on re-save (sampleSize/notes edits included).
+    let weightSyncState: "synced" | "pending";
     try {
       const { shedId } = resolveWorkerShed(user);
       const dateISO = getTodayISO();
-      await OfflineStore.enqueueMutation(
+      const queued = await OfflineStore.enqueueMutation(
         "WEIGHT_RECORD",
         "CREATE",
         {
           batchId: selectedFlock.id,
-          shedId: shedId || user?.assignedShedId,
+          shedId: shedId || undefined,
           date: dateISO,
           ageInDays: age,
           sampleSize: size,
@@ -441,15 +444,23 @@ export default function WorkerWeightScreen() {
           notes: notes.trim() || undefined,
           id: newSample.id,
         },
-        `weight_${selectedFlock.id}_${dateISO}_${age}_${weight}`,
+        `weight_${selectedFlock.id}_${dateISO}_${age}`,
       );
-      if (token && user?.id) {
-        syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
-          console.warn("Weight sync background error", e),
-        );
-      }
-    } catch (e) {
-      console.warn("Weight offline enqueue failed", e);
+      weightSyncState = await syncAndConfirm(
+        syncWithServer,
+        API_BASE_URL,
+        token,
+        user?.id,
+        queued.clientMutationId,
+      );
+    } catch (e: any) {
+      setSubmitting(false);
+      showToast({
+        type: "error",
+        title: tx("Save Failed", "Save Nahi Hua"),
+        message: e?.message || tx("Weight entry queue mein save nahi hui.", "Weight entry queue mein save nahi hui."),
+      });
+      return;
     }
 
     setSubmitting(false);
@@ -457,11 +468,11 @@ export default function WorkerWeightScreen() {
     setNotes("");
 
     showToast({
-      type: "success",
+      type: weightSyncState === "synced" ? "success" : "warning",
       title: tx("Sample Weight Saved!", "Sample Wazan Mehfooz!"),
       message: tx(
-        `${weight}g sample recorded for ${selectedFlock.flockNumber} (Day ${age}).`,
-        `${selectedFlock.flockNumber} ke Din ${age} ka sample wazan ${weight}g mehfooz ho gaya.`
+        `${weight}g sample recorded for ${selectedFlock.flockNumber} (Day ${age}).${weightSyncState === "synced" ? " Server par sync ho gaya." : " Sync pending hai."}`,
+        `${selectedFlock.flockNumber} ke Din ${age} ka sample wazan ${weight}g mehfooz ho gaya.${weightSyncState === "synced" ? " Server par sync ho gaya." : " Sync pending hai."}`
       ),
     });
   };

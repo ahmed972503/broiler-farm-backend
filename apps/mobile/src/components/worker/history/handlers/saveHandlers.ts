@@ -2,6 +2,8 @@ import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { invalidateApiCache } from "../../../../api/client";
 import { showDialog } from "../../../ui/AppDialog";
+import { isRealShedId } from "../../../../utils/shedHelper";
+import { syncAndConfirm } from "../../../../store/useSyncStore";
 
 export interface UseSaveHandlersProps {
   feedState: any;
@@ -27,7 +29,7 @@ export function useSaveHandlers({
   API_BASE_URL,
   OfflineStore,
   syncWithServer,
-  assignedShedId = "shed_001",
+  assignedShedId = "",
   isShed1 = true,
 }: UseSaveHandlersProps) {
   // Save Feed Transaction (Stock IN or Stock OUT)
@@ -82,7 +84,12 @@ export function useSaveHandlers({
         await AsyncStorage.setItem(feedState.STORAGE_KEY_CLOSING_STOCK, `${newStock}`);
       }
 
-      await OfflineStore.enqueueMutation("FEED_TRANSFER", "CREATE", {
+      if (!isRealShedId(assignedShedId)) {
+        throw new Error(
+          "Shed load nahi hua — entry save nahi hui, dobara try karein",
+        );
+      }
+      const queuedTransfer = await OfflineStore.enqueueMutation("FEED_TRANSFER", "CREATE", {
         type: feedState.transType === "in" ? "transfer_in" : "transfer_out",
         partyName: feedState.partyName.trim(),
         feedType: "feed",
@@ -96,18 +103,20 @@ export function useSaveHandlers({
         shedId: assignedShedId,
       });
 
-      if (token && user) {
-        syncWithServer(API_BASE_URL, token, user.id).catch((e: any) =>
-          console.warn(e),
-        );
-      }
+      const transferSyncState = await syncAndConfirm(
+        syncWithServer,
+        API_BASE_URL,
+        token,
+        user?.id,
+        queuedTransfer.clientMutationId,
+      );
 
       showToast({
-        type: "success",
+        type: transferSyncState === "synced" ? "success" : "warning",
         title: tx("Feed Transaction Saved!", "Feed Transaction Mehfooz!"),
         message: tx(
-          `${numBags} bags recorded in ${feedState.transType === "in" ? "Feed In" : "Feed Out"}.`,
-          `${numBags} borian ${feedState.transType === "in" ? "Aamad" : "Rawangi"} mein darj ho gayi hain.`
+          `${numBags} bags recorded in ${feedState.transType === "in" ? "Feed In" : "Feed Out"}.${transferSyncState === "synced" ? " Server par sync ho gaya." : " Sync pending hai."}`,
+          `${numBags} borian ${feedState.transType === "in" ? "Aamad" : "Rawangi"} mein darj ho gayi hain.${transferSyncState === "synced" ? " Server par sync ho gaya." : " Sync pending hai."}`
         ),
       });
 

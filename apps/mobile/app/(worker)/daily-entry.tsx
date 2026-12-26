@@ -17,7 +17,7 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Input, Card, Badge, showToast, FormModal } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
-import { useSyncStore } from "../../src/store/useSyncStore";
+import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
 import {
   bagsToKg,
   calculateBirdsRemaining,
@@ -30,7 +30,7 @@ import {
 import type { FlockRecordWindow } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { MORTALITY_REASONS } from "./today";
-import { resolveWorkerShed } from "../../src/utils/shedHelper";
+import { resolveWorkerShed, isRealBatchId, isRealShedId } from "../../src/utils/shedHelper";
 import {
   WORKER_FEED_TYPE_SELECTOR_ENABLED,
   WORKER_STOCK_INOUT_ENABLED,
@@ -483,7 +483,7 @@ export default function DailyEntryScreen() {
             );
           }
         } catch {
-          setBatchId("active-batch-offline");
+          /* batch unknown offline: omit it, server resolves current flock */
         }
       }
     };
@@ -639,8 +639,14 @@ export default function DailyEntryScreen() {
     avgKgNum > 0 ? Math.round(totalKgNum / avgKgNum) : 0;
 
   const handleSubmit = async () => {
-    const shedId = user?.assignedShedId || user?.shed?.id;
-    if (!shedId) {
+    const rawAssigned: any = user?.assignedShedId;
+    const shedId: string =
+      (typeof rawAssigned === "string"
+        ? rawAssigned
+        : rawAssigned?.id || rawAssigned?._id) ||
+      user?.shed?.id ||
+      "";
+    if (!isRealShedId(shedId)) {
       showToast({
         type: "warning",
         title: "Shed Assigned Nahi",
@@ -658,7 +664,7 @@ export default function DailyEntryScreen() {
     const ageInDays = flockDay;
 
     const payload = {
-      batchId: batchId || "batch-active",
+      batchId: isRealBatchId(batchId) ? batchId : undefined,
       shedId,
       date,
       shift,
@@ -691,12 +697,13 @@ export default function DailyEntryScreen() {
     };
 
     try {
-      const recordId = `daily_${date}_${shedId || "shed"}`;
-      await OfflineStore.enqueueMutation("DAILY_RECORD", "CREATE", {
-        ...payload,
-        id: recordId,
-        _id: recordId,
-      });
+      const recordId = `daily_${date}_${shedId}`;
+      const queued = await OfflineStore.enqueueMutation(
+        "DAILY_RECORD",
+        "CREATE",
+        { ...payload, id: recordId, _id: recordId },
+        `daily_full_${date}_${shedId}`,
+      );
       await AsyncStorage.setItem(
         `@broiler_farm_daily_closing_stock_${shedId}`,
         `${reportedClosingNum}`,
@@ -735,20 +742,23 @@ export default function DailyEntryScreen() {
       // Then reconcile from cache/server (local wins for this date)
       await loadRegisterRows();
 
-      if (token && user) {
-        syncWithServer(API_BASE_URL, token, user.id)
-          .then(() => loadRegisterRows())
-          .catch((e) => console.warn("Background sync", e));
-      }
+      const syncState = await syncAndConfirm(
+        syncWithServer,
+        API_BASE_URL,
+        token,
+        user?.id,
+        queued.clientMutationId,
+      );
+      await loadRegisterRows();
 
       showToast({
-        type: "success",
+        type: syncState === "synced" ? "success" : "warning",
         title: isUpdate
           ? tx("Aaj ki entry update ho gayi", "Today's entry updated")
           : tx("Rozana Khata Mehfooz Ho Gaya!", "Daily record saved!"),
         message: tx(
-          `Day ${ageInDays} · ${date} (1 entry / day)`,
-          `Day ${ageInDays} · ${date} (1 din = 1 entry)`,
+          `Day ${ageInDays} · ${date} (1 entry / day)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,
+          `Day ${ageInDays} · ${date} (1 din = 1 entry)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,
         ),
       });
 

@@ -85,7 +85,7 @@ export interface UseExpenseStateProps {
 
 export function useExpenseState({
   isShed1 = true,
-  assignedShedId = "shed_001",
+  assignedShedId = "",
   isUrdu = false,
 }: UseExpenseStateProps) {
   // Roz-Marra Expenses List

@@ -147,6 +147,7 @@ export const CreateDailyRecordSchema = z.object({
   notes: z.string().optional(),
   photoUrl: z.string().optional(),
   shift: z.enum(["day", "night", "full"]).optional(),
+  entrySection: z.enum(["feed", "chooza", "full"]).optional(),
   clientUpdatedAt: z.string().optional(),
 });
 export type CreateDailyRecordInput = z.infer<typeof CreateDailyRecordSchema>;

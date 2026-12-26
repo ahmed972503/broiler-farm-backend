@@ -16,6 +16,8 @@ import {
   isoToFormattedDate,
 } from "../helpers";
 import { showDialog } from "../../../ui/AppDialog";
+import { isRealBatchId, isRealShedId } from "../../../../utils/shedHelper";
+import { syncAndConfirm } from "../../../../store/useSyncStore";
 
 export interface FeedStateSaveParams {
   feedInOutType: "NONE" | "IN" | "OUT";
@@ -147,7 +149,31 @@ export function useSaveHandlers({
   newMedDoctorName,
   newMedDoctorPhone,
 }: UseSaveHandlersParams) {
-  const handleSaveFeedCalculation = async () => {
+  // Never queue against an invented shed: the server rejects it and
+  // the entry strands behind a success toast. Batch may be omitted
+  // (server resolves the shed's current flock, belongs-checked).
+  const guardShed = (): boolean => {
+    if (isRealShedId(assignedShedId)) return true;
+    showToast({
+      type: "warning",
+      title: tx("Shed Load Nahi Hua", "Shed Load Nahi Hua"),
+      message: tx(
+        "Shed/flock abhi load nahi hua — entry save nahi hui, dobara try karein.",
+        "Shed/flock abhi load nahi hua — entry save nahi hui, dobara try karein.",
+      ),
+    });
+    showDialog(
+      tx("Save Nahi Hua", "Save Nahi Hua"),
+      tx(
+        "Shed/flock abhi load nahi hua. Thodi dair baad dobara save karein — entry abhi save nahi hui.",
+        "Shed/flock abhi load nahi hua. Thodi dair baad dobara save karein — entry abhi save nahi hui.",
+      ),
+    );
+    return false;
+  };
+
+  const handleSaveFeedCalculation = async (): Promise<boolean> => {
+    if (!guardShed()) return false;
     const dayUsed = Math.max(0, feedState.numFeedDayUsed);
     const nightUsed = Math.max(0, feedState.numFeedNightUsed);
     const sfOpenInput = Math.max(0, feedState.numFeedSfOpen);
@@ -198,7 +224,7 @@ export function useSaveHandlers({
           `OUT ${inOutBags} boriyan possible nahi. SF Open sirf ${sfOpenInput} hai.`,
         ),
       );
-      return;
+      return false;
     }
 
     if (used24h > available) {
@@ -217,7 +243,7 @@ export function useSaveHandlers({
           `Sirf ${available} boriyan maujood hain (SF Open ${sfOpen}). Aap ne ${used24h} use ki. Day/Night kam karein ya pehle Stock IN add karein.`,
         ),
       );
-      return;
+      return false;
     }
 
     const sfClose = Math.max(0, available - used24h);
@@ -285,15 +311,18 @@ export function useSaveHandlers({
     feedState.setFeedInOutBags("");
     feedState.setFeedInOutBrand("");
 
+    let syncState: "synced" | "pending";
     try {
       // Daily feed usage must sync as DAILY_RECORD (server FEED_ISSUE expects warehouse issue).
-      await OfflineStore.enqueueMutation(
+      // Deterministic per-section mutation id: re-saving replaces the
+      // queued payload instead of stacking stale partials.
+      const queued = await OfflineStore.enqueueMutation(
         "DAILY_RECORD",
         "CREATE",
         {
           date: entryKey,
           shedId: assignedShedId,
-          batchId: activeBatchId || undefined,
+          batchId: isRealBatchId(activeBatchId) ? activeBatchId : undefined,
           id: `daily_${entryKey}_${assignedShedId}`,
           _id: `daily_${entryKey}_${assignedShedId}`,
           ageInDays: newFeed.dayNumber,
@@ -308,26 +337,39 @@ export function useSaveHandlers({
           feedRemarks: newFeed.remarks || currentShedName,
           entrySection: "feed",
         },
-        `daily_feed_${entryKey}_${assignedShedId}_${Date.now()}`,
+        `daily_feed_${entryKey}_${assignedShedId}`,
       );
-
-      if (token && user) {
-        syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
-          console.warn("Background sync error", e),
-        );
-      }
-    } catch {
-      // offline fallback
+      syncState = await syncAndConfirm(
+        syncWithServer,
+        API_BASE_URL,
+        token,
+        user?.id,
+        queued.clientMutationId,
+      );
+    } catch (e: any) {
+      showToast({
+        type: "error",
+        title: tx("Save Failed", "Save Nahi Hua"),
+        message:
+          e?.message ||
+          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+      });
+      showDialog(
+        tx("Save Failed", "Save Nahi Hua"),
+        e?.message ||
+          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+      );
+      return false;
     }
 
     showToast({
-      type: "success",
+      type: syncState === "synced" ? "success" : "warning",
       title: isUpdate
         ? tx("Aaj ki feed entry update", "Today's feed updated")
         : tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
       message: tx(
-        `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Bags • Closing Stock: ${newFeed.remainingBags} Bags.`,
-        `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Borian • Baqi Stock: ${newFeed.remainingBags} Borian.`,
+        `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Bags • Closing Stock: ${newFeed.remainingBags} Bags. ${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai."}`,
+        `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Borian • Baqi Stock: ${newFeed.remainingBags} Borian. ${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai."}`,
       ),
     });
 
@@ -339,16 +381,18 @@ export function useSaveHandlers({
         `Day ${newFeed.dayNumber} (${newFeed.date})
 • 24h Feed: ${newFeed.usedBags} Bags (${newFeed.usedBags * 50} kg)
 • Closing Stock: ${newFeed.remainingBags} Bags (${newFeed.remainingBags * 50} kg).
-${isUpdate ? "Same day save updates the existing row." : "One feed entry allowed per day."}`,
+${isUpdate ? "Same day save updates the existing row." : "One feed entry allowed per day."}\n${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai, banner se sync karein."}`,
         `Day ${newFeed.dayNumber} (${newFeed.date})
 • 24h Feed: ${newFeed.usedBags} Borian (${newFeed.usedBags * 50} kg)
 • Baqi Stock: ${newFeed.remainingBags} Borian (${newFeed.remainingBags * 50} kg).
-${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi feed entry."}`,
+${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi feed entry."}\n${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai, banner se sync karein."}`,
       ),
     );
+    return true;
   };
 
-  const handleSaveChoozaCalculation = async () => {
+  const handleSaveChoozaCalculation = async (): Promise<boolean> => {
+    if (!guardShed()) return false;
     const entryKey = toDateKey(choozaState.choozaDate || getTodayISO());
     const existingIdx = choozaState.choozaLog.findIndex(
       (c) => toDateKey(c.date) === entryKey,
@@ -439,16 +483,17 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       // ignore storage errors
     }
 
+    let syncState: "synced" | "pending";
     try {
       const cullsNum =
         parseInt(String(newChooza.culls).replace(/[^\d]/g, ""), 10) || 0;
-      await OfflineStore.enqueueMutation(
+      const queued = await OfflineStore.enqueueMutation(
         "DAILY_RECORD",
         "CREATE",
         {
           date: entryKey,
           shedId: assignedShedId,
-          batchId: activeBatchId || undefined,
+          batchId: isRealBatchId(activeBatchId) ? activeBatchId : undefined,
           id: `daily_${entryKey}_${assignedShedId}`,
           _id: `daily_${entryKey}_${assignedShedId}`,
           ageInDays: newChooza.dayNumber,
@@ -463,26 +508,39 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
           remainingBirds: newChooza.remainingBirds,
           entrySection: "chooza",
         },
-        `daily_chooza_${entryKey}_${assignedShedId}_${Date.now()}`,
+        `daily_chooza_${entryKey}_${assignedShedId}`,
       );
-
-      if (token && user) {
-        syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
-          console.warn("Background sync error", e),
-        );
-      }
-    } catch {
-      // offline fallback
+      syncState = await syncAndConfirm(
+        syncWithServer,
+        API_BASE_URL,
+        token,
+        user?.id,
+        queued.clientMutationId,
+      );
+    } catch (e: any) {
+      showToast({
+        type: "error",
+        title: tx("Save Failed", "Save Nahi Hua"),
+        message:
+          e?.message ||
+          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+      });
+      showDialog(
+        tx("Save Failed", "Save Nahi Hua"),
+        e?.message ||
+          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+      );
+      return false;
     }
 
     showToast({
-      type: "success",
+      type: syncState === "synced" ? "success" : "warning",
       title: isUpdate
         ? tx("Aaj ki chooza entry update", "Today's chooza updated")
         : tx("Chooza Calculation Saved!", "Chooza Hisab Mehfooz Ho Gaya!"),
       message: tx(
-        `Day ${newChooza.dayNumber} • 24h Mort: ${newChooza.totalMort24h} Birds • Surviving: ${newChooza.remainingBirds.toLocaleString()} Birds.`,
-        `Day ${newChooza.dayNumber} • 24h Amwaat: ${newChooza.totalMort24h} Chooza • Baqi Zinda: ${newChooza.remainingBirds.toLocaleString()} Chooza.`,
+        `Day ${newChooza.dayNumber} • 24h Mort: ${newChooza.totalMort24h} Birds • Surviving: ${newChooza.remainingBirds.toLocaleString()} Birds. ${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai."}`,
+        `Day ${newChooza.dayNumber} • 24h Amwaat: ${newChooza.totalMort24h} Chooza • Baqi Zinda: ${newChooza.remainingBirds.toLocaleString()} Chooza. ${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai."}`,
       ),
     });
 
@@ -494,13 +552,14 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
         `Day ${newChooza.dayNumber} (${newChooza.date})
 • 24h Mortality: ${newChooza.totalMort24h} Birds
 • Surviving Live Birds: ${newChooza.remainingBirds.toLocaleString()} Birds.
-${isUpdate ? "Same day save updates the existing row." : "One chooza entry allowed per day."}`,
+${isUpdate ? "Same day save updates the existing row." : "One chooza entry allowed per day."}\n${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai, banner se sync karein."}`,
         `Day ${newChooza.dayNumber} (${newChooza.date})
 • 24h Amwaat: ${newChooza.totalMort24h} Chooza
 • Baqi Zinda Chooza: ${newChooza.remainingBirds.toLocaleString()} Chooza.
-${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi chooza entry."}`,
+${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi chooza entry."}\n${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai, banner se sync karein."}`,
       ),
     );
+    return true;
   };
 
   const handleSaveDoctorContact = async () => {
@@ -557,18 +616,40 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
       cost: parsedCost > 0 ? parsedCost : undefined,
     };
 
+    let expenseSyncState: "synced" | "pending" | null = null;
     if (parsedCost > 0) {
-      apiFetch("/api/expenses", {
-        method: "POST",
-        body: JSON.stringify({
-          category: "medicine",
-          amount: parsedCost,
-          date: getTodayISO(),
-          description: `Medical: ${newGuide.diseaseName} (${newGuide.medicineSolution})`,
-          paidTo: newGuide.doctorName,
-          paymentMethod: "cash",
-        }),
-      }).catch(() => {});
+      // Through the offline queue with a stable id — a fire-and-
+      // forget POST lost the expense offline and duplicated on retry.
+      try {
+        const queuedExpense = await OfflineStore.enqueueMutation(
+          "EXPENSE",
+          "CREATE",
+          {
+            category: "medicine",
+            amount: parsedCost,
+            date: getTodayISO(),
+            description: `Medical: ${newGuide.diseaseName} (${newGuide.medicineSolution})`,
+            paidTo: newGuide.doctorName,
+            paymentMethod: "cash",
+            id: `exp-med-${newGuide.id}`,
+          },
+          `exp-med-${newGuide.id}`,
+        );
+        expenseSyncState = await syncAndConfirm(
+          syncWithServer,
+          API_BASE_URL,
+          token,
+          user?.id,
+          queuedExpense.clientMutationId,
+        );
+      } catch (e: any) {
+        showToast({
+          type: "error",
+          title: tx("Expense Save Failed", "Kharcha Save Nahi Hua"),
+          message: e?.message || "Expense queue mein save nahi hua",
+        });
+        return;
+      }
     }
 
     const updatedMeds = [newGuide, ...medicalList];
@@ -580,9 +661,12 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
     setNewMedCost("");
 
     showToast({
-      type: "success",
+      type: expenseSyncState === "pending" ? "warning" : "success",
       title: tx("Medicine Guide Added!", "Dawaai Guide Shamil Ho Gaya!"),
-      message: tx(`Treatment guide for ${newGuide.diseaseName} added.`, `${newGuide.diseaseName} ki dawaai table mein shamil ho gayi hai.`),
+      message: tx(
+        `Treatment guide for ${newGuide.diseaseName} added.${expenseSyncState === "pending" ? " Expense sync pending hai." : ""}`,
+        `${newGuide.diseaseName} ki dawaai table mein shamil ho gayi hai.${expenseSyncState === "pending" ? " Expense sync pending hai." : ""}`,
+      ),
     });
   };
 

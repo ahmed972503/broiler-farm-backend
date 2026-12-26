@@ -16,7 +16,7 @@ import { useLanguage } from "../../i18n";
 
 export const SyncStatusBanner: React.FC = () => {
   const { colors, spacing, typography, borderRadius } = useTheme();
-  const { isSyncing, pendingCount, syncError, syncWithServer, lastSyncTime } =
+  const { isSyncing, pendingCount, syncError, queueError, syncWithServer, lastSyncTime } =
     useSyncStore();
   const { token, user } = useAuthStore();
   const { t } = useTranslation();
@@ -44,7 +44,7 @@ export const SyncStatusBanner: React.FC = () => {
           type: "error",
           title: tx("Sync Failed", "Sync Na Ho Saka"),
           message:
-            syncError ||
+            useSyncStore.getState().syncError ||
             tx(
               "Could not connect to server. Data remains safe on device.",
               "Server connect nahi ho saka. Data phone mein mehfooz hai.",
@@ -54,7 +54,7 @@ export const SyncStatusBanner: React.FC = () => {
     }
   };
 
-  if (pendingCount === 0 && !isSyncing && !syncError) {
+  if (pendingCount === 0 && !isSyncing && !syncError && !queueError) {
     return (
       <View
         style={[

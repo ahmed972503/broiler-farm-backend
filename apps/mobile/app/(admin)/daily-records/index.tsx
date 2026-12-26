@@ -23,16 +23,21 @@ export default function AdminDailyRecordsScreen() {
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const cachedRecords = getCachedApiData("/api/daily-records");
+  const cachedRecords = getCachedApiData("/api/daily-records?scope=current");
   const [records, setRecords] = useState<any[]>(cachedRecords || []);
+  const [excludedCount, setExcludedCount] = useState(0);
   const [loading, setLoading] = useState(!cachedRecords);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadRecords = async () => {
     try {
-      const res = await apiFetch("/api/daily-records");
+      // Flock-scoped like the dashboard: current flock only, so the
+      // total here matches dashboard mortality. Old-flock rows are
+      // excluded server-side and counted for the label below.
+      const res: any = await apiFetch("/api/daily-records?scope=current");
       if (res.success && Array.isArray(res.data)) {
         setRecords(res.data);
+        setExcludedCount(Number(res.excludedCount) || 0);
       }
     } catch (err) {
       console.warn("Failed to load daily records:", err);
@@ -104,6 +109,12 @@ export default function AdminDailyRecordsScreen() {
           >
             {tx("Daily Flock Register", "Rozana Flock Khata Register")}
           </Text>
+          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+            {tx(
+              `Current flock only — total dashboard se match karta hai.${excludedCount > 0 ? ` ${excludedCount} purani flock ki entries is total mein shamil nahi.` : ""}`,
+              `Sirf current flock — total dashboard se match karta hai.${excludedCount > 0 ? ` ${excludedCount} purani flock ki entries is total mein shamil nahi.` : ""}`,
+            )}
+          </Text>
         </View>
 
       </View>
@@ -159,7 +170,7 @@ export default function AdminDailyRecordsScreen() {
             ) : (
               records.map((record, index) => {
                 const isEven = index % 2 === 0;
-                const mort = record.mortalityCount || 0;
+                const mort = recordMortality(record);
                 const feed = record.feedUsedBags || 0;
                 const feedKg = record.feedUsedKg || (feed * 50);
 

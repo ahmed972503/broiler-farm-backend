@@ -15,7 +15,7 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Card, Badge, showToast, LoadingScreen, FormModal } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL, getCachedApiData } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
-import { useSyncStore } from "../../src/store/useSyncStore";
+import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
 import { useLanguage } from "../../src/i18n";
 import { showDialog } from "../../src/components/ui/AppDialog";
 
@@ -263,22 +263,28 @@ export default function WorkerVaccinationsScreen() {
         loggedAt: new Date().toISOString(),
       };
 
-      await OfflineStore.enqueueMutation("MEDICINE_RECORD", "CREATE", payload);
-
-      if (token && user) {
-        syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
-          console.warn("Sync error", e),
-        );
-      }
+      const queuedMed = await OfflineStore.enqueueMutation(
+        "MEDICINE_RECORD",
+        "CREATE",
+        payload,
+        `medicine_${shedId}_${payload.date}`,
+      );
+      const medSyncState = await syncAndConfirm(
+        syncWithServer,
+        API_BASE_URL,
+        token,
+        user?.id,
+        queuedMed.clientMutationId,
+      );
 
       setShowMedicineForm(false);
 
       showToast({
-        type: "success",
+        type: medSyncState === "synced" ? "success" : "warning",
         title: tx("Medicine Saved!", "Dawaai Mehfooz Ho Gayi!"),
         message: tx(
-          `Day ${selectedDay} medicine saved in register.`,
-          `Din ${selectedDay} ki dawaai register mein darj ho gayi hai.`,
+          `Day ${selectedDay} medicine saved in register.${medSyncState === "synced" ? " Server par sync ho gaya." : " Sync pending hai."}`,
+          `Din ${selectedDay} ki dawaai register mein darj ho gayi hai.${medSyncState === "synced" ? " Server par sync ho gaya." : " Sync pending hai."}`,
         ),
       });
 
@@ -313,7 +319,12 @@ export default function WorkerVaccinationsScreen() {
         notes: `Administered by ${user?.name}`,
       };
 
-      await OfflineStore.enqueueMutation("VACCINATION_TASK", "UPDATE", payload);
+      const queuedTask = await OfflineStore.enqueueMutation(
+        "VACCINATION_TASK",
+        "UPDATE",
+        payload,
+        `vaccination_task_${taskId}`,
+      );
 
       setTasks((prev) =>
         prev.map((t) =>
@@ -323,18 +334,20 @@ export default function WorkerVaccinationsScreen() {
         ),
       );
 
-      if (token && user) {
-        syncWithServer(API_BASE_URL, token, user.id).catch((e) =>
-          console.warn(e),
-        );
-      }
+      const taskSyncState = await syncAndConfirm(
+        syncWithServer,
+        API_BASE_URL,
+        token,
+        user?.id,
+        queuedTask.clientMutationId,
+      );
 
       showToast({
-        type: "success",
+        type: taskSyncState === "synced" ? "success" : "warning",
         title: tx("Task Completed!", "Task Mukammal Ho Gaya!"),
         message: tx(
-          `${task.vaccineName || task.title || "Task"} marked completed.`,
-          `${task.vaccineName || task.title || "Task"} kamyabi se mukammal mark ho gaya.`,
+          `${task.vaccineName || task.title || "Task"} marked completed.${taskSyncState === "synced" ? "" : " Sync pending hai."}`,
+          `${task.vaccineName || task.title || "Task"} kamyabi se mukammal mark ho gaya.${taskSyncState === "synced" ? "" : " Sync pending hai."}`,
         ),
       });
 

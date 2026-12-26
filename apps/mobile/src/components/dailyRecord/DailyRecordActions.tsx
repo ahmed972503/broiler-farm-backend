@@ -3,7 +3,9 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { recordDateKey } from "@broiler/shared";
 import { useTheme } from "../../theme";
-import { apiFetch } from "../../api/client";
+import { apiFetch, API_BASE_URL } from "../../api/client";
+import { useAuthStore } from "../../store/useAuthStore";
+import { useSyncStore, syncAndConfirm } from "../../store/useSyncStore";
 import { OfflineStore } from "../../db/offlineStore";
 import { showToast } from "../../store/useToastStore";
 import { Button, FormModal, Input } from "../ui";
@@ -88,12 +90,25 @@ export function DailyRecordActions({
     setEditOpen(true);
   };
 
-  const queue = async (action: "UPDATE" | "DELETE", payload: any) => {
-    await OfflineStore.enqueueMutation(
+  const queue = async (
+    action: "UPDATE" | "DELETE",
+    payload: any,
+  ): Promise<"synced" | "pending"> => {
+    const queued = await OfflineStore.enqueueMutation(
       "DAILY_RECORD",
       action,
       { ...payload, shedId: shedId || undefined, batchId: batchId || undefined },
-      `daily_${action.toLowerCase()}_${dateKey}_${shedId}_${Date.now()}`,
+      `daily_${action.toLowerCase()}_full_${dateKey}_${shedId}`,
+    );
+    // Queued edits/deletes must actually attempt sync now, and the
+    // toast must say pending until the server confirms.
+    const { token, user } = useAuthStore.getState();
+    return syncAndConfirm(
+      useSyncStore.getState().syncWithServer,
+      API_BASE_URL,
+      token,
+      user?.id,
+      queued.clientMutationId,
     );
   };
 
@@ -108,6 +123,8 @@ export function DailyRecordActions({
     const payload = {
       id: recordId,
       date: dateKey,
+      // Prefilled from the record: both sections apply, incl. zeroes.
+      entrySection: "full",
       openingFeedStockBags: open,
       feedUsedDayShiftBags: fd,
       feedUsedNightShiftBags: fn,
@@ -122,6 +139,7 @@ export function DailyRecordActions({
       openingBirds: Math.max(0, parseInt(openingBirds, 10) || 0) || undefined,
     };
     setBusy(true);
+    let syncState: "synced" | "pending" = "synced";
     try {
       if (isServerRowId(recordId)) {
         const res = await apiFetch(
@@ -143,17 +161,17 @@ export function DailyRecordActions({
           });
           return;
         }
-        if (!res.success) await queue("UPDATE", payload);
+        if (!res.success) syncState = await queue("UPDATE", payload);
       } else {
-        await queue("UPDATE", payload);
+        syncState = await queue("UPDATE", payload);
       }
       setEditOpen(false);
       showToast({
-        type: "success",
+        type: syncState === "synced" ? "success" : "warning",
         title: tx("Record Updated!", "Record Update Ho Gaya!"),
         message: tx(
-          `${dateKey} entry updated.`,
-          `${dateKey} ki entry update ho gayi.`,
+          `${dateKey} entry updated${syncState === "synced" ? "." : " on this device — sync pending hai."}`,
+          `${dateKey} ki entry update ho gayi${syncState === "synced" ? "." : " — sync pending hai."}`,
         ),
       });
       onChanged?.();
@@ -170,6 +188,7 @@ export function DailyRecordActions({
 
   const confirmDelete = async () => {
     setBusy(true);
+    let syncState: "synced" | "pending" = "synced";
     try {
       if (isServerRowId(recordId)) {
         const res = await apiFetch(
@@ -184,17 +203,17 @@ export function DailyRecordActions({
           });
           return;
         }
-        if (!res.success) await queue("DELETE", { id: recordId, date: dateKey });
+        if (!res.success) syncState = await queue("DELETE", { id: recordId, date: dateKey });
       } else {
-        await queue("DELETE", { id: recordId, date: dateKey });
+        syncState = await queue("DELETE", { id: recordId, date: dateKey });
       }
       setDeleteOpen(false);
       showToast({
-        type: "success",
+        type: syncState === "synced" ? "success" : "warning",
         title: tx("Record Deleted", "Record Delete Ho Gaya"),
         message: tx(
-          `${dateKey} entry deleted.`,
-          `${dateKey} ki entry delete ho gayi.`,
+          `${dateKey} entry deleted${syncState === "synced" ? "." : " on this device — sync pending hai."}`,
+          `${dateKey} ki entry delete ho gayi${syncState === "synced" ? "." : " — sync pending hai."}`,
         ),
       });
       onChanged?.();

@@ -1,11 +1,13 @@
 import React, { useEffect } from "react";
-import { View, ActivityIndicator, StyleSheet, Platform } from "react-native";
+import { View, ActivityIndicator, StyleSheet, Platform, AppState } from "react-native";
 import { Stack, useRouter, useSegments, usePathname } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useAuthStore } from "../src/store/useAuthStore";
+import { useSyncStore } from "../src/store/useSyncStore";
+import { API_BASE_URL } from "../src/api/client";
 import { useTheme } from "../src/theme";
 import { GlobalToastContainer, GlobalDialogContainer } from "../src/components/ui";
 import { useNotifications } from "../src/hooks/useNotifications";
@@ -26,7 +28,7 @@ const queryClient = new QueryClient({
 
 function RootNavigation() {
   useNotifications();
-  const { user, isAuthenticated, isLoading, restoreSession } = useAuthStore();
+  const { user, token, isAuthenticated, isLoading, restoreSession } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
   const { colors, mode, hydrateTheme } = useTheme();
@@ -35,6 +37,39 @@ function RootNavigation() {
     restoreSession();
     hydrateTheme();
   }, []);
+
+  // Offline queue: hydrate the real pending count and drain it on
+  // mount/login, when the app returns to foreground, and when the
+  // browser reports connectivity back. Previously nothing synced
+  // after a restart, so stranded entries sat behind a green banner.
+  useEffect(() => {
+    useSyncStore.getState().refreshPendingCount().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !token || !user?.id) return;
+    const drain = () => {
+      useSyncStore
+        .getState()
+        .syncWithServer(API_BASE_URL, token, user.id)
+        .catch(() => {});
+    };
+    drain();
+    const appStateSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") drain();
+    });
+    let onlineHandler: (() => void) | null = null;
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      onlineHandler = () => drain();
+      window.addEventListener("online", onlineHandler);
+    }
+    return () => {
+      appStateSub.remove();
+      if (onlineHandler && typeof window !== "undefined") {
+        window.removeEventListener("online", onlineHandler);
+      }
+    };
+  }, [isAuthenticated, token, user?.id]);
 
   useEffect(() => {
     if (Platform.OS === "web" && typeof document !== "undefined") {

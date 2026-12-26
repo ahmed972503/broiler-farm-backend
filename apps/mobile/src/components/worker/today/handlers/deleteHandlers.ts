@@ -10,7 +10,6 @@ import { showToast } from "../../../../store/useToastStore";
 import { toDateKey } from "../helpers";
 import {
   pushDailyRecordDelete,
-  pushDailyRecordUpdate,
   ServerSyncContext,
 } from "./serverSync";
 
@@ -120,6 +119,7 @@ export function useDeleteHandlers({
     if (!deleteTarget) return;
     const targetId = deleteTarget.id;
     const deletedTitle = deleteTarget.title.replace("?", "");
+    let deleteQueued = false;
 
     if (deleteTarget.type === "feed" || deleteTarget.type === "chooza") {
       const isFeed = deleteTarget.type === "feed";
@@ -130,93 +130,30 @@ export function useDeleteHandlers({
         setDeleteTarget(null);
         return;
       }
-      // One daily record holds both sections. Deleting one section
-      // must not wipe the other: when the counterpart section has
-      // data, zero only this section on the same server row (PUT /
-      // queued UPDATE); otherwise delete the whole record (DELETE /
-      // queued DELETE). Entries are never locked.
-      const counterpart = isFeed
-        ? choozaLog.find((c) => toDateKey(c.date) === toDateKey(row.date))
-        : feedLog.find((f) => toDateKey(f.date) === toDateKey(row.date));
-      const counterpartHasData = isFeed
-        ? !!counterpart &&
-          ((Number((counterpart as ChoozaEntry).totalMort24h) || 0) > 0 ||
-            (Number((counterpart as ChoozaEntry).culls) || 0) > 0)
-        : !!counterpart &&
-          ((Number((counterpart as FeedEntry).usedBags) || 0) > 0 ||
-            (Number((counterpart as FeedEntry).receivedBags) || 0) > 0 ||
-            (Number((counterpart as FeedEntry).transferredOutBags) || 0) > 0);
+      // One daily record holds both sections. Always send a SECTION
+      // delete: the server zeroes only this section and deletes the
+      // whole row only when both sections are empty. Local counterpart
+      // presence must not decide this — a zero-mortality chooza day or
+      // opening-stock-only feed day still has counterpart data, and a
+      // counterpart missing locally may exist on the server.
       let reloadAfter = false;
       if (serverSync) {
         const entryDate = toDateKey(row.date);
-        const result = counterpartHasData
-          ? await pushDailyRecordUpdate(
-              serverSync,
-              targetId,
-              isFeed
-                ? {
-                    date: entryDate,
-                    entrySection: "feed",
-                    openingFeedStockBags: Number((row as FeedEntry).sfOpen) || 0,
-                    feedUsedDayShiftBags: 0,
-                    feedUsedNightShiftBags: 0,
-                    feedUsedBags: 0,
-                    feedReceivedBags: 0,
-                    feedTransferredOutBags: 0,
-                    closingFeedStockBags: Number((row as FeedEntry).sfOpen) || 0,
-                    feedRemarks: "-",
-                    mortalityDayShift:
-                      Number((counterpart as ChoozaEntry).mortDay) || 0,
-                    mortalityNightShift:
-                      Number((counterpart as ChoozaEntry).mortNight) || 0,
-                    mortalityCount:
-                      Number((counterpart as ChoozaEntry).totalMort24h) || 0,
-                    culls: Number((counterpart as ChoozaEntry).culls) || 0,
-                    openingBirds:
-                      Number((counterpart as ChoozaEntry).chicksPlaced) ||
-                      undefined,
-                  }
-                : {
-                    date: entryDate,
-                    entrySection: "chooza",
-                    mortalityDayShift: 0,
-                    mortalityNightShift: 0,
-                    mortalityCount: 0,
-                    culls: 0,
-                    openingBirds:
-                      Number((row as ChoozaEntry).chicksPlaced) || undefined,
-                    deathReason: "Normal",
-                    openingFeedStockBags:
-                      Number((counterpart as FeedEntry).sfOpen) || 0,
-                    feedUsedDayShiftBags:
-                      Number((counterpart as FeedEntry).feedDay) || 0,
-                    feedUsedNightShiftBags:
-                      Number((counterpart as FeedEntry).feedNight) || 0,
-                    feedUsedBags:
-                      Number((counterpart as FeedEntry).usedBags) || 0,
-                    feedReceivedBags:
-                      Number((counterpart as FeedEntry).receivedBags) || 0,
-                    feedTransferredOutBags:
-                      Number((counterpart as FeedEntry).transferredOutBags) ||
-                      0,
-                    closingFeedStockBags:
-                      Number((counterpart as FeedEntry).remainingBags) || 0,
-                  },
-            )
-          : await pushDailyRecordDelete(serverSync, targetId, {
-              date: entryDate,
-              entrySection: deleteTarget.type,
-            });
+        const result = await pushDailyRecordDelete(serverSync, targetId, {
+          date: entryDate,
+          entrySection: deleteTarget.type,
+        });
         if (!result.ok) {
           showToast({
             type: "error",
             title: tx("Delete Failed", "Delete Nahi Hua"),
-            message: result.error,
+            message: (result as any).error,
           });
           setDeleteTarget(null);
           return;
         }
         reloadAfter = !result.queued;
+        deleteQueued = result.queued;
       }
       if (isFeed) {
         const updated = feedLog.filter((item) => item.id !== targetId);
@@ -239,8 +176,8 @@ export function useDeleteHandlers({
       type: "error",
       title: tx("Record Deleted", "Record Delete Ho Gaya"),
       message: tx(
-        `${deletedTitle} removed successfully.`,
-        `${deletedTitle} kamyabi se hata diya gaya hai.`
+        `${deletedTitle} removed${deleteQueued ? " on this device — sync pending hai" : " successfully"}.`,
+        `${deletedTitle} hata diya gaya hai${deleteQueued ? " — sync pending hai" : ""}.`
       ),
     });
   };

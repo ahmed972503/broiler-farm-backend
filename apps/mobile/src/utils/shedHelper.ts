@@ -1,7 +1,27 @@
 /**
  * Resolves the assigned shed ID, display name, and Shed 1 flag for a worker user.
  * Works dynamically for any shed number (Shed 1, 2, 3, 4, 5, ...).
+ *
+ * The shed id is NEVER invented: a missing assignment returns "" so
+ * save handlers can block with a warning instead of queueing entries
+ * against a fake shed_001 the server rejects (or worse, accepts
+ * against the wrong shed). Display name may still be derived.
  */
+export function isRealShedId(id: unknown): boolean {
+  const s = String(id || "").trim();
+  return !!s && !/^shed_0*\d+$/i.test(s);
+}
+
+export function isRealBatchId(id: unknown): boolean {
+  const s = String(id || "").trim();
+  return (
+    !!s &&
+    s !== "batch-active" &&
+    s !== "active-batch" &&
+    s !== "active-batch-offline"
+  );
+}
+
 export function resolveWorkerShed(user: any): {
   shedId: string;
   shedName: string;
@@ -15,16 +35,10 @@ export function resolveWorkerShed(user: any): {
     (typeof user?.shed === "string" ? user?.shed : user?.shed?.id) ||
     null;
 
-  let fallbackId = "shed_001";
   const usernameMatch =
     typeof user?.username === "string" ? user.username.match(/^worker(\d+)$/i) : null;
-  if (usernameMatch) {
-    fallbackId = `shed_${usernameMatch[1].padStart(3, "0")}`;
-  } else if (user?.name?.toLowerCase().includes("two")) {
-    fallbackId = "shed_002";
-  }
 
-  const shedId: string = explicitId || fallbackId;
+  const shedId: string = explicitId && isRealShedId(explicitId) ? explicitId : "";
 
   const explicitName =
     (typeof rawShed === "object" && rawShed ? rawShed.name : null) ||
@@ -32,19 +46,17 @@ export function resolveWorkerShed(user: any): {
     null;
 
   let derivedName = "Shed 1";
-  const idNumMatch = shedId.match(/^shed_0*(\d+)/i);
-  if (idNumMatch) {
-    derivedName = `Shed ${Number(idNumMatch[1])}`;
-  } else if (usernameMatch) {
+  if (usernameMatch) {
     derivedName = `Shed ${Number(usernameMatch[1])}`;
+  } else if (user?.name?.toLowerCase().includes("two")) {
+    derivedName = "Shed 2";
   }
 
   const shedName: string = explicitName || derivedName;
 
   const isShed1 =
-    shedId === "shed_001" ||
-    shedId === "1" ||
     user?.username === "worker1" ||
+    derivedName === "Shed 1" ||
     Boolean(user?.name?.toLowerCase().includes("bashir"));
 
   return { shedId, shedName, isShed1 };

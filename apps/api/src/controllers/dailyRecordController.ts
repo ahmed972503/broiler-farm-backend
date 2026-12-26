@@ -5,13 +5,42 @@ import {
   bagsToKg,
   calculateDailyRecordSummary,
   recordDateKey,
+  recordMortality,
+  summarizeFlock,
+  farmTodayStr,
   roundTo,
   HistoricalRegisterImportSchema,
 } from "@broiler/shared";
+import { dailySectionEmpty } from "../services/syncService";
 import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
 
 export class DailyRecordController {
+  /**
+   * Which sections a payload may touch. Explicit entrySection wins;
+   * absent it, only nonzero sections apply — a payload carrying the
+   * other section as schema-default zeroes must not wipe it.
+   */
+  private static sectionScope(body: any): { feed: boolean; chooza: boolean } {
+    if (body?.entrySection === "feed") return { feed: true, chooza: false };
+    if (body?.entrySection === "chooza") return { feed: false, chooza: true };
+    if (body?.entrySection === "full") return { feed: true, chooza: true };
+    const n = (v: any) => Number(v) || 0;
+    return {
+      feed:
+        n(body?.feedUsedDayShiftBags) > 0 ||
+        n(body?.feedUsedNightShiftBags) > 0 ||
+        n(body?.feedUsedBags) > 0 ||
+        n(body?.feedReceivedBags) > 0 ||
+        n(body?.feedTransferredOutBags) > 0,
+      chooza:
+        n(body?.mortalityDayShift) > 0 ||
+        n(body?.mortalityNightShift) > 0 ||
+        n(body?.mortalityCount) > 0 ||
+        n(body?.culls) > 0,
+    };
+  }
+
   private static async workerShedForbidden(
     req: AuthRequest,
     record: any,
@@ -57,6 +86,64 @@ export class DailyRecordController {
       const records = await DailyRecord.find(query)
         .populate("createdBy", "name username")
         .sort({ date: -1 });
+
+      if (req.query.scope === "current" && req.user?.role !== "worker") {
+        // Flock-scoped like the dashboard: each shed's current flock
+        // (currentBatchId first, else active batch), summarizeFlock
+        // dedupe/window. Old-flock rows are excluded from the list
+        // and total, and reported as excludedCount so the page can
+        // label them instead of silently disagreeing with dashboard.
+        const sheds: any[] = await Shed.find();
+        const activeBatches: any[] = await Batch.find({ status: "active" });
+        const allRecords: any[] = await DailyRecord.find({});
+        const scoped: any[] = [];
+        const seen = new Set<string>();
+        for (const shed of sheds) {
+          const shedId = String(shed._id || shed.id || "");
+          const currentId = String(
+            shed.currentBatchId?.id || shed.currentBatchId?._id || shed.currentBatchId || "",
+          );
+          let batch: any = currentId
+            ? await Batch.findById(currentId).catch(() => null)
+            : null;
+          if (!batch || batch.status === "closed") {
+            batch =
+              activeBatches.find(
+                (b) =>
+                  String(b.shedId?.id || b.shedId?._id || b.shedId || "") === shedId,
+              ) || null;
+          }
+          if (!batch) continue;
+          const summary = summarizeFlock(allRecords, {
+            batchId: String(batch._id || batch.id),
+            shedId,
+            placementDate: batch.placementDate,
+            chicksPlaced: batch.chicksPlaced,
+            todayStr: farmTodayStr(),
+          });
+          for (const r of summary.records) {
+            const key = String(r._id || r.id || `${r.batchId}_${r.date}`);
+            if (!seen.has(key)) {
+              seen.add(key);
+              scoped.push(r);
+            }
+          }
+        }
+        scoped.sort((a, b) =>
+          String(b.date).localeCompare(String(a.date)),
+        );
+        res.json({
+          success: true,
+          data: scoped,
+          scope: "current",
+          excludedCount: Math.max(0, (records as any[]).length - scoped.length),
+          totalMortality: scoped.reduce(
+            (sum, r) => sum + recordMortality(r),
+            0,
+          ),
+        });
+        return;
+      }
 
       res.json({ success: true, data: records });
     } catch (err: any) {
@@ -148,6 +235,7 @@ export class DailyRecordController {
       // save does not wipe Night values and vice versa; a full save
       // overwrites both shifts, including zeroes.
       if (existing) {
+        const scope = DailyRecordController.sectionScope(req.body);
         const dayShiftSave = req.body.shift !== "night";
         const nightShiftSave = req.body.shift !== "day";
         const pick = (
@@ -158,39 +246,39 @@ export class DailyRecordController {
         const mergedDayFeed = pick(
           req.body.feedUsedDayShiftBags,
           existing.feedUsedDayShiftBags,
-          dayShiftSave,
+          scope.feed && dayShiftSave,
         );
         const mergedNightFeed = pick(
           req.body.feedUsedNightShiftBags,
           existing.feedUsedNightShiftBags,
-          nightShiftSave,
+          scope.feed && nightShiftSave,
         );
         const mergedDayMort = pick(
           req.body.mortalityDayShift,
           existing.mortalityDayShift,
-          dayShiftSave,
+          scope.chooza && dayShiftSave,
         );
         const mergedNightMort = pick(
           req.body.mortalityNightShift,
           existing.mortalityNightShift,
-          nightShiftSave,
+          scope.chooza && nightShiftSave,
         );
         // Schema defaults fill omitted numbers with 0, so a zero
         // here must not wipe stored stock-in/opening values.
         const openingFeedStockBags =
-          dayShiftSave && Number(req.body.openingFeedStockBags) > 0
+          scope.feed && dayShiftSave && Number(req.body.openingFeedStockBags) > 0
             ? req.body.openingFeedStockBags
             : existing.openingFeedStockBags;
         const feedReceivedBags =
-          Number(req.body.feedReceivedBags) > 0
+          scope.feed && Number(req.body.feedReceivedBags) > 0
             ? req.body.feedReceivedBags
             : existing.feedReceivedBags;
         const feedTransferredOutBags =
-          Number(req.body.feedTransferredOutBags) > 0
+          scope.feed && Number(req.body.feedTransferredOutBags) > 0
             ? req.body.feedTransferredOutBags
             : existing.feedTransferredOutBags;
         const openingBirds =
-          req.body.openingBirds !== undefined && dayShiftSave
+          scope.chooza && req.body.openingBirds !== undefined && dayShiftSave
             ? req.body.openingBirds
             : existing.openingBirds || batch.chicksPlaced;
 
@@ -204,7 +292,8 @@ export class DailyRecordController {
           mortalityDayShift: mergedDayMort,
           mortalityNightShift: mergedNightMort,
           culls:
-            Number(req.body.culls) > 0 || req.body.shift === "full"
+            scope.chooza &&
+            (Number(req.body.culls) > 0 || req.body.shift === "full" || req.body.entrySection === "chooza" || req.body.entrySection === "full")
               ? req.body.culls
               : existing.culls,
           liftedBirds:
@@ -231,7 +320,10 @@ export class DailyRecordController {
         existing.mortality24h = summary.mortality24h;
         existing.mortalityCount = summary.mortality24h;
         existing.closingBirds = summary.closingBirds;
-        if (Number(req.body.culls) > 0 || req.body.shift === "full")
+        if (
+          scope.chooza &&
+          (Number(req.body.culls) > 0 || req.body.shift === "full" || req.body.entrySection === "chooza" || req.body.entrySection === "full")
+        )
           existing.culls = req.body.culls;
         existing.isLocked = false;
         existing.choozaLockedAt = null;
@@ -346,6 +438,7 @@ export class DailyRecordController {
         choozaLockedAt: _ignoredChoozaLockedAt,
         feedDayLockedAt: _ignoredFeedDayLockedAt,
         feedNightLockedAt: _ignoredFeedNightLockedAt,
+        entrySection: _entrySection,
         ...dailyBody
       } = req.body;
       const record = await DailyRecord.create({
@@ -441,13 +534,16 @@ export class DailyRecordController {
       // cleared on save below. Shed ownership above still applies.
 
       const previousState = record.toObject();
+      const scope = DailyRecordController.sectionScope(req.body);
 
       let feedDay = record.feedUsedDayShiftBags || 0;
       let feedNight = record.feedUsedNightShiftBags || 0;
       let mortDay = record.mortalityDayShift || 0;
       let mortNight = record.mortalityNightShift || 0;
 
-      if (req.body.feedUsedDayShiftBags !== undefined) {
+      if (!scope.feed) {
+        // counterpart section: keep stored feed untouched
+      } else if (req.body.feedUsedDayShiftBags !== undefined) {
         feedDay = req.body.feedUsedDayShiftBags;
       } else if (req.body.shift === "day") {
         feedDay = req.body.feedUsedBags || 0;
@@ -464,13 +560,15 @@ export class DailyRecordController {
         }
       }
 
-      if (req.body.feedUsedNightShiftBags !== undefined) {
+      if (!scope.feed) {
+      } else if (req.body.feedUsedNightShiftBags !== undefined) {
         feedNight = req.body.feedUsedNightShiftBags;
       } else if (req.body.shift === "night") {
         feedNight = req.body.feedUsedBags || 0;
       }
 
-      if (req.body.mortalityDayShift !== undefined) {
+      if (!scope.chooza) {
+      } else if (req.body.mortalityDayShift !== undefined) {
         mortDay = req.body.mortalityDayShift;
       } else if (req.body.shift === "day") {
         mortDay = req.body.mortalityCount || 0;
@@ -487,7 +585,8 @@ export class DailyRecordController {
         }
       }
 
-      if (req.body.mortalityNightShift !== undefined) {
+      if (!scope.chooza) {
+      } else if (req.body.mortalityNightShift !== undefined) {
         mortNight = req.body.mortalityNightShift;
       } else if (req.body.shift === "night") {
         mortNight = req.body.mortalityCount || 0;
@@ -495,30 +594,30 @@ export class DailyRecordController {
 
       const summary = calculateDailyRecordSummary({
         openingFeedStockBags:
-          req.body.openingFeedStockBags !== undefined
+          scope.feed && req.body.openingFeedStockBags !== undefined
             ? req.body.openingFeedStockBags
             : record.openingFeedStockBags,
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
         feedReceivedBags:
-          req.body.feedReceivedBags !== undefined
+          scope.feed && req.body.feedReceivedBags !== undefined
             ? req.body.feedReceivedBags
             : record.feedReceivedBags,
         feedTransferredOutBags:
-          req.body.feedTransferredOutBags !== undefined
+          scope.feed && req.body.feedTransferredOutBags !== undefined
             ? req.body.feedTransferredOutBags
             : record.feedTransferredOutBags,
         reportedClosingFeedStockBags:
-          req.body.closingFeedStockBags !== undefined
+          scope.feed && req.body.closingFeedStockBags !== undefined
             ? req.body.closingFeedStockBags
             : record.closingFeedStockBags,
         openingBirds:
-          req.body.openingBirds !== undefined
+          scope.chooza && req.body.openingBirds !== undefined
             ? req.body.openingBirds
             : record.openingBirds || 0,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
-        culls: req.body.culls !== undefined ? req.body.culls : record.culls,
+        culls: scope.chooza && req.body.culls !== undefined ? req.body.culls : record.culls,
         liftedBirds:
           req.body.liftedBirds !== undefined
             ? req.body.liftedBirds
@@ -536,15 +635,31 @@ export class DailyRecordController {
         feedDayLockedAt: _feedDayLockedAt,
         feedNightLockedAt: _feedNightLockedAt,
         createdBy: _createdBy,
-        ...safeBody
+        entrySection: _entrySection,
+        ...restBody
       } = req.body || {};
+      const safeBody: any = { ...restBody };
+      if (!scope.feed) {
+        for (const f of [
+          "openingFeedStockBags","feedUsedDayShiftBags","feedUsedNightShiftBags",
+          "feedUsedBags","feedUsedKg","feedReceivedBags","feedTransferredOutBags",
+          "closingFeedStockBags","feedRemarks",
+        ]) delete safeBody[f];
+      }
+      if (!scope.chooza) {
+        for (const f of [
+          "mortalityDayShift","mortalityNightShift","mortalityCount",
+          "mortalityDayCause","mortalityNightCause","mortalityCause",
+          "culls","openingBirds","deathReason",
+        ]) delete safeBody[f];
+      }
       Object.assign(record, safeBody, {
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
         feedUsed24hBags: summary.feedUsed24hBags,
         feedUsedBags: summary.feedUsed24hBags,
         feedUsedKg:
-          req.body.feedUsedKg !== undefined
+          scope.feed && req.body.feedUsedKg !== undefined
             ? req.body.feedUsedKg
             : summary.feedUsedKg,
         closingFeedStockBags: summary.closingFeedStockBags,
@@ -554,6 +669,7 @@ export class DailyRecordController {
         mortalityNightShift: mortNight,
         mortality24h: summary.mortality24h,
         mortalityCount: summary.mortality24h,
+        culls: scope.chooza && req.body.culls !== undefined ? req.body.culls : record.culls,
         closingBirds: summary.closingBirds,
         isLocked: false,
         choozaLockedAt: null,
@@ -594,11 +710,13 @@ export class DailyRecordController {
     res: Response,
   ): Promise<void> {
     try {
-      const record = await DailyRecord.findById(req.params.id);
+      const record: any = await DailyRecord.findById(req.params.id);
       if (!record) {
-        res
-          .status(404)
-          .json({ success: false, error: "Daily record not found" });
+        // Idempotent delete: already gone is success, not 404.
+        res.json({
+          success: true,
+          data: { id: req.params.id, deleted: true, alreadyDeleted: true },
+        });
         return;
       }
       if (await DailyRecordController.workerShedForbidden(req, record)) {
@@ -610,19 +728,68 @@ export class DailyRecordController {
         return;
       }
       const previousState =
-        typeof (record as any).toObject === "function"
-          ? (record as any).toObject()
+        typeof record.toObject === "function"
+          ? record.toObject()
           : { ...record };
-      await DailyRecord.findByIdAndDelete(req.params.id);
+      const sectionRaw = String(
+        (req.query as any)?.section || req.body?.entrySection || "",
+      );
+      const section =
+        sectionRaw === "feed" || sectionRaw === "chooza" ? sectionRaw : null;
+      if (section) {
+        if (section === "feed") {
+          record.feedUsedDayShiftBags = 0;
+          record.feedUsedNightShiftBags = 0;
+          record.feedUsed24hBags = 0;
+          record.feedUsedBags = 0;
+          record.feedUsedKg = 0;
+          record.feedReceivedBags = 0;
+          record.feedTransferredOutBags = 0;
+          record.openingFeedStockBags = 0;
+          record.closingFeedStockBags = 0;
+          record.feedRemarks = "-";
+        } else {
+          record.mortalityDayShift = 0;
+          record.mortalityNightShift = 0;
+          record.mortality24h = 0;
+          record.mortalityCount = 0;
+          record.culls = 0;
+          record.deathReason = "Normal";
+        }
+        const other = section === "feed" ? "chooza" : "feed";
+        if (dailySectionEmpty(record, other)) {
+          await DailyRecord.findByIdAndDelete(req.params.id);
+          res.json({
+            success: true,
+            data: { id: req.params.id, deleted: true, section },
+          });
+        } else {
+          const mort = recordMortality(record);
+          if (Number(record.openingBirds) > 0) {
+            record.closingBirds = Math.max(
+              0,
+              Number(record.openingBirds) - mort - (Number(record.liftedBirds) || 0),
+            );
+            record.remainingBirds = record.closingBirds;
+          }
+          await record.save();
+          res.json({
+            success: true,
+            data: { id: req.params.id, deleted: false, section, record },
+          });
+        }
+      } else {
+        await DailyRecord.findByIdAndDelete(req.params.id);
+        res.json({ success: true, data: { id: req.params.id, deleted: true } });
+      }
       await logAuditEvent({
         entityType: "DailyRecord",
         entityId: String(req.params.id),
         action: "DELETE",
         performedBy: req.user!._id,
         previousState,
-        newState: { deleted: true },
+        newState: { deleted: true, section },
       });
-      res.json({ success: true, data: { id: req.params.id, deleted: true } });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

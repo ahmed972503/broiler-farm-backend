@@ -622,15 +622,15 @@ export default function UserDashboardScreen() {
     const willSave =
       !(feedInOutType === "OUT" && inOutBags > sfOpen) &&
       dayUsed + nightUsed <= sfOpen + inDelta;
-    await handleSaveFeedCalculation();
-    if (willSave) setShowFeedFormModal(false);
+    const saved = await handleSaveFeedCalculation();
+    if (willSave && saved !== false) setShowFeedFormModal(false);
   };
 
   const handleSaveChoozaCalculationFromModal = async () => {
     // Chooza handler has no validation early-return; if persisting throws,
     // the close below is not reached and the pop-up stays open.
-    await handleSaveChoozaCalculation();
-    setShowChoozaFormModal(false);
+    const saved = await handleSaveChoozaCalculation();
+    if (saved !== false) setShowChoozaFormModal(false);
   };
 
   // -------------------------------------------------------------------------

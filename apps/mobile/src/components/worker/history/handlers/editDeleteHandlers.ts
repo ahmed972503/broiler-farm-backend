@@ -1,6 +1,9 @@
 import { useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { apiFetch, invalidateApiCache } from "../../../../api/client";
+import { apiFetch, invalidateApiCache, API_BASE_URL } from "../../../../api/client";
+import { OfflineStore } from "../../../../db/offlineStore";
+import { useAuthStore } from "../../../../store/useAuthStore";
+import { useSyncStore, syncAndConfirm } from "../../../../store/useSyncStore";
 import { expenseItemId, isLocalExpenseId } from "../../../../utils/expenseIds";
 import type { DeleteTarget } from "../../today/types";
 
@@ -23,6 +26,27 @@ export function useEditDeleteHandlers({
 }: UseEditDeleteHandlersProps) {
   // Shared delete-confirmation modal state (reuses the Today tab's modal).
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+
+  const queueExpense = async (
+    action: "UPDATE" | "DELETE",
+    payload: any,
+    mutationId: string,
+  ): Promise<"synced" | "pending"> => {
+    const queued = await OfflineStore.enqueueMutation(
+      "EXPENSE",
+      action,
+      payload,
+      mutationId,
+    );
+    const { token: authToken, user } = useAuthStore.getState();
+    return syncAndConfirm(
+      useSyncStore.getState().syncWithServer,
+      API_BASE_URL || "",
+      authToken || token,
+      user?.id,
+      queued.clientMutationId,
+    );
+  };
 
   // Open Edit Expense Modal
   const handleOpenEditExpense = (item: any) => {
@@ -66,29 +90,38 @@ export function useEditDeleteHandlers({
         JSON.stringify(updatedList)
       );
 
-      // Sync with API
+      // Queue an EXPENSE UPDATE (compaction merges it into a still-
+      // pending CREATE, so the old amount never reaches the server)
+      // and await the sync outcome for an honest toast. A local-only
+      // exp-<ts> id is the CREATE's mutation id, not a server row.
       const expDate = expenseState.editingExpense.date
-        ? expenseState.editingExpense.date.split("T")[0]
+        ? String(expenseState.editingExpense.date).split("T")[0]
         : new Date().toISOString().split("T")[0];
-
-      apiFetch(`/api/expenses/${expId}`, {
-        method: "PUT",
-        body: JSON.stringify({
+      const serverId =
+        expenseState.editingExpense.serverId ||
+        (!isLocalExpenseId(String(expId)) ? String(expId) : null);
+      const syncState = await queueExpense(
+        "UPDATE",
+        {
+          id: serverId || expId,
+          serverId: serverId || undefined,
           category: expenseState.editExpCategory,
           amount: numAmt,
           description: updatedItem.description,
           paidTo: updatedItem.paidTo,
           paymentMethod: updatedItem.paymentMethod || "cash",
           date: expDate,
-        }),
-      }).catch((e: any) => console.warn("API update expense error", e));
+          batchId: updatedItem.batchId || null,
+        },
+        serverId ? `expense_update_${serverId}` : String(expId),
+      );
 
       invalidateApiCache("/api/expenses");
 
       showToast({
-        type: "success",
+        type: syncState === "synced" ? "success" : "warning",
         title: tx("Expense Updated!", "Kharcha Update Ho Gaya!"),
-        message: `Rs. ${numAmt.toLocaleString()} ${updatedItem.description}`,
+        message: `Rs. ${numAmt.toLocaleString()} ${updatedItem.description}${syncState === "synced" ? "" : " — sync pending hai"}`,
       });
 
       expenseState.setEditingExpense(null);
@@ -157,15 +190,21 @@ export function useEditDeleteHandlers({
       );
     }
 
-    // Locally created rows may not exist on the server yet (or at all).
+    // Cancel any still-pending CREATE/UPDATE for this expense first,
+    // so a later sync cannot resurrect the deleted row. Then queue a
+    // DELETE when a server row may exist and await its outcome.
     const serverId = item?.serverId || (!isLocalExpenseId(id) ? id : null);
+    await OfflineStore.cancelPendingMutations("EXPENSE", idsToRemove);
     let serverError = false;
+    let deletePending = false;
     if (serverId) {
-      const res = await apiFetch(`/api/expenses/${serverId}`, {
-        method: "DELETE",
-      });
-      serverError = !res.success;
-      if (serverError) console.warn("Delete expense API error", res.error);
+      const syncState = await queueExpense(
+        "DELETE",
+        { id: serverId, serverId },
+        `expense_delete_${serverId}`,
+      );
+      deletePending = syncState !== "synced";
+      serverError = deletePending;
       invalidateApiCache("/api/expenses");
     }
 
@@ -175,8 +214,8 @@ export function useEditDeleteHandlers({
             type: "warning",
             title: tx("Removed on this device", "Is device se hata diya gaya"),
             message: tx(
-              "The server could not be updated. This entry will stay hidden from your ledger.",
-              "Server update nahi ho saka. Ye entry aapke khata mein wapas nahi aayegi."
+              "Removed on this device — delete sync pending hai, online hone par server se bhi delete hoga.",
+              "Is device se hata diya — delete sync pending hai, online hone par server se bhi delete hoga."
             ),
           }
         : {

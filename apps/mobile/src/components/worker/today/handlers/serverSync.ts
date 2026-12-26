@@ -1,5 +1,7 @@
 import { OfflineStore } from "../../../../db/offlineStore";
 import { API_BASE_URL, apiFetch } from "../../../../api/client";
+import { syncAndConfirm } from "../../../../store/useSyncStore";
+import { isRealBatchId } from "../../../../utils/shedHelper";
 
 /**
  * Server wiring for Today edit/delete (flag 7). Edits/deletes used to
@@ -26,7 +28,7 @@ export interface ServerSyncContext {
 }
 
 export type ServerWriteResult =
-  | { ok: true; queued: boolean }
+  | { ok: true; queued: boolean; synced: boolean }
   | { ok: false; error: string };
 
 /** Rows hydrated from the server carry the daily-record id; locally
@@ -48,22 +50,35 @@ async function queueMutation(
   payload: Record<string, any>,
 ): Promise<ServerWriteResult> {
   try {
-    await OfflineStore.enqueueMutation(
+    const section = payload.entrySection || "full";
+    const queuedItem = await OfflineStore.enqueueMutation(
       "DAILY_RECORD",
       action,
       {
         ...payload,
         shedId: ctx.assignedShedId,
-        batchId: ctx.activeBatchId || payload.batchId || undefined,
+        batchId: isRealBatchId(ctx.activeBatchId)
+          ? ctx.activeBatchId
+          : isRealBatchId(payload.batchId)
+            ? payload.batchId
+            : undefined,
       },
-      `daily_${action.toLowerCase()}_${payload.date}_${ctx.assignedShedId}_${Date.now()}`,
+      // Deterministic per-section id: a re-edit replaces the queued
+      // payload; compaction cancels pending creates on delete.
+      `daily_${action.toLowerCase()}_${section}_${payload.date}_${ctx.assignedShedId}`,
     );
+    let synced = false;
     if (ctx.token && ctx.user && ctx.syncWithServer) {
-      ctx
-        .syncWithServer(API_BASE_URL, ctx.token, ctx.user.id)
-        .catch((e) => console.warn("Background sync error", e));
+      synced =
+        (await syncAndConfirm(
+          ctx.syncWithServer,
+          API_BASE_URL,
+          ctx.token,
+          ctx.user.id,
+          queuedItem.clientMutationId,
+        )) === "synced";
     }
-    return { ok: true, queued: true };
+    return { ok: true, queued: !synced, synced };
   } catch (e: any) {
     return { ok: false, error: e?.message || "Sync queue failed" };
   }
@@ -80,10 +95,10 @@ export async function pushDailyRecordUpdate(
       body: JSON.stringify({
         ...payload,
         shedId: ctx.assignedShedId,
-        batchId: ctx.activeBatchId || payload.batchId || undefined,
+        batchId: isRealBatchId(ctx.activeBatchId) ? ctx.activeBatchId : isRealBatchId(payload.batchId) ? payload.batchId : undefined,
       }),
     });
-    if (res.success) return { ok: true, queued: false };
+    if (res.success) return { ok: true, queued: false, synced: true };
     const error = res.error || "Update failed";
     if (!isNetworkError(error)) return { ok: false, error };
     // Offline: queue for sync, caller applies the local change.
@@ -97,10 +112,12 @@ export async function pushDailyRecordDelete(
   payload: Record<string, any>,
 ): Promise<ServerWriteResult> {
   if (isServerRowId(rowId)) {
-    const res = await apiFetch(`/api/daily-records/${encodeURIComponent(rowId)}`, {
-      method: "DELETE",
-    });
-    if (res.success) return { ok: true, queued: false };
+    const section = payload.entrySection;
+    const res = await apiFetch(
+      `/api/daily-records/${encodeURIComponent(rowId)}${section ? `?section=${encodeURIComponent(section)}` : ""}`,
+      { method: "DELETE" },
+    );
+    if (res.success) return { ok: true, queued: false, synced: true };
     const error = res.error || "Delete failed";
     if (!isNetworkError(error)) return { ok: false, error };
   }
