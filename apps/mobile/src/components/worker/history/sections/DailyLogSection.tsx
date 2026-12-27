@@ -4,6 +4,7 @@ import { useTheme } from "../../../../theme";
 import { useAuthStore } from "../../../../store/useAuthStore";
 import { Card, Badge } from "../../../ui";
 import { DailyRecordActions } from "../../../dailyRecord/DailyRecordActions";
+import { flockDayNumber } from "@broiler/shared";
 
 export interface DailyLogSectionProps {
   dailyState: any;
@@ -52,7 +53,11 @@ export default function DailyLogSection({
                     fontWeight: typography.weights.bold,
                   }}
                 >
-                  {record.date} (Day {record.ageInDays})
+                  {record.date} (Day{" "}
+                  {flockDayNumber(record.placementDate, record.date) ??
+                    record.ageInDays ??
+                    "—"}
+                  )
                 </Text>
                 <Text
                   style={{

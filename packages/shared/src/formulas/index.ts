@@ -1532,7 +1532,40 @@ export function flockDayNumber(
   };
   const a = parse(on), b = parse(place);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  return Math.max(1, Math.round((a - b) / 86400000) + 1);
+  // Before placement there is no flock day: never present a clamped
+  // Day 1 (or a negative day) as authentic for an old-flock row.
+  if (a < b) return null;
+  return Math.round((a - b) / 86400000) + 1;
+}
+
+/**
+ * Read-overlay for stored day labels, same pattern as
+ * overlayFeedStock: ageInDays/dayNumber are ALWAYS derived from the
+ * record's own flock placement date + record date, never trusted
+ * from the stored/client-sent label (COBB-02 placement corrected
+ * 20->21 Dec, its 25-Dec row kept showing stored D6 instead of
+ * Day 5). Stored rows are not bulk-rewritten; the next write
+ * persists the derived value. A record dated before its flock's
+ * placement gets null labels + beforePlacement, never a fake Day 1.
+ * placementFor resolves each record's OWN flock placement (closed
+ * flocks derive from theirs, never relinked to the current flock).
+ */
+export function overlayDayNumbers<T extends Record<string, any>>(
+  records: T[],
+  placementFor: (record: T) => string | Date | null | undefined,
+): T[] {
+  return (records || []).map((r) => {
+    const obj: any = r && typeof (r as any).toObject === "function" ? (r as any).toObject() : r;
+    const placement = placementFor(obj);
+    const day = flockDayNumber(placement, obj?.date);
+    if (day != null) {
+      return { ...obj, placementDate: placement, ageInDays: day, dayNumber: day };
+    }
+    if (placement && recordDateKey(obj?.date) && recordDateKey(obj.date) < recordDateKey(placement)) {
+      return { ...obj, placementDate: placement, ageInDays: null, dayNumber: null, beforePlacement: true };
+    }
+    return obj;
+  });
 }
 
 /**

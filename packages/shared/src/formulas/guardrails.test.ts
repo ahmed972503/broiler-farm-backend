@@ -10,6 +10,7 @@ import {
   feedStockForDate,
   overlayFeedStock,
   flockDayNumber,
+  overlayDayNumbers,
   vaccinationDueDate,
   recordDateKey,
   recordFeedBags,
@@ -186,6 +187,35 @@ describe("guardrails: one formula, one source", () => {
     expect(flockDayNumber("2026-12-20","2026-12-25")).toBe(6);
     expect(flockDayNumber(null,"2026-12-25")).toBeNull();
     expect(flockDayNumber("2026-12-21",null)).toBeNull();
+    // Before placement: no authentic day, never clamped Day 1.
+    expect(flockDayNumber("2026-12-21","2026-12-20")).toBeNull();
+    // Week boundary: Day 7 = placement+6, Day 8 starts Week 2.
+    expect(flockDayNumber("2026-12-21","2026-12-27")).toBe(7);
+    expect(flockDayNumber("2026-12-21","2026-12-28")).toBe(8);
+  });
+
+  it("day label overlay: placement shift relabels stored rows, client label ignored", () => {
+    // COBB-02 live case: placement corrected 20->21 Dec, stored
+    // 25-Dec row still said D6; derived label must be Day 5.
+    const rows = [
+      { id: "r1", batchId: "cobb-02", date: "2026-12-25", ageInDays: 6, dayNumber: 6 },
+      { id: "r2", batchId: "cobb-02", date: "2026-12-21", ageInDays: 99, dayNumber: 99 },
+      // Closed flock derives from its OWN placement, never relinked.
+      { id: "old", batchId: "cobb-01", date: "2026-12-20", ageInDays: 1, dayNumber: 1 },
+      // Before its flock's placement: null, never fake Day 1.
+      { id: "pre", batchId: "cobb-02", date: "2026-12-20", ageInDays: 1, dayNumber: 1 },
+    ];
+    const placement: Record<string, string> = {
+      "cobb-02": "2026-12-21",
+      "cobb-01": "2026-12-14",
+    };
+    const out = overlayDayNumbers(rows, (r) => placement[r.batchId]);
+    expect(out[0].ageInDays).toBe(5);
+    expect(out[0].dayNumber).toBe(5);
+    expect(out[1].ageInDays).toBe(1);
+    expect(out[2].ageInDays).toBe(7);
+    expect(out[3].ageInDays).toBeNull();
+    expect((out[3] as any).beforePlacement).toBe(true);
   });
 
   it("today live = daily register close (duplicate date format + old flock)", () => {

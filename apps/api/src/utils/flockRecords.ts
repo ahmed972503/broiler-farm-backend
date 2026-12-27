@@ -15,6 +15,7 @@ export {
   feedStockForDate,
   overlayFeedStock,
   flockDayNumber,
+  overlayDayNumbers,
   vaccinationDueDate,
   farmTodayStr,
 } from "@broiler/shared";

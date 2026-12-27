@@ -25,6 +25,7 @@ import {
   recordMortality,
   roundTo,
   farmTodayStr,
+  flockDayNumber,
 } from "@broiler/shared";
 import { ensureBuyer } from "./buyerService";
 import { logAuditEvent } from "./auditService";
@@ -564,9 +565,10 @@ export class SyncService {
       }
       record.batchId = payload.batchId;
       record.date = payload.date;
-      if (batch.placementDate) {
-        record.ageInDays = Math.max(1, Math.floor((new Date(payload.date).getTime() - new Date(SyncService.dateKey(batch.placementDate)).getTime()) / 86400000) + 1);
-        record.dayNumber = record.ageInDays;
+      const mergedAge = flockDayNumber(batch.placementDate, payload.date);
+      if (mergedAge != null) {
+        record.ageInDays = mergedAge;
+        record.dayNumber = mergedAge;
       }
     }
 
@@ -641,25 +643,9 @@ export class SyncService {
         liftedBirds: payload.liftedBirds || 0,
       });
 
-      const ageInDays = batch.placementDate
-        ? Math.max(
-            1,
-            Math.floor(
-              (new Date(payload.date).getTime() -
-                new Date(SyncService.dateKey(batch.placementDate)).getTime()) /
-                (1000 * 60 * 60 * 24),
-            ) + 1,
-          )
-        : payload.ageInDays !== undefined
-          ? payload.ageInDays
-          : Math.max(
-              1,
-              Math.floor(
-                (new Date(payload.date).getTime() -
-                  new Date(batch.placementDate).getTime()) /
-                  (1000 * 60 * 60 * 24),
-              ) + 1,
-            );
+      // Day label server-derived from placement; queued client
+      // ageInDays/dayNumber never trusted.
+      const ageInDays = flockDayNumber(batch.placementDate, payload.date) ?? 1;
 
       // Water/temperature tracking and the register E.S column were
       // removed entirely; strip those legacy keys so old app versions
@@ -682,6 +668,7 @@ export class SyncService {
       record = await DailyRecord.create({
         ...dailyPayload,
         ageInDays,
+        dayNumber: ageInDays,
         feedType: "feed",
         culls: payload.culls || 0,
         feedUsedDayShiftBags: feedDay,
@@ -910,7 +897,14 @@ export class SyncService {
       payload.targetWeightGrams !== undefined ? payload.targetWeightGrams : 0;
     const deviation =
       payload.deviationGrams !== undefined ? payload.deviationGrams : 0;
-    const ageInDays = payload.ageInDays !== undefined ? payload.ageInDays : 1;
+    // Weight day label derived from the flock's placement + sample
+    // date; client-sent ageInDays is never trusted.
+    const weightBatch: any = payload.batchId
+      ? await Batch.findById(payload.batchId).catch(() => null)
+      : null;
+    const ageInDays =
+      flockDayNumber(weightBatch?.placementDate, payload.date) ??
+      (payload.ageInDays !== undefined ? payload.ageInDays : 1);
     let record = payload.id ? await WeightRecord.findById(payload.id) : null;
     if (!record) {
       record = await WeightRecord.create({
@@ -922,7 +916,10 @@ export class SyncService {
         clientUpdatedAt: item.clientTimestamp,
       });
     } else {
-      Object.assign(record, payload, { clientUpdatedAt: item.clientTimestamp });
+      Object.assign(record, payload, {
+        ageInDays,
+        clientUpdatedAt: item.clientTimestamp,
+      });
       await record.save();
     }
     return record!._id.toString();

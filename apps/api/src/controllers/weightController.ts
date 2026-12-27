@@ -1,7 +1,7 @@
 import { Response } from "express";
 import { WeightRecord, Batch } from "../models";
 import { AuthRequest } from "../middleware/auth";
-import { compareWithTargetWeight } from "@broiler/shared";
+import { compareWithTargetWeight, flockDayNumber, overlayDayNumbers } from "@broiler/shared";
 import { logAuditEvent } from "../services/auditService";
 
 export class WeightController {
@@ -15,8 +15,24 @@ export class WeightController {
         query.shedId = req.user.assignedShedId;
       }
 
-      const records = await WeightRecord.find(query).sort({ ageInDays: 1 });
-      res.json({ success: true, data: records });
+      const records = await WeightRecord.find(query).sort({ date: 1 });
+      const batchIds = [
+        ...new Set(
+          (records as any[])
+            .map((r) => String(r.batchId?.id || r.batchId?._id || r.batchId || ""))
+            .filter(Boolean),
+        ),
+      ];
+      const batches: any[] = batchIds.length
+        ? await Batch.find({ id: { $in: batchIds } }).catch(() => [])
+        : [];
+      const placementById = new Map(
+        batches.map((b) => [String(b._id || b.id), b.placementDate]),
+      );
+      const data = overlayDayNumbers(records as any[], (r: any) =>
+        placementById.get(String(r.batchId?.id || r.batchId?._id || r.batchId || "")),
+      ).sort((a: any, b: any) => (a.ageInDays ?? 0) - (b.ageInDays ?? 0));
+      res.json({ success: true, data });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -53,13 +69,18 @@ export class WeightController {
         }
       }
 
+      // Day label derived from placement + sample date, never client.
+      const ageInDays =
+        flockDayNumber(batch.placementDate, req.body.date) ??
+        req.body.ageInDays;
       const comparison = compareWithTargetWeight(
-        req.body.ageInDays,
+        ageInDays,
         req.body.averageWeightGrams,
       );
 
       const record = await WeightRecord.create({
         ...req.body,
+        ageInDays,
         targetWeightGrams: comparison.targetGrams,
         deviationGrams: comparison.deviationGrams,
         createdBy: req.user!._id,

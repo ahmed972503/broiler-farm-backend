@@ -2,6 +2,7 @@ import {
   Batch,
   Shed,
   DailyRecord,
+  WeightRecord,
   Sale,
   Expense,
   VaccinationTemplate,
@@ -167,22 +168,21 @@ export class BatchService {
       String(oldState.placementDate || "").slice(0, 10) !==
         String(params.placementDate).slice(0, 10)
     ) {
-      const placementKey = String(params.placementDate).slice(0, 10);
       const records = await DailyRecord.find({ batchId: batch._id });
       for (const record of records as any[]) {
-        const dateKey = String(record.date || "").slice(0, 10);
-        if (!dateKey) continue;
-        const day = Math.max(
-          1,
-          Math.floor(
-            (new Date(dateKey).getTime() -
-              new Date(placementKey).getTime()) /
-              86400000,
-          ) + 1,
-        );
+        const day = flockDayNumber(params.placementDate, record.date);
+        if (day == null) continue;
         if (record.ageInDays !== day || record.dayNumber !== day) {
           record.ageInDays = day;
           record.dayNumber = day;
+          await record.save();
+        }
+      }
+      const weightRecords = await WeightRecord.find({ batchId: batch._id });
+      for (const record of weightRecords as any[]) {
+        const day = flockDayNumber(params.placementDate, record.date);
+        if (day != null && record.ageInDays !== day) {
+          record.ageInDays = day;
           await record.save();
         }
       }

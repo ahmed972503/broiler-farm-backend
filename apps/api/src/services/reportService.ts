@@ -35,7 +35,7 @@ import {
   WeeklyFlockSummaryRow,
   recordDateKey,
 } from "@broiler/shared";
-import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, farmTodayStr, overlayFeedStock } from "../utils/flockRecords";
+import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, overlayDayNumbers, farmTodayStr, overlayFeedStock } from "../utils/flockRecords";
 
 
 /** Invalid/unknown report id: controllers map this to 404 JSON, never 500. */
@@ -449,7 +449,12 @@ export class ReportService {
     const kharchaRows = strictBatchRows(kharchaRaw as any[], ctx.batchAliases);
     const sales = ctx.sales;
     const totalBirdsSold = ctx.totalBirdsSold;
-    const dailyRecords = flockSummary.records;
+    // Day labels derived from placement on read (stored label stale
+    // after a placement correction); CSV/PDF/screen all read this.
+    const dailyRecords = overlayDayNumbers(
+      flockSummary.records as any[],
+      () => batch.placementDate,
+    );
     const totalMortality = flockSummary.totalMortality;
     const totalCulls = flockSummary.totalCulls;
     const totalFeedBags = roundTo(
@@ -892,8 +897,9 @@ export class ReportService {
     );
     const sales = ctx.sales;
     const dayOf = (r: any): number =>
-      flockDayNumber(batch.placementDate, r.date) ??
-      (Number(r.ageInDays) || Number(r.dayNumber) || 0);
+      // Derived only: before-placement rows are day 0 (excluded from
+      // every week), stored label never resurrects them.
+      flockDayNumber(batch.placementDate, r.date) ?? 0;
 
     // Elapsed weeks only: a Day-5 flock has Week 1, never Weeks 2-6
     // fabricated from the same first records. Closed flocks stop at
@@ -1057,11 +1063,7 @@ export class ReportService {
       const closingFeedStockBags = Number(r.closingFeedStockBags) || 0;
       return {
         date: recordDateKey(r.date) || r.date,
-        dayNumber:
-          flockDayNumber(batch.placementDate, r.date) ??
-          r.ageInDays ??
-          r.dayNumber ??
-          0,
+        dayNumber: flockDayNumber(batch.placementDate, r.date) ?? 0,
         openingFeedStockBags,
         feedUsedDayBags: r.feedUsedDayShiftBags ?? 0,
         feedUsedNightBags: r.feedUsedNightShiftBags ?? 0,

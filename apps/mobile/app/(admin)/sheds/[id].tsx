@@ -17,7 +17,7 @@ import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
-import { flockDayNumber, recordMortality, summarizeFlock } from "@broiler/shared";
+import { flockDayNumber, farmTodayStr, recordMortality, summarizeFlock } from "@broiler/shared";
 
 // Fallback register records for Shed 1 (Cobb 500)
 const FALLBACK_REGISTER_ROWS: any[] = [];
@@ -190,10 +190,7 @@ export default function ShedDetailScreen() {
   };
 
   const currentAge =
-    flockDayNumber(
-      activeBatch?.placementDate,
-      new Date().toISOString().slice(0, 10),
-    ) ??
+    flockDayNumber(activeBatch?.placementDate, farmTodayStr()) ??
     activeBatch?.ageInDays ??
     calculateFlockAge(activeBatch?.placementDate);
 
@@ -574,7 +571,13 @@ export default function ShedDetailScreen() {
               {/* Table Data Rows */}
               {displayRecords.map((r: any, idx: number) => {
                 const recDate = r.date || `Day ${r.day}`;
-                const recDay = r.ageInDays || r.day || displayRecords.length - idx;
+                // Derived from placement + record date, never stored
+                // label (placement correction left D6 on a Day 5 row).
+                const recDay =
+                  flockDayNumber(
+                    r.placementDate || activeBatch?.placementDate,
+                    r.date,
+                  ) ?? "—";
                 const mortCount = r.mortalityCount !== undefined ? r.mortalityCount : (r.mort24h || 0);
                 const feedBags = r.feedUsedBags !== undefined ? r.feedUsedBags : (r.feed24h || 0);
                 const surviving = r.closingBirds || r.birdsClose;

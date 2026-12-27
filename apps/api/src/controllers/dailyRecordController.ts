@@ -8,6 +8,8 @@ import {
   recordMortality,
   summarizeFlock,
   farmTodayStr,
+  flockDayNumber,
+  overlayDayNumbers,
   roundTo,
   HistoricalRegisterImportSchema,
 } from "@broiler/shared";
@@ -64,6 +66,32 @@ export class DailyRecordController {
           : batch?.shedId;
     }
     return !workerShed || String(recordShed) !== String(workerShed);
+  }
+
+  /**
+   * Day labels are derived on read from each record's OWN flock
+   * placement date (overlayDayNumbers), never the stored label:
+   * placement corrected 20->21 Dec left COBB-02's 25-Dec row at
+   * stored D6 instead of Day 5 on Daily Records / shed register.
+   */
+  private static async overlayDay(records: any[]): Promise<any[]> {
+    const ids = [
+      ...new Set(
+        (records || [])
+          .map((r) => String(r?.batchId?.id || r?.batchId?._id || r?.batchId || ""))
+          .filter(Boolean),
+      ),
+    ];
+    const batches: any[] = ids.length
+      ? await Batch.find({ id: { $in: ids } }).catch(() => [])
+      : [];
+    const placementById = new Map(
+      batches.map((b) => [String(b._id || b.id), b.placementDate]),
+    );
+    return overlayDayNumbers(records, (r: any) =>
+      r?.placementDate ||
+      placementById.get(String(r?.batchId?.id || r?.batchId?._id || r?.batchId || "")),
+    );
   }
 
   static async getDailyRecords(req: AuthRequest, res: Response): Promise<void> {
@@ -163,7 +191,9 @@ export class DailyRecordController {
         );
         // Authentic opening/closing from server ledger, never the
         // stored client-sent value (Shed 3 stored opening 0 vs 20 issued).
-        const scopedAuthentic = await overlayRecordsFeedStock(scoped);
+        const scopedAuthentic = await DailyRecordController.overlayDay(
+          await overlayRecordsFeedStock(scoped),
+        );
         res.json({
           success: true,
           data: scopedAuthentic,
@@ -179,7 +209,9 @@ export class DailyRecordController {
 
       res.json({
         success: true,
-        data: await overlayRecordsFeedStock(records as any[]),
+        data: await DailyRecordController.overlayDay(
+          await overlayRecordsFeedStock(records as any[]),
+        ),
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -218,7 +250,9 @@ export class DailyRecordController {
       res.json({
         success: true,
         data: record
-          ? (await overlayRecordsFeedStock([record]))[0]
+          ? (await DailyRecordController.overlayDay(
+              await overlayRecordsFeedStock([record]),
+            ))[0]
           : record,
       });
     } catch (err: any) {
@@ -359,6 +393,12 @@ export class DailyRecordController {
         });
 
         existing.date = req.body.date;
+        // Day label server-derived from placement, client label ignored.
+        const sameDayAge = flockDayNumber(batch.placementDate, req.body.date);
+        if (sameDayAge != null) {
+          existing.ageInDays = sameDayAge;
+          existing.dayNumber = sameDayAge;
+        }
         existing.openingFeedStockBags = openingFeedStockBags;
         existing.feedReceivedBags = feedReceivedBags;
         existing.feedTransferredOutBags = feedTransferredOutBags;
@@ -411,20 +451,16 @@ export class DailyRecordController {
 
         res.json({
           success: true,
-          data: (await overlayRecordsFeedStock([existing]))[0],
+          data: (await DailyRecordController.overlayDay(
+            await overlayRecordsFeedStock([existing]),
+          ))[0],
           message: "Same-day entry updated (one entry per flock day)",
         });
         return;
       }
 
-      // Calculate age in days
-      const placementDate = new Date(batch.placementDate);
-      const recordDate = new Date(req.body.date);
-      const diffTime = recordDate.getTime() - placementDate.getTime();
-      const ageInDays = Math.max(
-        1,
-        Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1,
-      );
+      // Day label: shared placement derivation, client label ignored.
+      const ageInDays = flockDayNumber(batch.placementDate, req.body.date) ?? 1;
 
       // Prior day cumulative totals
       const priorDayRecord = await DailyRecord.findOne({
@@ -525,6 +561,7 @@ export class DailyRecordController {
       const record = await DailyRecord.create({
         ...dailyBody,
         ageInDays,
+        dayNumber: ageInDays,
         openingBirds,
         feedUsedDayShiftBags: feedDay,
         feedUsedNightShiftBags: feedNight,
@@ -568,7 +605,9 @@ export class DailyRecordController {
 
       res.status(201).json({
         success: true,
-        data: (await overlayRecordsFeedStock([record]))[0],
+        data: (await DailyRecordController.overlayDay(
+          await overlayRecordsFeedStock([record]),
+        ))[0],
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -741,6 +780,18 @@ export class DailyRecordController {
       // Opening/closing are server-derived; never store client values.
       delete safeBody.openingFeedStockBags;
       delete safeBody.closingFeedStockBags;
+      // Day label is server-derived from placement; a client-sent
+      // ageInDays/dayNumber must never overwrite the derived label.
+      delete safeBody.ageInDays;
+      delete safeBody.dayNumber;
+      const derivedAge = flockDayNumber(
+        updateBatch?.placementDate,
+        recordDateKey(record.date),
+      );
+      if (derivedAge != null) {
+        record.ageInDays = derivedAge;
+        record.dayNumber = derivedAge;
+      }
       // Water/temperature removed totally: never store legacy keys.
       for (const f of ["waterLiters", "waterUsed", "minTemp", "maxTemp", "temperature"])
         delete safeBody[f];
@@ -803,7 +854,9 @@ export class DailyRecordController {
 
       res.json({
         success: true,
-        data: (await overlayRecordsFeedStock([record]))[0],
+        data: (await DailyRecordController.overlayDay(
+          await overlayRecordsFeedStock([record]),
+        ))[0],
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -1017,7 +1070,8 @@ export class DailyRecordController {
               batchId,
               shedId,
               date: row.date,
-              ageInDays: row.dayNumber || i + 1,
+              ageInDays: flockDayNumber(batch.placementDate, row.date) ?? 1,
+              dayNumber: flockDayNumber(batch.placementDate, row.date) ?? 1,
               openingFeedStockBags: feedDayStock.sfOpen,
               openingBirds: row.openingBirds || currentBirds + mort24h,
               feedUsedDayShiftBags: row.feedUsedDayShiftBags,
