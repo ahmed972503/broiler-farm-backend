@@ -67,7 +67,7 @@ jest.mock("../api/client", () => ({
     }
 
     // 2. Batches
-    if (url === "/api/batches") {
+    if (url === "/api/batches?status=active") {
       return {
         success: true,
         data: [
@@ -77,6 +77,16 @@ jest.mock("../api/client", () => ({
             batchNumber: "B2026-01",
             chicksPlaced: 19888,
             status: "active",
+            shedId: "shed-1",
+          },
+          {
+            // Closed flock must never appear in the report picker,
+            // even if a stale cache/API payload still contains it.
+            _id: "batch-0",
+            id: "batch-0",
+            batchNumber: "B2025-99",
+            chicksPlaced: 6000,
+            status: "closed",
             shedId: "shed-1",
           },
         ],
@@ -101,8 +111,9 @@ jest.mock("../api/client", () => ({
               totalMortality: 144,
               averageWeightGrams: 200,
               totalWeightKg: 3949,
-              trueFCR: 0.8,
-              farmMethodWeightPerBag: 62.68,
+              trueFcr: 0.8,
+              dateRangeLabel: "1 Mar 2026 - 7 Mar 2026",
+              farmMethodFcr: 62.68,
             },
             {
               weekNumber: 5,
@@ -114,8 +125,9 @@ jest.mock("../api/client", () => ({
               totalMortality: 1894,
               averageWeightGrams: 2025,
               totalWeightKg: 36438,
-              trueFCR: 1.45,
-              farmMethodWeightPerBag: 34.47,
+              trueFcr: 1.45,
+              dateRangeLabel: "29 Mar 2026 - 4 Apr 2026",
+              farmMethodFcr: 34.47,
             },
           ],
         },
@@ -245,6 +257,7 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
 
         // Week 1 Metrics
         expect(getByText("W1")).toBeTruthy();
+        expect(getByText("1 Mar 2026 - 7 Mar 2026")).toBeTruthy();
         expect(getByText("62.68")).toBeTruthy(); // Farm method (kg live weight per feed bag)
 
         // Week 5 Metrics
@@ -309,12 +322,13 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
     });
 
     it("imports historical CSV register rows with validation feedback", async () => {
-      const { getByTestId } = render(<ReportsScreen />);
+      const { getByTestId, queryByText } = render(<ReportsScreen />);
 
       // Wait for batches so shedId/batchId are available for import
       await waitFor(() => {
-        expect(apiFetch).toHaveBeenCalledWith("/api/batches");
+        expect(apiFetch).toHaveBeenCalledWith("/api/batches?status=active");
       });
+      expect(queryByText(/B2025-99/)).toBeNull();
 
       // Switch to CSV Import tab
       fireEvent.press(getByTestId("report-tab-csv_import"));

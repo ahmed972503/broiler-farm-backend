@@ -948,6 +948,9 @@ export class ReportService {
         averageWeightGrams: avgWeightGrams,
         totalLiftedBirds: liftedUpToWeek,
         bagWeightKg,
+        placementDate: batch.placementDate,
+        // Current week capped at today (closed flock: close date).
+        weekEndCapDate: ctx.endDateStr,
       });
       weeks.push(row);
       prevCumFeed = currentCumFeed;
@@ -1144,6 +1147,7 @@ export class ReportService {
     const report = await this.getWeeklySummaryReport(batchId);
     const rows = report.weeks.map((w) => ({
       Week: `Week ${w.weekNumber}`,
+      "Week dates": w.dateRangeLabel || "",
       "Total chicks": w.totalChicks,
       "Remaining chicks": w.remainingChicks,
       "Weekly feed (bags)": w.weeklyFeedBags,
@@ -1158,7 +1162,7 @@ export class ReportService {
     }));
 
     return this.convertToCSV(rows, [
-      "Week", "Total chicks", "Remaining chicks", "Weekly feed (bags)",
+      "Week", "Week dates", "Total chicks", "Remaining chicks", "Weekly feed (bags)",
       "Total feed (bags)", "Weekly mortality", "Total mortality",
       "Average weight (grams)", "Total weight (kg)", "TRUE FCR",
       "Farm method (kg/bag)",
@@ -1284,6 +1288,7 @@ export class ReportService {
     <thead>
       <tr>
         <th class="text-left">Week</th>
+        <th class="text-left">Week Dates</th>
         <th>Total Chicks</th>
         <th>Remaining Chicks</th>
         <th>Weekly Feed (bags)</th>
@@ -1301,6 +1306,7 @@ export class ReportService {
         .map(
           (w) => `<tr>
         <td class="text-left">Week ${w.weekNumber} (Day ${w.ageDays})</td>
+        <td class="text-left">${w.dateRangeLabel || ""}</td>
         <td>${w.totalChicks}</td>
         <td><strong>${w.remainingChicks}</strong></td>
         <td>${w.weeklyFeedBags}</td>

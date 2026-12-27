@@ -6,6 +6,16 @@ import {
   recordFeedBags,
 } from "../services/reportService";
 import { recordMortality } from "../utils/flockRecords";
+import { farmTodayStr } from "@broiler/shared";
+
+/** CSV filename: report + flock/entity + farm date, never generic. */
+function csvFilename(base: string, entity?: string): string {
+  const safe = String(entity || "")
+    .trim()
+    .replace(/[^A-Za-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${base}${safe ? `-${safe}` : ""}-${farmTodayStr()}.csv`;
+}
 
 /** Invalid/unknown batch id is a 404 JSON, never a 500. */
 function sendReportError(res: Response, err: any): void {
@@ -68,7 +78,7 @@ export class ReportController {
       res.setHeader("Content-Type", "text/csv");
       res.setHeader(
         "Content-Disposition",
-        `attachment; filename="daily-register-${batchId}.csv"`,
+        `attachment; filename="${csvFilename("daily-register", batchId)}"`,
       );
       res.send(csv);
     } catch (err: any) {
@@ -86,7 +96,7 @@ export class ReportController {
       res.setHeader("Content-Type", "text/csv");
       res.setHeader(
         "Content-Disposition",
-        `attachment; filename="weekly-summary-${batchId}.csv"`,
+        `attachment; filename="${csvFilename("weekly-summary", batchId)}"`,
       );
       res.send(csv);
     } catch (err: any) {
@@ -173,7 +183,7 @@ export class ReportController {
       res.setHeader("Content-Type", "text/csv");
       res.setHeader(
         "Content-Disposition",
-        `attachment; filename="batch-${data.batch.batchNumber}-log.csv"`,
+        `attachment; filename="${csvFilename("flock-report", data.batch.batchNumber)}"`,
       );
       res.send(csv);
     } catch (err: any) {
@@ -251,7 +261,7 @@ export class ReportController {
   ): Promise<void> {
     try {
       const csv = await ReportService.exportShedComparisonCSV();
-      ReportController.sendCSV(res, "shed-comparison.csv", csv);
+      ReportController.sendCSV(res, csvFilename("shed-comparison"), csv);
     } catch (err: any) {
       sendReportError(res, err);
     }
@@ -263,7 +273,7 @@ export class ReportController {
   ): Promise<void> {
     try {
       const csv = await ReportService.exportFeedPartyLedgerCSV();
-      ReportController.sendCSV(res, "feed-party-ledger.csv", csv);
+      ReportController.sendCSV(res, csvFilename("feed-party-ledger"), csv);
     } catch (err: any) {
       sendReportError(res, err);
     }
@@ -279,7 +289,7 @@ export class ReportController {
         endDate?: string;
       };
       const csv = await ReportService.exportFeedReportCSV(startDate, endDate);
-      ReportController.sendCSV(res, "feed-report.csv", csv);
+      ReportController.sendCSV(res, csvFilename("feed-usage"), csv);
     } catch (err: any) {
       sendReportError(res, err);
     }
@@ -291,7 +301,7 @@ export class ReportController {
   ): Promise<void> {
     try {
       const csv = await ReportService.exportSalesLedgerCSV();
-      ReportController.sendCSV(res, "sales-ledger.csv", csv);
+      ReportController.sendCSV(res, csvFilename("lifting-ledger"), csv);
     } catch (err: any) {
       sendReportError(res, err);
     }

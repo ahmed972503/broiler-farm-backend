@@ -806,6 +806,8 @@ export function calculateWeeklyFlockSummaryRow(params: {
   averageWeightGrams: number;
   totalLiftedBirds?: number;
   bagWeightKg?: number;
+  placementDate?: string | Date | null;
+  weekEndCapDate?: string | Date | null;
 }): WeeklyFlockSummaryRow {
   const bagWeight = params.bagWeightKg || DEFAULT_FEED_BAG_WEIGHT_KG;
   const totalChicks = Math.max(0, Math.floor(params.totalChicksPlaced || 0));
@@ -844,8 +846,16 @@ export function calculateWeeklyFlockSummaryRow(params: {
   );
   const farmMethodFcr = calculateFarmMethodMetric(totalWeightKg, totalFeedBags);
 
+  const range = weekDateRange(
+    params.placementDate,
+    params.weekNumber,
+    params.weekEndCapDate,
+  );
   return {
     weekNumber: params.weekNumber,
+    startDate: range?.startDate,
+    endDate: range?.endDate,
+    dateRangeLabel: range?.label,
     ageDays: params.ageDays,
     totalChicks,
     remainingChicks,
@@ -1523,6 +1533,57 @@ export function flockDayNumber(
   const a = parse(on), b = parse(place);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
   return Math.max(1, Math.round((a - b) / 86400000) + 1);
+}
+
+/**
+ * THE weekly-summary date range: placement = Day 1, so Week w runs
+ * placement+(w-1)*7 .. placement+w*7-1. The current (unfinished)
+ * week is capped at capDate (today, or the close date for a closed
+ * flock) and labelled "(so far)" so screen, CSV and print agree.
+ */
+export function weekDateRange(
+  placementDate?: string | Date | null,
+  weekNumber?: number | null,
+  capDate?: string | Date | null,
+): { startDate: string; endDate: string; label: string; capped: boolean } | null {
+  const place = recordDateKey(placementDate);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(place);
+  const w = Math.floor(Number(weekNumber) || 0);
+  if (!m || w < 1) return null;
+  const startMs = Date.UTC(+m[1], +m[2] - 1, +m[3]) + (w - 1) * 7 * 86400000;
+  const fullEndMs = startMs + 6 * 86400000;
+  const capKey = recordDateKey(capDate);
+  const cm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(capKey);
+  const capMs = cm ? Date.UTC(+cm[1], +cm[2] - 1, +cm[3]) : NaN;
+  const capped = Number.isFinite(capMs) && capMs >= startMs && capMs < fullEndMs;
+  const endMs = capped ? capMs : fullEndMs;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const fmt = (ms: number) => {
+    const d = new Date(ms);
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  };
+  return {
+    startDate: iso(startMs),
+    endDate: iso(endMs),
+    label: `${fmt(startMs)} - ${fmt(endMs)}${capped ? " (so far)" : ""}`,
+    capped,
+  };
+}
+
+/**
+ * Closed flocks never appear in flock pickers/lists for current work
+ * (owner rule 2026-12-25). Every picker filters through this on the
+ * app side as well as fetching status=active, so a stale cache that
+ * still holds a closed flock cannot resurrect it in a selector.
+ * Explicit history views (Flocks list, Flock P&L) do not use this.
+ */
+export function filterActiveFlocks<T extends { status?: any }>(
+  list: T[] | null | undefined,
+): T[] {
+  return (Array.isArray(list) ? list : []).filter(
+    (b) => String(b?.status || "").toLowerCase() === "active",
+  );
 }
 
 /**

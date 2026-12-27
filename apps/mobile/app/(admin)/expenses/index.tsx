@@ -13,7 +13,7 @@ import {
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, getTodayISO } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
-import { EXPENSE_CATEGORIES, sumExpenses } from "@broiler/shared";
+import { EXPENSE_CATEGORIES, sumExpenses, filterActiveFlocks } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
@@ -82,9 +82,10 @@ export default function ExpensesScreen() {
 
   const loadBatches = async () => {
     try {
-      const res = await apiFetch("/api/batches");
+      const res = await apiFetch("/api/batches?status=active");
       if (res.success && Array.isArray(res.data)) {
-        setBatches(res.data);
+        // Closed flocks never in pickers (owner rule 2026-12-25).
+        setBatches(filterActiveFlocks(res.data));
       }
     } catch (err) {
       console.warn("loadBatches error", err);

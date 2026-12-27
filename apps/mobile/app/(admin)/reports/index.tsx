@@ -21,6 +21,11 @@ import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import {
+  filterActiveFlocks,
+  weekDateRange,
+  farmTodayStr,
+} from "@broiler/shared";
 
 // API ratio fields (trueFcr / farmMethodFcr / metrics.fcr): blank when the
 // API has no value yet (null / 0 / NaN) instead of showing a fake 0.00.
@@ -76,10 +81,11 @@ const sortBatches = (list: any[]): any[] =>
   });
 const isActiveBatch = (b: any): boolean =>
   String(b?.status || "").toLowerCase() === "active";
-// First ACTIVE batch in shed/placement order; falls back to the first batch
-// overall so historical (closed-flock) reports still have a selection.
+// First ACTIVE batch in shed/placement order. Closed flocks never
+// appear in report pickers (owner rule 2026-12-25), so there is no
+// closed-flock fallback selection either.
 const defaultBatch = (list: any[]): any =>
-  sortBatches(list).find(isActiveBatch) || sortBatches(list)[0] || null;
+  sortBatches(filterActiveFlocks(list))[0] || null;
 const batchIdOf = (b: any): string => b?.id || b?._id || "";
 
 // Report endpoints wrap rows differently per report ({ ledger },
@@ -100,7 +106,7 @@ export default function ReportsScreen() {
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const cachedBatches = getCachedApiData("/api/batches");
+  const cachedBatches = getCachedApiData("/api/batches?status=active");
   const [batches, setBatches] = useState<any[]>(cachedBatches || []);
   const [selectedBatchId, setSelectedBatchId] = useState(
     () => batchIdOf(defaultBatch(cachedBatches || [])),
@@ -125,8 +131,10 @@ export default function ReportsScreen() {
   const [exportingCsv, setExportingCsv] = useState(false);
 
   // Chips + defaults in shedNumber/placement order, not API newest-first.
-  const sortedBatches = sortBatches(batches);
-  const activeBatches = sortedBatches.filter(isActiveBatch);
+  // App-side closed-flock filter too: a stale cache holding a closed
+  // flock must not resurrect it in the selector.
+  const sortedBatches = sortBatches(filterActiveFlocks(batches));
+  const activeBatches = sortedBatches;
   const importBatch =
     activeBatches.find((b: any) => (b.id || b._id) === importBatchId) ||
     activeBatches[0] ||
@@ -137,7 +145,7 @@ export default function ReportsScreen() {
 
   useEffect(() => {
     const fetchBatches = async () => {
-      const res = await apiFetch("/api/batches");
+      const res = await apiFetch("/api/batches?status=active");
       if (res.success && res.data) {
         setBatches(res.data);
         if (res.data.length > 0) {
@@ -273,28 +281,35 @@ export default function ReportsScreen() {
 
   const handleExportCSV = async () => {
     let path = "";
-    let fallbackName = "report.csv";
+    // Filename always carries flock code (when flock-scoped) + farm
+    // date, so successive exports never overwrite/confuse each other.
+    const today = farmTodayStr();
+    const flockCode =
+      activeBatches.find((b: any) => batchIdOf(b) === selectedBatchId)
+        ?.batchNumber || "";
+    const flockSuffix = flockCode ? `-${flockCode}` : "";
+    let fallbackName = `report-${today}.csv`;
     if (selectedReportType === "weekly_paper" && selectedBatchId) {
       path = `/api/reports/weekly-summary/${selectedBatchId}/csv`;
-      fallbackName = "weekly-summary.csv";
+      fallbackName = `weekly-summary${flockSuffix}-${today}.csv`;
     } else if (selectedReportType === "daily_paper" && selectedBatchId) {
       path = `/api/reports/daily-register/${selectedBatchId}/csv`;
-      fallbackName = "daily-register.csv";
+      fallbackName = `daily-register${flockSuffix}-${today}.csv`;
     } else if (selectedReportType === "batch" && selectedBatchId) {
       path = `/api/reports/batch/${selectedBatchId}/csv`;
-      fallbackName = "flock-report.csv";
+      fallbackName = `flock-report${flockSuffix}-${today}.csv`;
     } else if (selectedReportType === "sheds") {
       path = "/api/reports/sheds/csv";
-      fallbackName = "shed-comparison.csv";
+      fallbackName = `shed-comparison-${today}.csv`;
     } else if (selectedReportType === "party_ledger") {
       path = "/api/reports/feed-party-ledger/csv";
-      fallbackName = "feed-party-ledger.csv";
+      fallbackName = `feed-party-ledger-${today}.csv`;
     } else if (selectedReportType === "feed") {
       path = "/api/reports/feed/csv";
-      fallbackName = "feed-usage.csv";
+      fallbackName = `feed-usage-${today}.csv`;
     } else if (selectedReportType === "sales") {
       path = "/api/reports/sales/csv";
-      fallbackName = "lifting-ledger.csv";
+      fallbackName = `lifting-ledger-${today}.csv`;
     }
 
     if (!path) {
@@ -347,7 +362,10 @@ export default function ReportsScreen() {
       if (!blob || blob.size === 0) throw new Error("Empty CSV file received");
       const disposition = res.headers.get("content-disposition") || "";
       const nameMatch = disposition.match(/filename="?([^";]+)"?/i);
-      const fileName = nameMatch?.[1] || fallbackName;
+      // Flock-coded name wins; server name carries the raw batch id.
+      const fileName = flockCode
+        ? fallbackName
+        : nameMatch?.[1] || fallbackName;
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = objectUrl;
@@ -397,13 +415,18 @@ export default function ReportsScreen() {
       title = "Weekly Flock Summary (FCR)";
       subtitle = `Batch: ${pdfData.batchNumber || "-"} • Placed Chicks: ${fmtNum(pdfData.chicksPlaced)}`;
       headers = [
-        "Week", "Total Chicks", "Remaining", "Wk Feed (B)", "Tot Feed (B)",
-        "Wk Mort", "Tot Mort", "Avg Wt (g)", "Tot Wt (kg)", "TRUE FCR",
-        "Farm method (kg/bag)",
+        "Week", "Week Dates", "Total Chicks", "Remaining", "Wk Feed (B)",
+        "Tot Feed (B)", "Wk Mort", "Tot Mort", "Avg Wt (g)", "Tot Wt (kg)",
+        "TRUE FCR", "Farm method (kg/bag)",
       ];
       rows = visibleWeeks(pdfData.weeks, pdfData.placementDate).map(
         (w: any) => [
-          `W${w.weekNumber}`, fmtNum(w.totalChicks), fmtNum(w.remainingChicks),
+          `W${w.weekNumber}`,
+          w.dateRangeLabel ||
+            weekDateRange(pdfData.placementDate, w.weekNumber, farmTodayStr())
+              ?.label ||
+            "-",
+          fmtNum(w.totalChicks), fmtNum(w.remainingChicks),
           fmtNum(w.weeklyFeedBags), fmtNum(w.totalFeedBags),
           fmtNum(w.weeklyMortality), fmtNum(w.totalMortality),
           w.averageWeightGrams ? `${fmtNum(w.averageWeightGrams)} g` : "-",
@@ -834,7 +857,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       {(selectedReportType === "weekly_paper" ||
         selectedReportType === "daily_paper" ||
         selectedReportType === "batch") &&
-        batches.length > 0 ? (
+        activeBatches.length > 0 ? (
         <View style={{ marginBottom: 12 }}>
           <Text
             style={{
@@ -846,7 +869,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             Select Batch (Flock):
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-            {sortedBatches.map((b) => {
+            {activeBatches.map((b) => {
               const bid = b.id || b._id;
               const active = selectedBatchId === bid;
               return (
@@ -960,8 +983,17 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             </Text>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={true}>
-            <View>
+          <Text
+            style={{ color: colors.textMuted, fontSize: 10, marginBottom: 4 }}
+          >
+            Table side par scroll hoti hai →
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={true}
+            style={{ width: "100%" }}
+          >
+            <View style={{ width: "100%", minWidth: 840 }}>
               {/* Header Row */}
               <View
                 style={[
@@ -970,54 +1002,59 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                 ]}
               >
                 <Text
-                  style={[styles.colHeader, { width: 50, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.55, color: colors.white }]}
                 >
                   Week
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 85, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1.75, color: colors.white }]}
+                >
+                  Dates
+                </Text>
+                <Text
+                  style={[styles.colHeader, { flex: 0.85, color: colors.white }]}
                 >
                   Total Chicks
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 85, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.85, color: colors.white }]}
                 >
                   Remaining
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 85, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.85, color: colors.white }]}
                 >
                   Wk Feed (B)
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 85, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.85, color: colors.white }]}
                 >
                   Tot Feed (B)
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 80, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.7, color: colors.white }]}
                 >
                   Wk Mort
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 80, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.7, color: colors.white }]}
                 >
                   Tot Mort
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 85, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.85, color: colors.white }]}
                 >
                   Avg Wt (g)
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 95, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.95, color: colors.white }]}
                 >
                   Tot Wt (kg)
                 </Text>
                 <Text
                   style={[
                     styles.colHeader,
-                    { width: 90, color: "#a7f3d0", fontWeight: "800" },
+                    { flex: 0.8, color: "#a7f3d0", fontWeight: "800" },
                   ]}
                 >
                   TRUE FCR
@@ -1025,7 +1062,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                 <Text
                   style={[
                     styles.colHeader,
-                    { width: 105, color: "#fed7aa", fontWeight: "800" },
+                    { flex: 1.0, color: "#fed7aa", fontWeight: "800" },
                   ]}
                 >
                   Farm method
@@ -1047,30 +1084,39 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                   ]}
                 >
                   <Text
-                    style={[styles.colCell, { width: 50, fontWeight: "700" }]}
+                    style={[styles.colCell, { flex: 0.55, fontWeight: "700" }]}
                   >
                     W{w.weekNumber}
                   </Text>
-                  <Text style={[styles.colCell, { width: 85 }]}>
+                  <Text style={[styles.colCell, { flex: 1.75, fontSize: 10 }]}>
+                    {w.dateRangeLabel ||
+                      weekDateRange(
+                        reportData.placementDate,
+                        w.weekNumber,
+                        farmTodayStr(),
+                      )?.label ||
+                      "-"}
+                  </Text>
+                  <Text style={[styles.colCell, { flex: 0.85 }]}>
                     {w.totalChicks?.toLocaleString()}
                   </Text>
                   <Text
-                    style={[styles.colCell, { width: 85, fontWeight: "600" }]}
+                    style={[styles.colCell, { flex: 0.85, fontWeight: "600" }]}
                   >
                     {w.remainingChicks?.toLocaleString()}
                   </Text>
-                  <Text style={[styles.colCell, { width: 85 }]}>
+                  <Text style={[styles.colCell, { flex: 0.85 }]}>
                     {w.weeklyFeedBags}
                   </Text>
                   <Text
-                    style={[styles.colCell, { width: 85, fontWeight: "600" }]}
+                    style={[styles.colCell, { flex: 0.85, fontWeight: "600" }]}
                   >
                     {w.totalFeedBags}
                   </Text>
                   <Text
                     style={[
                       styles.colCell,
-                      { width: 80, color: colors.danger },
+                      { flex: 0.7, color: colors.danger },
                     ]}
                   >
                     {w.weeklyMortality}
@@ -1078,16 +1124,16 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                   <Text
                     style={[
                       styles.colCell,
-                      { width: 80, color: colors.danger, fontWeight: "600" },
+                      { flex: 0.7, color: colors.danger, fontWeight: "600" },
                     ]}
                   >
                     {w.totalMortality}
                   </Text>
-                  <Text style={[styles.colCell, { width: 85 }]}>
+                  <Text style={[styles.colCell, { flex: 0.85 }]}>
                     {w.averageWeightGrams} g
                   </Text>
                   <Text
-                    style={[styles.colCell, { width: 95, fontWeight: "600" }]}
+                    style={[styles.colCell, { flex: 0.95, fontWeight: "600" }]}
                   >
                     {w.totalWeightKg
                       ? `${w.totalWeightKg.toLocaleString()} kg`
@@ -1097,7 +1143,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                     testID={`true-fcr-w${w.weekNumber}`}
                     style={[
                       styles.colCell,
-                      { width: 90, fontWeight: "800", color: colors.success },
+                      { flex: 0.8, fontWeight: "800", color: colors.success },
                     ]}
                   >
                     {fmtRatio(w.trueFcr)}
@@ -1106,7 +1152,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                     testID={`farm-method-w${w.weekNumber}`}
                     style={[
                       styles.colCell,
-                      { width: 105, fontWeight: "800", color: colors.warning },
+                      { flex: 1.0, fontWeight: "800", color: colors.warning },
                     ]}
                   >
 {fmtRatio(w.farmMethodFcr)}
@@ -1133,8 +1179,17 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             </Text>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={true}>
-            <View>
+          <Text
+            style={{ color: colors.textMuted, fontSize: 10, marginBottom: 4 }}
+          >
+            Table side par scroll hoti hai →
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={true}
+            style={{ width: "100%" }}
+          >
+            <View style={{ width: "100%", minWidth: 1075 }}>
               <View
                 style={[
                   styles.gridHeaderRow,

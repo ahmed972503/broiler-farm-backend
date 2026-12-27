@@ -17,6 +17,9 @@ import {
   summarizeBuyers,
   calculateFlockPnLCost,
   calculateMedicineSheetStock,
+  weekDateRange,
+  filterActiveFlocks,
+  calculateWeeklyFlockSummaryRow,
 } from "./index";
 import { CreateSaleSchema, CreateBuyerSchema } from "../schemas";
 
@@ -515,5 +518,62 @@ describe("guardrails: sheets + sales surfaces agree (2026-12-26)", () => {
     expect(recon.byShed.map((r) => r.remainingBags)).toEqual([20, 6, 16, 0, 0]);
     expect(recon.allTimeIssuedBags).toBe(200);
     expect(recon.warehouseBalanceBags).toBe(400);
+  });
+});
+
+describe("guardrails: weekly summary dates + closed-flock pickers", () => {
+  it("week ranges derive from placement = Day 1", () => {
+    // COBB-02 placed 20-Dec: W1 20-26 Dec, W2 starts 27 Dec.
+    expect(weekDateRange("2026-12-20", 1, "2026-12-27")).toEqual({
+      startDate: "2026-12-20",
+      endDate: "2026-12-26",
+      label: "20 Dec 2026 - 26 Dec 2026",
+      capped: false,
+    });
+    // Current week capped at today and labelled so-far.
+    expect(weekDateRange("2026-12-20", 2, "2026-12-27")).toEqual({
+      startDate: "2026-12-27",
+      endDate: "2026-12-27",
+      label: "27 Dec 2026 - 27 Dec 2026 (so far)",
+      capped: true,
+    });
+    // COBB-03 placed 25-Dec, Day 3 on 27-Dec: W1 capped.
+    expect(weekDateRange("2026-12-25", 1, "2026-12-27")?.label).toBe(
+      "25 Dec 2026 - 27 Dec 2026 (so far)",
+    );
+    expect(weekDateRange(null, 1)).toBeNull();
+    expect(weekDateRange("2026-12-20", 0)).toBeNull();
+  });
+
+  it("weekly row carries the same date range, FCR unchanged", () => {
+    const row = calculateWeeklyFlockSummaryRow({
+      weekNumber: 1,
+      ageDays: 3,
+      totalChicksPlaced: 5000,
+      currentCumulativeFeedBags: 4,
+      previousCumulativeFeedBags: 0,
+      currentCumulativeMortality: 4,
+      previousCumulativeMortality: 0,
+      averageWeightGrams: 88,
+      placementDate: "2026-12-25",
+      weekEndCapDate: "2026-12-27",
+    });
+    expect(row.dateRangeLabel).toBe("25 Dec 2026 - 27 Dec 2026 (so far)");
+    expect(row.remainingChicks).toBe(4996);
+    expect(row.trueFcr).toBe(0.45);
+  });
+
+  it("closed flocks never reach a picker list", () => {
+    const flocks = [
+      { batchNumber: "FLOCK-2026-COBB-01", status: "closed" },
+      { batchNumber: "FLOCK-2026-COBB-02", status: "active" },
+      { batchNumber: "FLOCK-2026-COBB-03", status: "Active" },
+      { batchNumber: "FLOCK-2026-COBB-04", status: undefined },
+    ];
+    expect(filterActiveFlocks(flocks).map((f) => f.batchNumber)).toEqual([
+      "FLOCK-2026-COBB-02",
+      "FLOCK-2026-COBB-03",
+    ]);
+    expect(filterActiveFlocks(null)).toEqual([]);
   });
 });

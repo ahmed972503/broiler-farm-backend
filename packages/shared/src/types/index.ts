@@ -451,6 +451,9 @@ export interface Sale {
 
 export interface WeeklyFlockSummaryRow {
   weekNumber: number; // 1 to 6
+  startDate?: string; // YYYY-MM-DD, placement + (week-1)*7 (placement = Day 1)
+  endDate?: string; // YYYY-MM-DD, start + 6, capped at today/close for current week
+  dateRangeLabel?: string; // e.g. "20 Dec 2026 - 26 Dec 2026" ("(so far)" when capped)
   ageDays: number; // 7, 14, 21, 28, 35, 42
   totalChicks: number; // Total chicks placed
   remainingChicks: number; // Remaining live chicks

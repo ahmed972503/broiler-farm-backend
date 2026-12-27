@@ -56,7 +56,16 @@ export function createApp(): Application {
   app.use(helmet());
 
   // CORS configuration
-  app.use(cors({ origin: "*", credentials: true }));
+  // exposedHeaders: without it the web app cannot read the CSV
+  // Content-Disposition filename cross-origin and every download
+  // fell back to a generic name (weekly-summary.csv for all flocks).
+  app.use(
+    cors({
+      origin: "*",
+      credentials: true,
+      exposedHeaders: ["Content-Disposition"],
+    }),
+  );
 
   // JSON Body Parser
   app.use(express.json({ limit: "10mb" }));
