@@ -1,5 +1,35 @@
 import { Request, Response, NextFunction } from "express";
 
+// Clean, user-facing messages for Postgres constraint errors.
+// The original error is always logged server-side above; raw
+// err.detail / err.message (table, column and constraint names)
+// must never reach the client.
+const PG_ERROR_MESSAGES: Record<string, { status: number; error: string }> = {
+  // unique_violation
+  "23505": {
+    status: 409,
+    error: "Record already exists. / Ye record pehle se mojood hai.",
+  },
+  // foreign_key_violation
+  "23503": {
+    status: 409,
+    error:
+      "This record is linked to another record. Remove that first. / Ye record doosray record se juda hai, pehle wo hatayein.",
+  },
+  // check_violation
+  "23514": {
+    status: 400,
+    error:
+      "Some values are not valid. Please check and try again. / Kuch values theek nahi hain, check karke dobara try karein.",
+  },
+  // not_null_violation
+  "23502": {
+    status: 400,
+    error:
+      "A required field is missing. / Ek zaroori field khaali hai.",
+  },
+};
+
 export function errorHandler(
   err: any,
   _req: Request,
@@ -8,13 +38,13 @@ export function errorHandler(
 ): void {
   console.error("[API Error]:", err);
 
-  // Duplicate key error (Postgres 23505 or legacy 11000)
-  if (err.code === 11000 || err.code === "23505") {
-    const fields = Object.keys(err.keyValue || {});
-    res.status(409).json({
+  // Postgres constraint errors (and legacy Mongo duplicate 11000)
+  const pgError =
+    err.code === 11000 ? PG_ERROR_MESSAGES["23505"] : PG_ERROR_MESSAGES[err.code];
+  if (pgError) {
+    res.status(pgError.status).json({
       success: false,
-      error: fields.length > 0 ? `Duplicate entry for ${fields.join(", ")}: already exists` : (err.detail || "Duplicate record already exists"),
-      fields: err.keyValue,
+      error: pgError.error,
     });
     return;
   }
@@ -28,12 +58,17 @@ export function errorHandler(
     return;
   }
 
-  // Custom known error status
+  // Custom known error status. Client errors (4xx) carry messages
+  // written for the user; server errors (5xx) must not leak raw
+  // internal/DB messages, so they get a generic message.
   const statusCode =
     err.statusCode ||
     (err.status >= 400 && err.status < 600 ? err.status : 500);
   res.status(statusCode).json({
     success: false,
-    error: err.message || "Internal server error",
+    error:
+      statusCode < 500
+        ? err.message || "Request could not be completed."
+        : "Internal server error. / Server par masla aa gaya, dobara try karein.",
   });
 }
