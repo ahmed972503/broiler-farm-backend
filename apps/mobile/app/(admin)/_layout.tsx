@@ -140,15 +140,19 @@ const NAV_ITEMS: NavItem[] = [
     ),
     path: "/(admin)/reports",
   },
-  {
-    name: "alerts",
-    labelKey: "nav.alerts",
-    fallbackLabel: "Alerts Engine",
-    renderIcon: (color) => (
-      <Ionicons name="notifications-outline" size={18} color={color} />
-    ),
-    path: "/(admin)/alerts",
-  },
+  // TEMPORARILY COMMENTED OUT 2026-12-27 (owner: "alerts walay page
+  // ko hi comment out kar do"). Restore: uncomment this nav item,
+  // restore alerts/index.tsx and the dashboard alerts section
+  // (see header comments in those files).
+//   {
+//     name: "alerts",
+//     labelKey: "nav.alerts",
+//     fallbackLabel: "Alerts Engine",
+//     renderIcon: (color) => (
+//       <Ionicons name="notifications-outline" size={18} color={color} />
+//     ),
+//     path: "/(admin)/alerts",
+//   },
   {
     name: "users",
     labelKey: "nav.users",

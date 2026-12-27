@@ -379,7 +379,14 @@ export default function AdminDashboardScreen() {
         </View>
       </View>
 
-      {/* Critical Alerts Banner Section */}
+      {/* TEMPORARILY COMMENTED OUT 2026-12-27 (owner: "alerts walay
+          page ko hi comment out kar do"). Dashboard Active Farm Alerts
+          section hidden with the Alerts page; backend alert generation,
+          data and notifications untouched. Restore: remove this JSX
+          comment wrapper (and re-wrap the "Critical Alerts Banner
+          Section" line below in a JSX comment), uncomment the Alerts
+          nav item and restore alerts/index.tsx.
+      Critical Alerts Banner Section
       {alerts.length > 0 ? (
         <View style={{ marginTop: spacing.md }}>
           <View
@@ -463,6 +470,7 @@ export default function AdminDashboardScreen() {
           ))}
         </View>
       ) : null}
+      */}
 
       {/* Live Cards for all 5 Sheds */}
       <Text
