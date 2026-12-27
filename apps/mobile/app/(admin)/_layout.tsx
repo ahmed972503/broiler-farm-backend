@@ -158,15 +158,18 @@ const NAV_ITEMS: NavItem[] = [
     ),
     path: "/(admin)/users",
   },
-  {
-    name: "inventory",
-    labelKey: "nav.inventory",
-    fallbackLabel: "Inventory",
-    renderIcon: (color) => (
-      <Ionicons name="cube-outline" size={18} color={color} />
-    ),
-    path: "/(admin)/inventory",
-  },
+  // TEMPORARILY COMMENTED OUT 2026-12-27 (owner: "inventory page ko
+  // comment out kar do"). Restore: uncomment this nav item and
+  // restore inventory/index.tsx (see header comment in that file).
+  // {
+  //   name: "inventory",
+  //   labelKey: "nav.inventory",
+  //   fallbackLabel: "Inventory",
+  //   renderIcon: (color) => (
+  //     <Ionicons name="cube-outline" size={18} color={color} />
+  //   ),
+  //   path: "/(admin)/inventory",
+  // },
   {
     name: "settings",
     labelKey: "nav.settings",
