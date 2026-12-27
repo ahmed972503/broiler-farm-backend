@@ -16,6 +16,7 @@ import reportRoutes from "./report.routes";
 import settingsRoutes from "./settings.routes";
 import syncRoutes from "./sync.routes";
 import sheetsRoutes from "./sheets.routes";
+import pdfExportRoutes from "./pdfExport.routes";
 
 const router = Router();
 
@@ -36,5 +37,6 @@ router.use("/reports", reportRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/sync", syncRoutes);
 router.use("/sheets", sheetsRoutes);
+router.use("/pdf-export", pdfExportRoutes);
 
 export default router;

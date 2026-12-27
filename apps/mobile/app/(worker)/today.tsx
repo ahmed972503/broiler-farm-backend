@@ -85,6 +85,7 @@ import {
   useChoozaState,
 } from "../../src/components/worker/today";
 import { showDialog } from "../../src/components/ui/AppDialog";
+import { exportPdf } from "../../src/utils/pdfExport";
 
 export type {
   DailyRegisterRow,
@@ -643,7 +644,7 @@ export default function UserDashboardScreen() {
   // -------------------------------------------------------------------------
   // PRINTABLE PROFESSIONAL PDF GENERATORS
   // -------------------------------------------------------------------------
-  const handleExportFeedPDF = () => {
+  const handleExportFeedPDF = async () => {
     const fullHtml = exportFeedPdfHtml(
       feedLogFlockAsc,
       user,
@@ -653,28 +654,22 @@ export default function UserDashboardScreen() {
       kpiFeedStock
     );
 
-    if (Platform.OS === "web") {
-      const printWin = window.open("", "_blank");
-      if (printWin) {
-        printWin.document.write(fullHtml);
-        printWin.document.close();
-        printWin.focus();
-        setTimeout(() => printWin.print(), 300);
-      }
+    try {
+      await exportPdf({ title: tx("Feed PDF", "Feed PDF"), filename: "feed-pdf.pdf", html: fullHtml });
       showToast({
-        type: "info",
+        type: "success",
         title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("Feed Calculation landscape PDF generated.", "Feed Calculation PDF print view tayyar hai."),
+        message: tx("Feed Calculation landscape PDF generated.", "PDF download shuru ho gaya hai."),
       });
-    } else {
+    } catch (e: any) {
       showDialog(
-        tx("Feed PDF Ready!", "Feed PDF Report Tayyar Hai!"),
-        tx("Feed Calculation report is ready to print/download.", "Feed calculation report print aur download ke liye ready hai.")
+        tx("PDF Export Failed", "PDF Export Nahi Hua"),
+        e?.message || tx("PDF export failed. Please try again.", "PDF export nahi hua, dobara try karein.")
       );
     }
   };
 
-  const handleExportChoozaPDF = () => {
+  const handleExportChoozaPDF = async () => {
     const fullHtml = exportChoozaPdfHtml(
       choozaLogFlockAsc,
       user,
@@ -687,47 +682,35 @@ export default function UserDashboardScreen() {
       currentShedName,
     );
 
-    if (Platform.OS === "web") {
-      const printWin = window.open("", "_blank");
-      if (printWin) {
-        printWin.document.write(fullHtml);
-        printWin.document.close();
-        printWin.focus();
-        setTimeout(() => printWin.print(), 300);
-      }
+    try {
+      await exportPdf({ title: tx("Chooza PDF", "Chooza PDF"), filename: "chooza-pdf.pdf", html: fullHtml });
       showToast({
-        type: "info",
+        type: "success",
         title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("Chooza Calculation landscape PDF generated.", "Chooza Calculation PDF print view tayyar hai."),
+        message: tx("Chooza Calculation landscape PDF generated.", "PDF download shuru ho gaya hai."),
       });
-    } else {
+    } catch (e: any) {
       showDialog(
-        tx("Chooza PDF Ready!", "Chooza PDF Report Tayyar Hai!"),
-        tx("Chooza Calculation report is ready to print/download.", "Chooza calculation report print aur download ke liye ready hai.")
+        tx("PDF Export Failed", "PDF Export Nahi Hua"),
+        e?.message || tx("PDF export failed. Please try again.", "PDF export nahi hua, dobara try karein.")
       );
     }
   };
 
-  const handleExportMedicalPDF = () => {
+  const handleExportMedicalPDF = async () => {
     const fullHtml = exportMedicalPdfHtml(doctorsList, medicalList, user);
 
-    if (Platform.OS === "web") {
-      const printWin = window.open("", "_blank");
-      if (printWin) {
-        printWin.document.write(fullHtml);
-        printWin.document.close();
-        printWin.focus();
-        setTimeout(() => printWin.print(), 300);
-      }
+    try {
+      await exportPdf({ title: tx("Medical PDF", "Medical PDF"), filename: "medical-pdf.pdf", html: fullHtml });
       showToast({
-        type: "info",
+        type: "success",
         title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("Doctor & Medicine PDF generated.", "Doctor & Medicine PDF print view tayyar hai."),
+        message: tx("Doctor & Medicine PDF generated.", "PDF download shuru ho gaya hai."),
       });
-    } else {
+    } catch (e: any) {
       showDialog(
-        tx("Medical PDF Ready!", "Tibbi PDF Report Tayyar Hai!"),
-        tx("Doctor & Medicine Directory report is ready.", "Doctor & Tibbi Directory report print aur download ke liye ready hai.")
+        tx("PDF Export Failed", "PDF Export Nahi Hua"),
+        e?.message || tx("PDF export failed. Please try again.", "PDF export nahi hua, dobara try karein.")
       );
     }
   };

@@ -22,6 +22,7 @@ import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { exportPdf } from "../../../src/utils/pdfExport";
 import {
   filterActiveFlocks,
   weekDateRange,
@@ -355,18 +356,6 @@ export default function ReportsScreen() {
       showDialog("Export", "CSV export is not available for this report.");
       return;
     }
-    if (Platform.OS !== "web") {
-      showToast({
-        type: "error",
-        title: "CSV Export",
-        message: "CSV download web version se hoga. App mein PDF/print use karein.",
-      });
-      showDialog(
-        "CSV Export",
-        "CSV download is available on the web version. Please open Reports on web to download the CSV file.",
-      );
-      return;
-    }
     if (exportingCsv) return;
     setExportingCsv(true);
     try {
@@ -618,18 +607,6 @@ export default function ReportsScreen() {
       );
       return;
     }
-    if (Platform.OS !== "web") {
-      showToast({
-        type: "error",
-        title: "PDF Export",
-        message: "Print / Save PDF web version se hoga.",
-      });
-      showDialog(
-        "PDF Export",
-        "Print / Save PDF is available on the web version. Please open Reports on web to print or save this report as PDF.",
-      );
-      return;
-    }
 
     const fullHtml = `<!DOCTYPE html>
 <html><head><title>${escHtml(title)}</title><style>
@@ -663,28 +640,17 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
 <div class="signatures"><div class="sign-box">Prepared By</div><div class="sign-box">Manager Signature</div></div>
 </body></html>`;
 
-    const printWin = window.open("", "_blank");
-    if (!printWin) {
+    try {
+      await exportPdf({ title, filename: "report.pdf", html: fullHtml });
       showToast({
-        type: "error",
-        title: "PDF Export Failed",
-        message: "Print window block ho gaya. Browser pop-ups allow karke dobara try karein.",
+        type: "success",
+        title: "PDF Ready",
+        message: "PDF download / print view khul gaya hai.",
       });
-      showDialog(
-        "PDF Export Failed",
-        "Print window block ho gaya. Browser pop-ups allow karke dobara try karein.",
-      );
-      return;
+    } catch (e: any) {
+      showToast({ type: "error", title: "PDF Export Failed", message: e?.message || "PDF export nahi hua." });
+      showDialog("PDF Export Failed", e?.message || "PDF export nahi hua, dobara try karein.");
     }
-    printWin.document.write(fullHtml);
-    printWin.document.close();
-    printWin.focus();
-    setTimeout(() => printWin.print(), 300);
-    showToast({
-      type: "success",
-      title: "PDF Ready",
-      message: "Print window khul gaya — wahan se Save as PDF select karein.",
-    });
   };
 
   const parseRegisterCsv = (raw: string) => {
