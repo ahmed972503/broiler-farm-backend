@@ -7,9 +7,18 @@ export class SyncController {
   static async sync(req: AuthRequest, res: Response): Promise<void> {
     try {
       const packet = req.body;
-      const userId = req.user!._id.toString();
-
-      const results = await SyncService.processSyncPacket(packet, userId);
+      const actor = {
+        id: String(req.user!._id || req.user!.id),
+        role: String(req.user!.role || ""),
+        assignedShedId: req.user!.assignedShedId
+          ? String(
+              req.user!.assignedShedId.id ||
+                req.user!.assignedShedId._id ||
+                req.user!.assignedShedId,
+            )
+          : undefined,
+      };
+      const results = await SyncService.processSyncPacket(packet, actor);
 
       const response: SyncResponse = {
         success: true,

@@ -12,6 +12,22 @@ import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
 import { recomputeVaccinationDueDates } from "../services/vaccinationDueDates";
 
+function workerBatchAllowed(req: AuthRequest, batch: any): boolean {
+  if (req.user?.role !== "worker") return true;
+  const assigned = req.user.assignedShedId
+    ? String(req.user.assignedShedId.id || req.user.assignedShedId._id || req.user.assignedShedId)
+    : "";
+  const batchShed = batch?.shedId
+    ? String(batch.shedId.id || batch.shedId._id || batch.shedId)
+    : "";
+  return !!assigned && batchShed === assigned;
+}
+const forbiddenShed = (res: Response) =>
+  res.status(403).json({
+    success: false,
+    error: "Forbidden: You are only authorized to access your assigned shed",
+  });
+
 export class VaccineController {
   // Templates
   static async getTemplates(_req: AuthRequest, res: Response): Promise<void> {
@@ -45,8 +61,10 @@ export class VaccineController {
       if (req.query.shedId) query.shedId = req.query.shedId;
       if (req.query.status) query.status = req.query.status;
 
-      if (req.user?.role === "worker" && req.user.assignedShedId) {
-        query.shedId = req.user.assignedShedId;
+      if (req.user?.role === "worker") {
+        query.shedId = req.user.assignedShedId
+          ? String(req.user.assignedShedId.id || req.user.assignedShedId._id || req.user.assignedShedId)
+          : "__no_assigned_shed__";
       }
 
       // Existing tasks: repair any dueDate stored one day late (or
@@ -77,8 +95,13 @@ export class VaccineController {
       // Workers may only complete tasks for their assigned shed (REQ-RBAC-01/03)
       if (
         req.user?.role === "worker" &&
-        req.user.assignedShedId &&
-        String(task.shedId) !== String(req.user.assignedShedId)
+        String(task.shedId) !==
+          String(
+            req.user.assignedShedId?.id ||
+              req.user.assignedShedId?._id ||
+              req.user.assignedShedId ||
+              "",
+          )
       ) {
         res.status(403).json({
           success: false,
@@ -122,8 +145,10 @@ export class VaccineController {
       if (req.query.batchId) query.batchId = req.query.batchId;
       if (req.query.shedId) query.shedId = req.query.shedId;
 
-      if (req.user?.role === "worker" && req.user.assignedShedId) {
-        query.shedId = req.user.assignedShedId;
+      if (req.user?.role === "worker") {
+        query.shedId = req.user.assignedShedId
+          ? String(req.user.assignedShedId.id || req.user.assignedShedId._id || req.user.assignedShedId)
+          : "__no_assigned_shed__";
       }
 
       const records = await MedicineRecord.find(query).sort({ date: -1 });
@@ -143,6 +168,7 @@ export class VaccineController {
         res.status(404).json({ success: false, error: "Batch not found" });
         return;
       }
+      if (!workerBatchAllowed(req, batch)) forbiddenShed(res); return;
 
       const treatmentDate = new Date(req.body.date);
       const withdrawalDays = req.body.withdrawalPeriodDays || 0;
@@ -203,6 +229,12 @@ export class VaccineController {
         return;
       }
 
+      const batch = await Batch.findById(batchId);
+      if (!batch) {
+        res.status(404).json({ success: false, error: "Batch not found" });
+        return;
+      }
+      if (!workerBatchAllowed(req, batch)) forbiddenShed(res); return;
       const targetDate = date || new Date().toISOString().split("T")[0];
 
       // Check DailyMedicineSheet first
@@ -316,6 +348,7 @@ export class VaccineController {
         res.status(404).json({ success: false, error: "Batch not found" });
         return;
       }
+      if (!workerBatchAllowed(req, batch)) forbiddenShed(res); return;
 
       const sheet = await DailyMedicineSheet.findOneAndUpdate(
         { batchId, date },
@@ -366,6 +399,9 @@ export class VaccineController {
   ): Promise<void> {
     try {
       const { batchId, date } = req.query as { batchId: string; date: string };
+      const batch = batchId ? await Batch.findById(batchId) : null;
+      if (req.user?.role === "worker" && !workerBatchAllowed(req, batch))
+        forbiddenShed(res); return;
       const sheet = await DailyMedicineSheet.findOne({
         batchId,
         date,

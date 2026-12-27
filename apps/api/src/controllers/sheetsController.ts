@@ -51,7 +51,8 @@ function daysBetween(startISO: string, endISO: string): number {
 function workerShedId(req: AuthRequest): string | null {
   if (req.user?.role !== "worker") return null;
   const raw = req.user.assignedShedId;
-  if (!raw) return null;
+  // Fail closed: unassigned worker matches no shed (null means admin).
+  if (!raw) return "__no_assigned_shed__";
   if (typeof raw === "object") return String(raw.id || raw._id || "");
   return String(raw);
 }

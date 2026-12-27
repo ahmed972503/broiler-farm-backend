@@ -71,15 +71,128 @@ export function dailySectionEmpty(record: any, section: "feed" | "chooza"): bool
   );
 }
 
+
+export interface SyncActor {
+  id: string;
+  role: string;
+  assignedShedId?: string;
+}
+
+/** Entity types a worker may sync (own assigned shed only). */
+export const WORKER_SYNC_ENTITIES = new Set([
+  "DAILY_RECORD",
+  "WEIGHT_RECORD",
+  "VACCINATION_TASK",
+  "MEDICINE_RECORD",
+  "DAILY_MEDICINE",
+  "KHARCHA",
+  "DAILY_KHARCHA",
+]);
+
+/**
+ * Pure authorization decision for one sync item.
+ * candidateShedIds = every shed the item touches (payload shed,
+ * payload batch's shed, existing target record's shed).
+ * Returns an error message, or null when allowed.
+ */
+export function syncAuthorizationError(
+  actor: SyncActor,
+  entityType: string,
+  candidateShedIds: string[],
+): string | null {
+  if (actor.role === "admin") return null;
+  if (!WORKER_SYNC_ENTITIES.has(entityType)) {
+    return `Forbidden: ${entityType} sync requires admin access`;
+  }
+  const assigned = String(actor.assignedShedId || "");
+  if (!assigned) return "Forbidden: Worker has no assigned shed";
+  if (candidateShedIds.length === 0) {
+    return "Forbidden: shedId or batchId is required to authorize shed access";
+  }
+  if (candidateShedIds.some((id) => String(id) !== assigned)) {
+    return "Forbidden: You are only authorized to access your assigned shed";
+  }
+  return null;
+}
+
+const SYNC_TARGET_MODELS: Record<string, any> = {};
+function syncTargetModel(entityType: string): any {
+  if (!Object.keys(SYNC_TARGET_MODELS).length) {
+    Object.assign(SYNC_TARGET_MODELS, {
+      DAILY_RECORD: DailyRecord,
+      WEIGHT_RECORD: WeightRecord,
+      VACCINATION_TASK: VaccinationTask,
+      MEDICINE_RECORD: MedicineRecord,
+      DAILY_MEDICINE: DailyMedicineSheet,
+      KHARCHA: DailyKharchaEntry,
+      DAILY_KHARCHA: DailyKharchaEntry,
+    });
+  }
+  return SYNC_TARGET_MODELS[entityType];
+}
+
+/**
+ * Backend enforcement for POST /api/sync (P0): resolve every shed
+ * an item touches and reject worker items outside the assigned
+ * shed or in admin-only domains. Throws with a clean message;
+ * the per-item catch reports it as that item's sync error.
+ */
+export async function authorizeSyncItem(
+  actor: SyncActor,
+  item: any,
+): Promise<void> {
+  if (actor.role === "admin") return;
+  const payload: any = item.payload || {};
+  const candidates: string[] = [];
+  const add = (v: any) => {
+    const id = idOf(v);
+    if (id) candidates.push(id);
+  };
+  add(payload.shedId);
+  if (payload.batchId && payload.batchId !== "active-batch") {
+    const batch: any = await Batch.findById(payload.batchId).catch(() => null);
+    if (!batch) throw new Error("Batch not found");
+    add(batch.shedId);
+  }
+  // Existing target record (update/delete by id) must also be own shed,
+  // even when the payload claims the worker's own shedId.
+  const targetId = payload.id || payload._id || payload.serverId || payload.taskId;
+  const model = syncTargetModel(item.entityType);
+  if (targetId && model) {
+    const existing: any = await model.findById(String(targetId)).catch(() => null);
+    if (existing) {
+      add(existing.shedId);
+      if (existing.batchId) {
+        const b: any = await Batch.findById(idOf(existing.batchId)).catch(() => null);
+        if (b) add(b.shedId);
+      }
+    }
+  }
+  const error = syncAuthorizationError(actor, item.entityType, candidates);
+  if (error) throw new Error(error);
+  // Bind canonical shed so handlers cannot drift to another shed.
+  if (!payload.shedId && actor.assignedShedId) {
+    payload.shedId = actor.assignedShedId;
+  }
+}
+
 export class SyncService {
   static async processSyncPacket(
     packet: SyncPacketInput,
-    userId: string,
+    actorOrUserId: SyncActor | string,
   ): Promise<SyncItemResult[]> {
+    // Legacy string callers are internal/admin paths; HTTP always
+    // passes the authenticated actor for role/shed enforcement.
+    const actor: SyncActor =
+      typeof actorOrUserId === "string"
+        ? { id: actorOrUserId, role: "admin" }
+        : actorOrUserId;
+    const userId = actor.id;
     const results: SyncItemResult[] = [];
 
     for (const item of packet.items) {
       try {
+        await authorizeSyncItem(actor, item);
         // 1. Idempotency: same mutation id + same original payload
         // (canonical compare — JSONB reorders keys, and handlers
         // mutate item.payload, so the audit stores the ORIGINAL

@@ -13,7 +13,23 @@ export class AlertController {
       if (req.query.severity) {
         query.severity = req.query.severity;
       }
-      if (req.query.shedId) {
+      if (req.user?.role === "worker") {
+        const assigned = req.user.assignedShedId
+          ? String(
+              req.user.assignedShedId.id ||
+                req.user.assignedShedId._id ||
+                req.user.assignedShedId,
+            )
+          : "";
+        if (!assigned) {
+          res.status(403).json({
+            success: false,
+            error: "Forbidden: Worker has no assigned shed",
+          });
+          return;
+        }
+        query.shedId = assigned;
+      } else if (req.query.shedId) {
         query.shedId = req.query.shedId;
       }
 

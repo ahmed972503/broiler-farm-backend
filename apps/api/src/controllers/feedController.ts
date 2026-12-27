@@ -469,8 +469,14 @@ export class FeedController {
       const query: any = {};
       if (req.query.partyName) query.partyName = req.query.partyName;
       if (req.query.type) query.type = req.query.type;
-      if (req.user?.role === "worker" && req.user.assignedShedId) {
-        query.shedId = req.user.assignedShedId;
+      if (req.user?.role === "worker") {
+        query.shedId = req.user.assignedShedId
+          ? String(
+              req.user.assignedShedId.id ||
+                req.user.assignedShedId._id ||
+                req.user.assignedShedId,
+            )
+          : "__no_assigned_shed__";
       } else if (req.query.shedId) {
         query.shedId = req.query.shedId;
       }
@@ -595,8 +601,14 @@ export class FeedController {
   static async getIssues(req: AuthRequest, res: Response): Promise<void> {
     try {
       const query: any = {};
-      if (req.user?.role === "worker" && req.user.assignedShedId) {
-        query.shedId = req.user.assignedShedId;
+      if (req.user?.role === "worker") {
+        query.shedId = req.user.assignedShedId
+          ? String(
+              req.user.assignedShedId.id ||
+                req.user.assignedShedId._id ||
+                req.user.assignedShedId,
+            )
+          : "__no_assigned_shed__";
       } else if (req.query.shedId) {
         query.shedId = req.query.shedId;
       }

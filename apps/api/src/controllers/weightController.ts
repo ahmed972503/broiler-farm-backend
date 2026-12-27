@@ -11,8 +11,10 @@ export class WeightController {
       if (req.query.batchId) query.batchId = req.query.batchId;
       if (req.query.shedId) query.shedId = req.query.shedId;
 
-      if (req.user?.role === "worker" && req.user.assignedShedId) {
-        query.shedId = req.user.assignedShedId;
+      if (req.user?.role === "worker") {
+        query.shedId = req.user.assignedShedId
+          ? String(req.user.assignedShedId.id || req.user.assignedShedId._id || req.user.assignedShedId)
+          : "__no_assigned_shed__";
       }
 
       const records = await WeightRecord.find(query).sort({ date: 1 });

@@ -18,7 +18,7 @@ export class BatchController {
       if (req.query.status) {
         query.status = req.query.status;
       }
-      if (req.query.shedId) {
+      if (req.query.shedId && req.user?.role !== "worker") {
         query.shedId = req.query.shedId;
       }
 

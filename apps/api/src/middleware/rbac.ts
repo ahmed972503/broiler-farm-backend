@@ -89,6 +89,17 @@ export async function resolveRequestedShedId(
   }
 
   if (explicit) {
+    const bid =
+      normalizeResourceId(req.params?.batchId) ||
+      normalizeResourceId(req.query?.batchId) ||
+      normalizeResourceId(req.body?.batchId);
+    if (bid) {
+      const batch = await Batch.findById(bid).select("shedId");
+      if (!batch) return { missingResource: "batch" };
+      const batchShed = normalizeResourceId((batch as any).shedId);
+      // Own shedId + other shed's batchId must not pass.
+      if (batchShed && batchShed !== explicit) return { shedId: batchShed };
+    }
     return { shedId: explicit };
   }
 
