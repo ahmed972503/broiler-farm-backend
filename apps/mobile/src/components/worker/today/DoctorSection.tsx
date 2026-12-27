@@ -103,7 +103,7 @@ export function DoctorSection({
                 style={styles.docCallBtnBig}
               >
                 <Ionicons name="call" size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <Text style={styles.docCallBtnBigText}>{tx(`Direct Call (${doc.phone})`, `Direct Call (${doc.phone})`)}</Text>
+                <Text style={[styles.docCallBtnBigText, { flexShrink: 1, textAlign: "center" }]} numberOfLines={2}>{tx(`Direct Call (${doc.phone})`, `Direct Call (${doc.phone})`)}</Text>
               </TouchableOpacity>
             </View>
           ))}

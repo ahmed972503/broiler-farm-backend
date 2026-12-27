@@ -54,6 +54,7 @@ export const sectionStyles = StyleSheet.create({
   },
   kpiCard: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 8,
     padding: 10,
     borderLeftWidth: 4,
@@ -76,7 +77,9 @@ export const sectionStyles = StyleSheet.create({
   quickCallPill: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
+    alignSelf: "stretch",
+    justifyContent: "center",
+    maxWidth: "100%",
     backgroundColor: "#7C3AED",
     borderRadius: 12,
     paddingHorizontal: 8,
@@ -87,6 +90,8 @@ export const sectionStyles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 10,
     fontWeight: "700",
+    flexShrink: 1,
+    textAlign: "center",
   },
 
   // 2. SECTION SWITCHER TABS
@@ -98,12 +103,12 @@ export const sectionStyles = StyleSheet.create({
   },
   sectionTabBtn: {
     flex: 1,
-    minWidth: 100,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 10,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     borderRadius: 8,
     borderWidth: 1,
     borderStyle: "solid",
@@ -127,9 +132,11 @@ export const sectionStyles = StyleSheet.create({
     borderColor: "#6D28D9",
   },
   sectionTabBtnText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "800",
     color: "#94A3B8",
+    flexShrink: 1,
+    textAlign: "center",
   },
   sectionTabBtnTextActive: {
     color: "#FFFFFF",
@@ -218,7 +225,8 @@ export const sectionStyles = StyleSheet.create({
   },
   doctorSingleCard: {
     flex: 1,
-    minWidth: 260,
+    minWidth: 0,
+    flexBasis: "100%",
     borderWidth: 1,
     borderRadius: 8,
     padding: 12,
@@ -239,6 +247,9 @@ export const sectionStyles = StyleSheet.create({
   },
   docCallBtnBig: {
     flexDirection: "row",
+    alignSelf: "stretch",
+    maxWidth: "100%",
+    paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#059669",

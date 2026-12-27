@@ -89,7 +89,7 @@ export function TodayHeaderKpi({
             style={styles.quickCallPill}
           >
             <Ionicons name="call" size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
-            <Text style={styles.quickCallText}>{tx(`Direct Call (${doctorPhone})`, `Direct Call (${doctorPhone})`)}</Text>
+            <Text style={styles.quickCallText} numberOfLines={2}>{tx(`Direct Call (${doctorPhone})`, `Direct Call (${doctorPhone})`)}</Text>
           </TouchableOpacity>
         </View>
       </View>
