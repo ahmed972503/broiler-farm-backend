@@ -285,7 +285,7 @@ export default function DailyEntryScreen() {
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = farmTodayStr();
 
   const { shedId, shedName: currentShedName, isShed1 } = resolveWorkerShed(user);
 
@@ -746,7 +746,7 @@ export default function DailyEntryScreen() {
         );
         setOpeningBirds(`${numClosingBirds}`);
       }
-      setSavedOfflineNotice(true);
+      setSavedOfflineNotice(false);
 
       // Optimistic table update — rebuild through the same flock-scoped
       // builder so cumulatives/remaining stay recomputed, not stored.
@@ -786,6 +786,8 @@ export default function DailyEntryScreen() {
         queued.clientMutationId,
       );
       await loadRegisterRows();
+      // Honest banner: only when this save is still pending after sync.
+      setSavedOfflineNotice(syncState !== "synced");
 
       showToast({
         type: syncState === "synced" ? "success" : "warning",
@@ -847,7 +849,7 @@ export default function DailyEntryScreen() {
       {/* Top Header Bar */}
       <View style={styles.topBar}>
         <View style={{ flex: 1, marginRight: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0 }}>
             <MaterialCommunityIcons
               name="book-open-page-variant"
               size={24}
@@ -857,6 +859,7 @@ export default function DailyEntryScreen() {
             <Text
               style={[
                 styles.screenTitle,
+                { flex: 1, minWidth: 0 },
                 {
                   color: colors.text,
                   fontSize: typography.sizes.lg,
@@ -1438,7 +1441,7 @@ export default function DailyEntryScreen() {
       {/* ========================================================================= */}
       <View style={styles.registerSheetContainer}>
         <View style={styles.sheetHeaderBanner}>
-          <View>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <MaterialCommunityIcons
                 name="book-open-page-variant"
@@ -1449,7 +1452,7 @@ export default function DailyEntryScreen() {
               <Text
                 style={[
                   styles.sheetTitle,
-                  { color: colors.text, fontSize: typography.sizes.md },
+                  { color: colors.text, fontSize: typography.sizes.md, flex: 1, minWidth: 0 },
                 ]}
               >
                 {tx("16-Column Daily Register", "Rozana 16-Column Register")}
@@ -1944,6 +1947,7 @@ const styles = StyleSheet.create({
   screenSubtitle: {},
 
   toggleEntryBtn: {
+    flexShrink: 0,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,

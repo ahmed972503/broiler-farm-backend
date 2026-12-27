@@ -635,8 +635,8 @@ export default function SalesScreen() {
       {filteredBuyers.length === 0 ? (
         <Text style={{ color: colors.textMuted, marginBottom: 8 }}>
           {q
-            ? tx("Search se koi buyer nahi mila", "Search se koi buyer nahi mila")
-            : tx("Abhi koi buyer nahi — Add Buyer se pehla add karein", "Abhi koi buyer nahi")}
+            ? tx("No buyer found for this search", "Search se koi buyer nahi mila")
+            : tx("No buyers yet — add the first with Add Buyer", "Abhi koi buyer nahi — Add Buyer se pehla add karein")}
         </Text>
       ) : null}
 
@@ -1178,8 +1178,8 @@ export default function SalesScreen() {
       {filteredSales.length === 0 ? (
         <Text style={{ color: colors.textMuted, marginVertical: 8 }}>
           {sales.length === 0
-            ? tx("Abhi koi catching lot nahi", "Abhi koi catching lot nahi")
-            : tx("Search/filter se koi lot nahi mila", "Search/filter se koi lot nahi mila")}
+            ? tx("No catching lots yet", "Abhi koi catching lot nahi")
+            : tx("No lot found for this search/filter", "Search/filter se koi lot nahi mila")}
         </Text>
       ) : null}
 

@@ -931,6 +931,8 @@ const styles = StyleSheet.create({
   },
   dittoButton: {
     flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -941,9 +943,13 @@ const styles = StyleSheet.create({
   dittoButtonText: {
     fontWeight: "700",
     fontSize: 12,
+    flexShrink: 1,
+    textAlign: "center",
   },
   saveButton: {
     flex: 1.2,
+    minWidth: 0,
+    paddingHorizontal: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -954,6 +960,8 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontWeight: "700",
     fontSize: 13,
+    flexShrink: 1,
+    textAlign: "center",
   },
   tabRow: {
     flexDirection: "row",

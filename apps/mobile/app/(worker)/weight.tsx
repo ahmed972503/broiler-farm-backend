@@ -390,7 +390,7 @@ export default function WorkerWeightScreen() {
   // Target standard comparison for live sample form
   const currentAge = parseInt(ageInDays, 10) || 0;
   const currentWeight = parseInt(avgWeightGrams, 10) || 0;
-  const comparison = compareWithTargetWeight(currentAge, currentWeight);
+  const comparison = currentWeight > 0 && currentAge > 0 ? compareWithTargetWeight(currentAge, currentWeight) : null;
 
   // Save new weight sample for the active flock
   const handleSaveWeight = async () => {
@@ -556,7 +556,7 @@ export default function WorkerWeightScreen() {
 
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
           <TouchableOpacity
-            onPress={() => setShowSampleForm(true)}
+            onPress={() => { if (selectedFlock?.currentAgeDays) setAgeInDays(String(selectedFlock.currentAgeDays)); setShowSampleForm(true); }}
             style={[
               styles.actionBtn,
               {
@@ -785,13 +785,6 @@ export default function WorkerWeightScreen() {
         onClose={() => setShowSampleForm(false)}
       >
         <Card style={{ marginBottom: 14, backgroundColor: colors.card, borderColor: colors.primary, borderWidth: 1 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-            <MaterialCommunityIcons name="scale" size={18} color={colors.primary} />
-            <Text style={{ fontSize: 14, fontWeight: "700", color: colors.primary }}>
-              {tx(`Record Weight Sample (${selectedFlock.flockNumber})`, `Sample Wazan Darj Karein (${selectedFlock.flockNumber})`)}
-            </Text>
-          </View>
-
           <View style={{ flexDirection: "row", gap: 10, marginBottom: 4 }}>
             <View style={{ flex: 1 }}>
               <Input
@@ -867,7 +860,7 @@ export default function WorkerWeightScreen() {
 
           <Input
             label={tx("Notes", "Notes")}
-            placeholder={tx("e.g. Weigh-in from front and back shed sections...", "Wazan ke mutaliq koi note...")}
+            placeholder={tx("e.g. Front and back sections", "Wazan ke mutaliq note")}
             value={notes}
             onChangeText={setNotes}
           />
