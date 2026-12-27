@@ -73,15 +73,19 @@ const NAV_ITEMS: NavItem[] = [
     ),
     path: "/(admin)/batches",
   },
-  {
-    name: "daily-records",
-    labelKey: "nav.dailyEntry",
-    fallbackLabel: "Daily Records",
-    renderIcon: (color) => (
-      <Ionicons name="clipboard-outline" size={18} color={color} />
-    ),
-    path: "/(admin)/daily-records",
-  },
+  // TEMPORARILY COMMENTED OUT 2026-12-27 (owner: "daily records wala
+  // page comment out kar do filhal k liye"). Restore: uncomment this
+  // nav item, uncomment the Daily Logs button in sheds/[id].tsx, and
+  // restore daily-records/index.tsx (see header comment in that file).
+  // {
+  //   name: "daily-records",
+  //   labelKey: "nav.dailyEntry",
+  //   fallbackLabel: "Daily Records",
+  //   renderIcon: (color) => (
+  //     <Ionicons name="clipboard-outline" size={18} color={color} />
+  //   ),
+  //   path: "/(admin)/daily-records",
+  // },
   {
     name: "feed",
     labelKey: "nav.feed",

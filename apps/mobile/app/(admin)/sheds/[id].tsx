@@ -478,13 +478,18 @@ export default function ShedDetailScreen() {
             <Text style={[styles.actionBtnText, { color: colors.text }]}>Feed Ledger</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => router.push("/(admin)/daily-records" as any)}
-            style={[styles.actionBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Ionicons name="list-outline" size={16} color={colors.primary} />
-            <Text style={[styles.actionBtnText, { color: colors.text }]}>Daily Logs</Text>
-          </TouchableOpacity>
+          {/* TEMPORARILY COMMENTED OUT 2026-12-27: Daily Records page
+              disabled for now (owner request). Restore by uncommenting
+              this Daily Logs button together with the nav item in
+              (admin)/_layout.tsx and daily-records/index.tsx.
+                    <TouchableOpacity
+                      onPress={() => router.push("/(admin)/daily-records" as any)}
+                      style={[styles.actionBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                    >
+                      <Ionicons name="list-outline" size={16} color={colors.primary} />
+                      <Text style={[styles.actionBtnText, { color: colors.text }]}>Daily Logs</Text>
+                    </TouchableOpacity>
+          */}
 
           <TouchableOpacity
             onPress={() => router.push(`/(admin)/batches/${activeBatch.id || activeBatch._id}` as any)}
