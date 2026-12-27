@@ -28,6 +28,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import Pagination, { paginate } from "../../../src/components/Pagination";
 import {
   summarizeFeedStock,
   summarizeFeedPurchase,
@@ -75,6 +76,10 @@ export default function FeedManagementScreen() {
   const [issues, setIssues] = useState<any[]>(
     getCachedApiData("/api/feed/issues") || [],
   );
+  // Pagination (10 rows/page) for the two long history lists.
+  // Totals/summary cards always use the FULL lists below.
+  const [purchasePage, setPurchasePage] = useState(1);
+  const [issuePage, setIssuePage] = useState(1);
   const [loading, setLoading] = useState(!cachedStock);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -103,6 +108,9 @@ export default function FeedManagementScreen() {
   >("cash");
   const [paymentNote, setPaymentNote] = useState("");
   const [submittingPayment, setSubmittingPayment] = useState(false);
+
+  const purchasesPage = paginate(purchases, purchasePage, 10);
+  const issuesPage = paginate(issues, issuePage, 10);
 
   const loadData = async () => {
     // Reconciliation applies the moment ITS response lands — it
@@ -227,7 +235,7 @@ export default function FeedManagementScreen() {
       ...prev,
     ]);
     setShowPurchaseForm(false);
-
+    setPurchasePage(1);
     setSubmittingPurchase(true);
     try {
       const res: any = await apiFetch("/api/feed/purchases", {
@@ -508,6 +516,7 @@ export default function FeedManagementScreen() {
             ),
           );
         }
+        setIssuePage(1);
         loadData();
       } else {
         setStocks(prevStocksIssue);
@@ -1047,7 +1056,8 @@ export default function FeedManagementScreen() {
                   </Text>
                 </View>
 
-                {purchases.map((p, idx) => {
+                {purchasesPage.items.map((p, pageIdx) => {
+                  const idx = purchasesPage.startIndex + pageIdx;
                   const pay = summarizeFeedPurchase(p);
                   return (
                   <View
@@ -1119,6 +1129,13 @@ export default function FeedManagementScreen() {
                 })}
               </View>
             </ScrollView>
+            <Pagination
+              page={purchasesPage.page}
+              totalItems={purchases.length}
+              pageSize={10}
+              onPageChange={setPurchasePage}
+              isUrdu={isUrdu}
+            />
           </Card>
         )}
       </View>
@@ -1173,7 +1190,8 @@ export default function FeedManagementScreen() {
                   </Text>
                 </View>
 
-                {issues.map((i, idx) => {
+                {issuesPage.items.map((i, pageIdx) => {
+                  const idx = issuesPage.startIndex + pageIdx;
                   const shedName =
                     i.shedId?.name ||
                     (typeof i.shedId === "string" ? i.shedId : "Shed");
@@ -1225,6 +1243,13 @@ export default function FeedManagementScreen() {
                 })}
               </View>
             </ScrollView>
+            <Pagination
+              page={issuesPage.page}
+              totalItems={issues.length}
+              pageSize={10}
+              onPageChange={setIssuePage}
+              isUrdu={isUrdu}
+            />
           </Card>
         )}
       </View>
