@@ -38,18 +38,20 @@ function fmtRs(n: number) {
   return Math.round(Number(n) || 0).toLocaleString("en-PK");
 }
 
-function labourRowMath(item: any) {
-  const salary = Math.round(
-    Number(item.monthlySalary) > 0
-      ? Number(item.monthlySalary)
-      : Number(item.dailyWage || 0) * 30,
-  );
-  const leaveDays =
-    (Number(item.leaveDays) || 0) + (Number(item.absentDays) || 0);
-  const advances = Math.round(Number(item.advancesDeducted) || 0);
-  // Leave cut removed — net = salary − advances only
-  const netPayable = Math.max(0, salary - advances);
-  return { salary, leaveDays, advances, netPayable };
+// Display only: every money value comes from the backend wages row
+// (shared salaryLedger formula on the server). No salary arithmetic
+// on the frontend — a missing backend field shows 0 until the fresh
+// server row loads, it is never recomputed here.
+function labourRowDisplay(item: any) {
+  return {
+    salary: Math.round(Number(item.salary) || 0),
+    previousCarry: Math.round(Number(item.previousCarry) || 0),
+    advance: Math.round(
+      Number(item.advance ?? item.advancesDeducted) || 0,
+    ),
+    netPayable: Math.round(Number(item.netPayable) || 0),
+    carryNext: Math.round(Number(item.carryNext) || 0),
+  };
 }
 
 export default function StaffManagementScreen() {
@@ -71,6 +73,9 @@ export default function StaffManagementScreen() {
   const [phone, setPhone] = useState("");
   const [joiningDate, setJoiningDate] = useState(todayYmd());
   const [monthlySalary, setMonthlySalary] = useState("");
+  const [salaryEffectiveMonth, setSalaryEffectiveMonth] = useState(
+    new Date().toISOString().substring(0, 7),
+  );
   const [hasLeft, setHasLeft] = useState(false);
   const [leavingDate, setLeavingDate] = useState(todayYmd());
   const [savingStaff, setSavingStaff] = useState(false);
@@ -109,7 +114,9 @@ export default function StaffManagementScreen() {
   };
 
   const startEditLabour = (item: any) => {
-    const { salary } = labourRowMath(item);
+    // Edit form edits the stored monthly rate, not this month's
+    // salary (which is 0 after the leaving month).
+    const salary = Math.round(Number(item.monthlySalary) || 0);
     setAdvanceFor(null);
     setLeaveFor(null);
     setEditingStaffId(String(item.staffId || ""));
@@ -135,6 +142,7 @@ export default function StaffManagementScreen() {
 
   const [deletingStaffId, setDeletingStaffId] = useState<string | null>(null);
 
+  // Leave state kept for the commented-out leave UI below.
   const [leaveFor, setLeaveFor] = useState<any | null>(null);
   const [leaveDate, setLeaveDate] = useState(todayYmd());
   const [savingLeave, setSavingLeave] = useState(false);
@@ -195,11 +203,9 @@ export default function StaffManagementScreen() {
       const merged = wages.map((w) => {
         const s = byId.get(String(w.staffId || ""));
         if (!s) return w;
-        const monthly = Math.round(
-          Number(s.monthlySalary) > 0
-            ? Number(s.monthlySalary)
-            : Number(s.dailyWage || 0) * 30,
-        );
+        // Money fields (salary/previousCarry/advance/netPayable/
+        // carryNext/monthlySalary) come from /wages only — merging
+        // /staff must never overwrite them with a frontend figure.
         return {
           ...w,
           joiningDate: w.joiningDate || s.joiningDate || "",
@@ -207,26 +213,14 @@ export default function StaffManagementScreen() {
           status: w.status || s.status || "active",
           phone: w.phone || s.phone,
           userId: w.userId || s.userId || null,
-          // /staff holds the exact monthly salary; /wages may carry a
-          // dailyWage*30 figure that loses the remainder (49980 vs 50000).
-          monthlySalary:
-            monthly > 0 ? monthly : Number(w.monthlySalary) || 0,
-          dailyWage: Math.round(
-            Number(w.dailyWage) > 0
-              ? Number(w.dailyWage)
-              : Number(s.dailyWage) || 0,
-          ),
         };
       });
-      // Include left labour present in /staff but missing from old /wages
+      // Labour present in /staff but missing from /wages: show the
+      // row with zero money fields until the backend wages row
+      // loads — never invent net = salary on the frontend.
       for (const s of staffList) {
         const id = String(s._id || s.id);
         if (merged.some((w) => String(w.staffId) === id)) continue;
-        const monthly = Math.round(
-          Number(s.monthlySalary) > 0
-            ? Number(s.monthlySalary)
-            : Number(s.dailyWage || 0) * 30,
-        );
         merged.push({
           staffId: id,
           userId: s.userId || null,
@@ -237,15 +231,13 @@ export default function StaffManagementScreen() {
           joiningDate: s.joiningDate || "",
           leavingDate: s.leavingDate || "",
           dailyWage: Math.round(Number(s.dailyWage) || 0),
-          monthlySalary: monthly,
-          presentDays: 0,
-          halfDays: 0,
-          absentDays: 0,
-          leaveDays: 0,
-          leaveDeduction: 0,
-          grossWage: monthly,
+          monthlySalary: Math.round(Number(s.monthlySalary) || 0),
+          salary: 0,
+          previousCarry: 0,
+          advance: 0,
+          netPayable: 0,
+          carryNext: 0,
           advancesDeducted: 0,
-          netPayable: monthly,
           advances: [],
         });
       }
@@ -292,6 +284,7 @@ export default function StaffManagementScreen() {
         role: "worker",
         joiningDate,
         monthlySalary: salary,
+        salaryEffectiveMonth,
         dailyWage,
         status: hasLeft ? "inactive" : "active",
         leavingDate: hasLeft ? leavingDate : "",
@@ -357,14 +350,14 @@ export default function StaffManagementScreen() {
               staffId: id || `temp-${Date.now()}`,
               ...patch,
               role: "worker",
-              presentDays: 0,
-              halfDays: 0,
-              absentDays: 0,
-              leaveDays: 0,
-              leaveDeduction: 0,
-              grossWage: salary,
+              // Money fields stay 0 until loadData(true) below
+              // returns the backend row (no frontend formula).
+              salary: 0,
+              previousCarry: 0,
+              advance: 0,
+              netPayable: 0,
+              carryNext: 0,
               advancesDeducted: 0,
-              netPayable: salary,
               advances: [],
             },
           ];
@@ -474,18 +467,8 @@ export default function StaffManagementScreen() {
     const date = advanceDate;
     const reason = advanceReason.trim() || tx("Advance", "Peshgi");
     setSavingAdvance(true);
-    // Optimistic (same as leave): advance + net payable update instantly.
-    setWageSummaries((rows) =>
-      rows.map((r) =>
-        String(r.staffId) === staffId
-          ? {
-              ...r,
-              advancesDeducted:
-                (Number(r.advancesDeducted) || 0) + Math.round(amount),
-            }
-          : r,
-      ),
-    );
+    // No optimistic money patch: net/carry are backend-derived, so
+    // the row updates from loadData(true) after the POST succeeds.
     setAdvanceFor(null);
     setAdvanceAmount("");
     setAdvanceReason("");
@@ -511,25 +494,16 @@ export default function StaffManagementScreen() {
         throw new Error(res.error || "Failed");
       }
     } catch (e: any) {
-      setWageSummaries((rows) =>
-        rows.map((r) =>
-          String(r.staffId) === staffId
-            ? {
-                ...r,
-                advancesDeducted: Math.max(
-                  0,
-                  (Number(r.advancesDeducted) || 0) - Math.round(amount),
-                ),
-              }
-            : r,
-        ),
-      );
       showDialog("Error", e.message);
     } finally {
       setSavingAdvance(false);
     }
   };
 
+  // Leave/attendance commented out (not deleted): no attendance
+  // API call from the UI, salary does not use attendance. Backend
+  // attendance table + /api/staff/attendance route remain as-is.
+  /*
   const handleLeave = async () => {
     if (!leaveFor || !leaveDate || savingLeave) return;
     const staffId = String(leaveFor.staffId);
@@ -581,6 +555,7 @@ export default function StaffManagementScreen() {
       setSavingLeave(false);
     }
   };
+  */
 
   if (loading && wageSummaries.length === 0) {
     return (
@@ -638,8 +613,8 @@ export default function StaffManagementScreen() {
         }}
       >
         {tx(
-          `Month ${monthLabel(month)} — salary, advances, leave, balance due`,
-          `Mahina ${monthLabel(month)} — salary, peshgi, chutti, baqi`,
+          `Month ${monthLabel(month)} — salary, previous carry, advances, balance due, carry next`,
+          `Mahina ${monthLabel(month)} — salary, pichla carry, peshgi, baqi, agla carry`,
         )}
       </Text>
 
@@ -706,6 +681,17 @@ export default function StaffManagementScreen() {
               returnKeyType="next"
               blurOnSubmit
             />
+            {editingStaffId ? (
+              <Input
+                label={tx(
+                  "New salary effective month (YYYY-MM)",
+                  "Nayi salary kis month se (YYYY-MM)",
+                )}
+                value={salaryEffectiveMonth}
+                onChangeText={setSalaryEffectiveMonth}
+                placeholder="2026-12"
+              />
+            ) : null}
             <Input
               label={tx("Phone (optional)", "Phone (optional)")}
               value={phone}
@@ -843,6 +829,7 @@ export default function StaffManagementScreen() {
             </View>
         </FormModal>
 
+        {/* Leave modal commented out (not deleted).
         <FormModal
           visible={Boolean(leaveFor)}
           title={`${tx("Leave — ", "Chutti — ")}${leaveFor?.staffName || ""}`}
@@ -875,6 +862,7 @@ export default function StaffManagementScreen() {
               />
             </View>
         </FormModal>
+        */}
 
         <FormModal
           visible={Boolean(historyFor)}
@@ -961,10 +949,13 @@ export default function StaffManagementScreen() {
                   <Text style={{ color: colors.text, fontSize: 12 }}>
                     {tx("Salary", "Salary")}: Rs{" "}
                     {fmtRs(historyData.summary?.salary)} ·{" "}
+                    {tx("Previous carry", "Pichla carry")}: −Rs{" "}
+                    {fmtRs(historyData.summary?.previousCarry)} ·{" "}
                     {tx("Advance", "Peshgi")}: −Rs{" "}
-                    {fmtRs(historyData.summary?.advances)} ·{" "}
-                    {tx("Leave days", "Chutti din")}:{" "}
-                    {historyData.summary?.leaveDays ?? 0}
+                    {fmtRs(
+                      historyData.summary?.advance ??
+                        historyData.summary?.advances,
+                    )}
                   </Text>
                   <Text
                     style={{
@@ -974,7 +965,9 @@ export default function StaffManagementScreen() {
                     }}
                   >
                     {tx("Net payable", "Baqi milni")}: Rs{" "}
-                    {fmtRs(historyData.summary?.netPayable)}
+                    {fmtRs(historyData.summary?.netPayable)} ·{" "}
+                    {tx("Carry next", "Agla carry")}: Rs{" "}
+                    {fmtRs(historyData.summary?.carryNext)}
                   </Text>
                 </View>
 
@@ -988,7 +981,7 @@ export default function StaffManagementScreen() {
                   >
                     {tx("Advances", "Peshgi")} (
                     {historyData.totals?.advanceCount ?? 0}) ·{" "}
-                    {tx("Total", "Kul")} Rs{" "}
+                    {label} Rs{" "}
                     {fmtRs(historyData.totals?.advancesAllTime)}
                   </Text>
                   {(historyData.advanceMonthSubtotals || []).map(
@@ -1047,6 +1040,7 @@ export default function StaffManagementScreen() {
                   )}
                 </View>
 
+                {/* Leave history section commented out (not deleted); backend still returns leave data.
                 <View style={{ gap: 6 }}>
                   <Text
                     style={{
@@ -1112,6 +1106,7 @@ export default function StaffManagementScreen() {
                     ))
                   )}
                 </View>
+                */}
 
                 <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                   {tx(
@@ -1183,16 +1178,21 @@ export default function StaffManagementScreen() {
                   minWidth: 90,
                 },
                 { label: tx("Salary", "Salary"), flex: 1.1, minWidth: 110 },
-                { label: tx("Advance", "Peshgi"), flex: 1, minWidth: 100 },
                 {
-                  label: tx("Leave days", "Chutti din"),
-                  flex: 0.9,
-                  minWidth: 90,
+                  label: tx("Previous carry", "Pichla carry"),
+                  flex: 1.1,
+                  minWidth: 110,
                 },
+                { label: tx("Advance", "Peshgi"), flex: 1, minWidth: 100 },
                 {
                   label: tx("Net payable", "Baqi milni"),
                   flex: 1.2,
                   minWidth: 120,
+                },
+                {
+                  label: tx("Carry next", "Agla carry"),
+                  flex: 1.1,
+                  minWidth: 110,
                 },
                 { label: tx("Actions", "Actions"), flex: 3.2, minWidth: 360 },
               ].map((h) => (
@@ -1215,8 +1215,8 @@ export default function StaffManagementScreen() {
             </View>
 
             {wageSummaries.map((item, idx) => {
-              const { salary, leaveDays, advances, netPayable } =
-                labourRowMath(item);
+              const { salary, previousCarry, advance, netPayable, carryNext } =
+                labourRowDisplay(item);
               const isLeft =
                 item.status === "inactive" || Boolean(item.leavingDate);
               return (
@@ -1324,21 +1324,26 @@ export default function StaffManagementScreen() {
                     style={[
                       styles.tableCell,
                       {
-                        flex: 1,
-                        minWidth: 100,
-                        color: advances > 0 ? colors.danger : colors.text,
+                        flex: 1.1,
+                        minWidth: 110,
+                        color:
+                          previousCarry > 0 ? colors.danger : colors.text,
                       },
                     ]}
                   >
-                    {advances > 0 ? `−${fmtRs(advances)}` : "—"}
+                    {previousCarry > 0 ? `−${fmtRs(previousCarry)}` : "—"}
                   </Text>
                   <Text
                     style={[
                       styles.tableCell,
-                      { flex: 0.9, minWidth: 90, color: colors.text },
+                      {
+                        flex: 1,
+                        minWidth: 100,
+                        color: advance > 0 ? colors.danger : colors.text,
+                      },
                     ]}
                   >
-                    {leaveDays}
+                    {advance > 0 ? `−${fmtRs(advance)}` : "—"}
                   </Text>
                   <Text
                     style={[
@@ -1352,6 +1357,19 @@ export default function StaffManagementScreen() {
                     ]}
                   >
                     {fmtRs(netPayable)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1.1,
+                        minWidth: 110,
+                        color: carryNext > 0 ? colors.danger : colors.text,
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {carryNext > 0 ? fmtRs(carryNext) : "—"}
                   </Text>
                   <View
                     style={{
@@ -1410,6 +1428,7 @@ export default function StaffManagementScreen() {
                         {tx("Advance", "Peshgi")}
                       </Text>
                     </TouchableOpacity>
+                    {/* Leave button commented out (not deleted).
                     <TouchableOpacity
                       onPress={() => {
                         setAdvanceFor(null);
@@ -1435,6 +1454,7 @@ export default function StaffManagementScreen() {
                         {tx("Leave", "Chutti")}
                       </Text>
                     </TouchableOpacity>
+                    */}
                     <TouchableOpacity
                       onPress={() => openHistory(item)}
                       style={[
@@ -1487,25 +1507,33 @@ export default function StaffManagementScreen() {
 
             {/* Totals row */}
             {(() => {
-              const totals = wageSummaries.reduce(
-                (acc, item) => {
-                  // Left labour not counted in monthly totals
-                  if (
-                    item.status === "inactive" ||
-                    Boolean(item.leavingDate)
-                  ) {
+              // Totals are plain sums of backend fields (no frontend
+              // salary formula). Left labour is listed and totalled
+              // on its OWN line, separate from active labour, so the
+              // final carryNext receivable is visible but not mixed
+              // into the active wage bill.
+              const sumRows = (rows: any[]) =>
+                rows.reduce(
+                  (acc, item) => {
+                    const m = labourRowDisplay(item);
+                    acc.salary += m.salary;
+                    acc.previousCarry += m.previousCarry;
+                    acc.advance += m.advance;
+                    acc.netPayable += m.netPayable;
+                    acc.carryNext += m.carryNext;
                     return acc;
-                  }
-                  const m = labourRowMath(item);
-                  acc.salary += m.salary;
-                  acc.advances += m.advances;
-                  acc.netPayable += m.netPayable;
-                  return acc;
-                },
-                { salary: 0, advances: 0, netPayable: 0 },
-              );
-              return (
+                  },
+                  { salary: 0, previousCarry: 0, advance: 0, netPayable: 0, carryNext: 0 },
+                );
+              const isLeftRow = (item: any) =>
+                item.isLeft || item.status === "inactive" || Boolean(item.leavingDate);
+              const totalLines = [
+                { label: tx("Total (active)", "Kul (active)"), totals: sumRows(wageSummaries.filter((r) => !isLeftRow(r))) },
+                { label: tx("Total (left labour)", "Kul (left labour)"), totals: sumRows(wageSummaries.filter(isLeftRow)) },
+              ];
+              return totalLines.map(({ label, totals }) => (
                 <View
+                  key={label}
                   style={[
                     styles.tableRow,
                     {
@@ -1564,6 +1592,21 @@ export default function StaffManagementScreen() {
                     style={[
                       styles.tableCell,
                       {
+                        flex: 1.1,
+                        minWidth: 110,
+                        color: colors.danger,
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {totals.previousCarry > 0
+                      ? `−${fmtRs(totals.previousCarry)}`
+                      : "—"}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
                         flex: 1,
                         minWidth: 100,
                         color: colors.danger,
@@ -1571,10 +1614,7 @@ export default function StaffManagementScreen() {
                       },
                     ]}
                   >
-                    {totals.advances > 0 ? `−${fmtRs(totals.advances)}` : "—"}
-                  </Text>
-                  <Text style={[styles.tableCell, { flex: 0.9, minWidth: 90 }]}>
-                    {" "}
+                    {totals.advance > 0 ? `−${fmtRs(totals.advance)}` : "—"}
                   </Text>
                   <Text
                     style={[
@@ -1589,9 +1629,22 @@ export default function StaffManagementScreen() {
                   >
                     {fmtRs(totals.netPayable)}
                   </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1.1,
+                        minWidth: 110,
+                        color: colors.danger,
+                        fontWeight: "800",
+                      },
+                    ]}
+                  >
+                    {totals.carryNext > 0 ? fmtRs(totals.carryNext) : "—"}
+                  </Text>
                   <View style={{ flex: 3.2, minWidth: 360 }} />
                 </View>
-              );
+              ));
             })()}
           </View>
         </ScrollView>

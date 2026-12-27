@@ -8,7 +8,7 @@ import {
   FeedIssue,
   FeedTransfer,
   Staff,
-  Attendance,
+  // Attendance, // leave/attendance out of salary calc; table untouched
   StaffAdvance,
   WeightRecord,
   FarmSettings,
@@ -30,11 +30,12 @@ import {
   roundTo,
   sumExpenses,
   summarizeSales,
-  calculateStaffWage,
+  calculateSalaryMonth,
   TARGET_WEIGHTS_BY_DAY,
   WeeklyFlockSummaryRow,
   recordDateKey,
 } from "@broiler/shared";
+import { isDeletedStaff } from "./labourSync";
 import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, overlayDayNumbers, farmTodayStr, overlayFeedStock } from "../utils/flockRecords";
 
 
@@ -829,58 +830,90 @@ export class ReportService {
   }
 
   /**
-   * Staff Wages & Attendance Report
+   * Staff Wages Report — same shared salaryLedger formula and same
+   * fields as GET /staff/wages (salary / previousCarry / advance /
+   * netPayable / carryNext). Attendance/leave does not affect
+   * salary. Left labour is included (not only active) so a final
+   * carryNext receivable stays visible; deleted tombstones excluded.
    */
   static async getStaffWagesReport(monthStr: string) {
     // monthStr format: "YYYY-MM"
-    const staffList = await Staff.find({ status: "active" });
+    const staffList = ((await Staff.find({}).sort({ name: 1 })) as any[]).filter(
+      (staff) => !isDeletedStaff(staff),
+    );
     const reports = [];
 
     for (const staff of staffList) {
-      const attendance = await Attendance.find({
-        staffId: staff._id,
-        date: { $regex: `^${monthStr}` },
+      // Attendance read commented out of the salary calculation;
+      // attendance table/data and /staff/attendance stay untouched.
+      // const attendance = await Attendance.find({
+      //   staffId: staff._id,
+      //   date: { $regex: `^${monthStr}` },
+      // });
+      // present/half/absent/leave counts no longer computed here.
+
+      // ALL advances: carry is derived from joining month, never stored.
+      const advances = await StaffAdvance.find({ staffId: staff._id });
+      const wage = calculateSalaryMonth({
+        monthlySalary: Number((staff as any).monthlySalary) || 0,
+        dailyWage: Number(staff.dailyWage) || 0,
+        salaryHistory: Array.isArray((staff as any).salaryHistory)
+          ? (staff as any).salaryHistory
+          : [],
+        joiningDate: staff.joiningDate || "",
+        leavingDate: (staff as any).leavingDate || "",
+        status: staff.status || "active",
+        advances: (advances as any[]).map((a) => ({
+          date: a.date,
+          amount: a.amount,
+        })),
+        targetMonth: monthStr,
       });
-
-      const presentCount = attendance.filter(
-        (a) => a.status === "present",
-      ).length;
-      const halfDayCount = attendance.filter(
-        (a) => a.status === "half_day",
-      ).length;
-      const absentCount = attendance.filter(
-        (a) => a.status === "absent",
-      ).length;
-      const leaveCount = attendance.filter((a) => a.status === "leave").length;
-
-      const advances = await StaffAdvance.find({
-        staffId: staff._id,
-        date: { $regex: `^${monthStr}` },
-      });
-      const totalAdvances = advances.reduce((sum, a) => sum + a.amount, 0);
-
-      const wageCalc = calculateStaffWage(
-        staff.dailyWage,
-        presentCount,
-        halfDayCount,
-        totalAdvances,
-      );
 
       reports.push({
         staffId: staff._id,
         name: staff.name,
         role: staff.role,
+        status: staff.status || "active",
+        joiningDate: staff.joiningDate || "",
+        leavingDate: (staff as any).leavingDate || "",
         dailyWage: staff.dailyWage,
-        presentDays: presentCount,
-        halfDays: halfDayCount,
-        absentDays: absentCount,
-        leaveDays: leaveCount,
-        grossWage: wageCalc.grossWage,
-        advancesDeducted: wageCalc.advanceDeductions,
-        netPayable: wageCalc.netPayable,
+        monthlySalary:
+          Math.round(Number((staff as any).monthlySalary) || 0) ||
+          Math.round(Number(staff.dailyWage) || 0) * 30,
+        salary: wage.salary,
+        monthlyRate: wage.monthlyRate,
+        workedDays: wage.workedDays,
+        daysInMonth: wage.daysInMonth,
+        isLeft: staff.status === "inactive" || Boolean((staff as any).leavingDate),
+        previousCarry: wage.previousCarry,
+        advance: wage.advance,
+        netPayable: wage.netPayable,
+        carryNext: wage.carryNext,
+        // Compat aliases; same values.
+        grossWage: wage.salary,
+        advancesDeducted: wage.advance,
       });
     }
 
+    // Left labour stays listed; its total is a separate line so the
+    // active wage bill and final receivable are never mixed.
+    const sumRows = (rows: any[]) =>
+      rows.reduce(
+        (acc, r) => ({
+          salary: acc.salary + r.salary,
+          previousCarry: acc.previousCarry + r.previousCarry,
+          advance: acc.advance + r.advance,
+          netPayable: acc.netPayable + r.netPayable,
+          carryNext: acc.carryNext + r.carryNext,
+        }),
+        { salary: 0, previousCarry: 0, advance: 0, netPayable: 0, carryNext: 0 },
+      );
+    (reports as any).totals = {
+      active: sumRows(reports.filter((r: any) => !r.isLeft)),
+      left: sumRows(reports.filter((r: any) => r.isLeft)),
+      all: sumRows(reports),
+    };
     return reports;
   }
 

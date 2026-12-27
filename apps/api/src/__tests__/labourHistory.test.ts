@@ -7,7 +7,7 @@ describe("labour history", () => {
         _id: "staff_ahmed",
         name: "Ahmed",
         phone: "03001234567",
-        joiningDate: "2026-12-26",
+        joiningDate: "2026-12-01",
         status: "active",
         monthlySalary: 50000,
         dailyWage: 1666,
@@ -50,11 +50,18 @@ describe("labour history", () => {
       "2026-12",
     );
 
+    // Joining month is Dec; the Nov advance is pre-joining and
+    // excluded from the ledger (still listed in history below).
     expect(history.summary).toEqual({
       salary: 50000,
+      monthlyRate: 50000,
+      workedDays: 31,
+      daysInMonth: 31,
+      previousCarry: 0,
+      advance: 25000,
       advances: 25000,
-      leaveDays: 0,
       netPayable: 25000,
+      carryNext: 0,
     });
     // Newest first, running total is chronological cumulative.
     expect(history.advances.map((a) => a.id)).toEqual([
@@ -112,8 +119,8 @@ describe("labour history", () => {
         reason: "Bimar",
       },
     ]);
-    // Table leaveDays = leave + absent.
-    expect(history.summary.leaveDays).toBe(4);
+    // Leave no longer affects salary; summary has no leaveDays.
+    expect((history.summary as any).leaveDays).toBeUndefined();
     expect(history.leaveMonthSubtotals).toEqual([
       { month: "2026-12", total: 4, count: 4 },
     ]);
@@ -128,12 +135,34 @@ describe("labour history", () => {
     );
     expect(history.summary).toEqual({
       salary: 30000,
+      monthlyRate: 30000,
+      workedDays: 31,
+      daysInMonth: 31,
+      previousCarry: 0,
+      advance: 0,
       advances: 0,
-      leaveDays: 0,
       netPayable: 30000,
+      carryNext: 0,
     });
     expect(history.advances).toEqual([]);
     expect(history.leave).toEqual([]);
     expect(history.advanceMonthSubtotals).toEqual([]);
+  });
+
+  it("history summary carries excess advance into next month", () => {
+    const staff = {
+      _id: "staff_carry",
+      name: "Carry",
+      joiningDate: "2026-01-01",
+      monthlySalary: 30000,
+      dailyWage: 1000,
+    };
+    const advances = [
+      { _id: "a1", staffId: "staff_carry", date: "2026-01-20", amount: 35000 },
+    ];
+    expect(buildLabourHistory(staff, advances, [], "2026-01").summary)
+      .toMatchObject({ salary: 30000, advance: 35000, netPayable: 0, carryNext: 5000 });
+    expect(buildLabourHistory(staff, advances, [], "2026-02").summary)
+      .toMatchObject({ salary: 30000, previousCarry: 5000, advance: 0, netPayable: 25000, carryNext: 0 });
   });
 });

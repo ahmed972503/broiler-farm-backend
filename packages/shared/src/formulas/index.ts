@@ -533,31 +533,209 @@ export function calculateFlockPnLCost(params: {
 }
 
 /**
- * Calculates staff wage breakdown for attendance
+ * ONE salary formula for every surface (staff wages API, labour
+ * history, wages report, staff screen via backend fields).
+ *
+ *   available  = earnedSalary - previousCarry - advanceThisMonth
+ *   netPayable = max(0, available)
+ *   carryNext  = max(0, -available)   // excess advance owed to farm
+ *
+ * Salary history: each entry applies from its effectiveMonth onward;
+ * earlier months never change when a later salary is added. With no
+ * history, the current monthlySalary is treated as effective from
+ * the joining month (owner decision 2026-12-27).
+ *
+ * Joining/leaving months are pro-rated by calendar days worked
+ * (inclusive): round(monthlyRate * workedDays / daysInMonth).
+ * No salary before joining or after leaving; final carryNext stays
+ * receivable after leaving (waive is admin-only, no UI yet).
+ *
+ * Carry is NEVER stored. salaryLedger() recomputes it month by month
+ * from the joining month through the target month, from advances
+ * grouped by month, so editing an old advance recalculates later
+ * months on read. Advances before the joining month are excluded.
+ * No joiningDate (legacy): ledger starts at earliest advance month,
+ * else target month, and that month earns full salary.
  */
-export function calculateStaffWage(
-  dailyWage: number,
-  presentDays: number,
-  halfDays: number = 0,
-  advanceDeduction: number = 0,
-): {
-  grossWage: number;
-  advanceDeductions: number;
+export interface SalaryHistoryEntry {
+  effectiveMonth: string; // YYYY-MM
+  monthlySalary: number;
+}
+
+export interface SalaryMonthRow {
+  month: string; // YYYY-MM
+  /** Earned salary this month (pro-rated joining/leaving month). */
+  salary: number;
+  /** Full monthly rate effective this month. */
+  monthlyRate: number;
+  workedDays: number;
+  daysInMonth: number;
+  previousCarry: number;
+  advance: number;
   netPayable: number;
-} {
-  const safeWage = Math.max(0, Number(dailyWage) || 0);
-  const safePresent = Math.max(0, Number(presentDays) || 0);
-  const safeHalf = Math.max(0, Number(halfDays) || 0);
-  const safeAdvance = Math.max(0, Number(advanceDeduction) || 0);
+  carryNext: number;
+}
 
-  const effectiveDays = safePresent + safeHalf * 0.5;
-  const grossWage = roundTo(effectiveDays * safeWage, 2);
-  const netPayable = roundTo(Math.max(0, grossWage - safeAdvance), 2);
+export interface SalaryLedgerInput {
+  monthlySalary?: number | null;
+  /** Fallback only when monthlySalary is missing/0: dailyWage * 30. */
+  dailyWage?: number | null;
+  salaryHistory?: SalaryHistoryEntry[] | null;
+  joiningDate?: string | null; // YYYY-MM-DD
+  leavingDate?: string | null; // YYYY-MM-DD
+  status?: string | null;
+  advances?:
+    | Array<{ date?: string | null; month?: string | null; amount?: number | null }>
+    | Record<string, number>
+    | null;
+  targetMonth: string; // YYYY-MM
+}
 
+function salaryMonthKey(value: any): string {
+  const raw = String(value || "");
+  return /^\d{4}-\d{2}/.test(raw) ? raw.slice(0, 7) : "";
+}
+
+function salaryDayOfMonth(value: any): number {
+  const raw = String(value || "");
+  const day = /^\d{4}-\d{2}-(\d{2})/.test(raw) ? Number(raw.slice(8, 10)) : 0;
+  return Number.isFinite(day) ? day : 0;
+}
+
+function daysInSalaryMonth(month: string): number {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+function addSalaryMonths(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const total = y * 12 + (m - 1) + delta;
+  const yy = Math.floor(total / 12);
+  const mm = (total % 12) + 1;
+  return `${String(yy).padStart(4, "0")}-${String(mm).padStart(2, "0")}`;
+}
+
+/** Normalized history: valid months, sorted, same month last wins. */
+export function normalizeSalaryHistory(
+  history: SalaryHistoryEntry[] | null | undefined,
+  fallbackMonthly: number,
+  joiningMonth: string,
+): SalaryHistoryEntry[] {
+  const byMonth = new Map<string, number>();
+  for (const entry of history || []) {
+    const month = salaryMonthKey(entry?.effectiveMonth);
+    const amount = Math.round(Number(entry?.monthlySalary) || 0);
+    if (month && amount > 0) byMonth.set(month, amount);
+  }
+  const rows = [...byMonth.entries()]
+    .map(([effectiveMonth, monthlySalary]) => ({ effectiveMonth, monthlySalary }))
+    .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth));
+  // Existing salary is effective from joining month when no history
+  // (or history starts later, e.g. only a future raise was recorded).
+  if (fallbackMonthly > 0 && joiningMonth &&
+      (!rows.length || rows[0].effectiveMonth > joiningMonth)) {
+    rows.unshift({ effectiveMonth: joiningMonth, monthlySalary: fallbackMonthly });
+  }
+  return rows;
+}
+
+export function salaryLedger(input: SalaryLedgerInput): SalaryMonthRow[] {
+  const targetMonth = salaryMonthKey(input?.targetMonth);
+  if (!targetMonth) return [];
+  const storedMonthly = Math.round(Number(input?.monthlySalary) || 0);
+  const fallbackMonthly =
+    storedMonthly > 0
+      ? storedMonthly
+      : Math.max(0, Math.round(Number(input?.dailyWage) || 0)) * 30;
+
+  const advanceByMonth = new Map<string, number>();
+  const addAdvance = (month: string, amount: any) => {
+    if (!month) return;
+    advanceByMonth.set(
+      month,
+      (advanceByMonth.get(month) || 0) + Math.round(Number(amount) || 0),
+    );
+  };
+  if (Array.isArray(input?.advances)) {
+    for (const row of input.advances) {
+      addAdvance(salaryMonthKey(row?.month || row?.date), row?.amount);
+    }
+  } else if (input?.advances && typeof input.advances === "object") {
+    for (const [month, amount] of Object.entries(input.advances)) {
+      addAdvance(salaryMonthKey(month), amount);
+    }
+  }
+
+  const joiningMonth = salaryMonthKey(input?.joiningDate);
+  const leavingMonth = salaryMonthKey(input?.leavingDate);
+  if (joiningMonth && targetMonth < joiningMonth) return [];
+  const earliestAdvanceMonth = [...advanceByMonth.keys()].sort()[0] || "";
+  const startMonth =
+    joiningMonth ||
+    (earliestAdvanceMonth && earliestAdvanceMonth < targetMonth
+      ? earliestAdvanceMonth
+      : targetMonth);
+  const history = normalizeSalaryHistory(
+    input?.salaryHistory, fallbackMonthly, joiningMonth || startMonth,
+  );
+  const rateFor = (month: string): number => {
+    let rate = 0;
+    for (const entry of history) {
+      if (entry.effectiveMonth <= month) rate = entry.monthlySalary;
+      else break;
+    }
+    return rate || fallbackMonthly;
+  };
+
+  const rows: SalaryMonthRow[] = [];
+  let previousCarry = 0;
+  for (let i = 0; i < 2400; i += 1) {
+    const month = addSalaryMonths(startMonth, i);
+    if (month > targetMonth) break;
+    const dim = daysInSalaryMonth(month);
+    const earns =
+      (!joiningMonth || month >= joiningMonth) &&
+      (!leavingMonth || month <= leavingMonth);
+    let workedDays = 0;
+    if (earns) {
+      const fromDay = month === joiningMonth
+        ? Math.min(dim, Math.max(1, salaryDayOfMonth(input?.joiningDate) || 1))
+        : 1;
+      const toDay = month === leavingMonth
+        ? Math.min(dim, Math.max(fromDay, salaryDayOfMonth(input?.leavingDate) || dim))
+        : dim;
+      workedDays = Math.max(0, toDay - fromDay + 1);
+    }
+    const monthlyRate = earns ? rateFor(month) : 0;
+    const salary = workedDays > 0
+      ? Math.round((monthlyRate * workedDays) / dim)
+      : 0;
+    const advance = Math.max(0, advanceByMonth.get(month) || 0);
+    const available = salary - previousCarry - advance;
+    const row: SalaryMonthRow = {
+      month, salary, monthlyRate, workedDays, daysInMonth: dim,
+      previousCarry, advance,
+      netPayable: Math.max(0, available),
+      carryNext: Math.max(0, -available),
+    };
+    rows.push(row);
+    previousCarry = row.carryNext;
+  }
+  return rows;
+}
+
+/** Target-month row of salaryLedger() (zero row before joining). */
+export function calculateSalaryMonth(
+  input: SalaryLedgerInput,
+): SalaryMonthRow {
+  const rows = salaryLedger(input);
+  const last = rows[rows.length - 1];
+  if (last) return last;
+  const month = salaryMonthKey(input?.targetMonth);
   return {
-    grossWage,
-    advanceDeductions: safeAdvance,
-    netPayable,
+    month, salary: 0, monthlyRate: 0, workedDays: 0,
+    daysInMonth: month ? daysInSalaryMonth(month) : 0,
+    previousCarry: 0, advance: 0, netPayable: 0, carryNext: 0,
   };
 }
 

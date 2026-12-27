@@ -16,7 +16,7 @@ import {
   buildBuyerKhataRows,
   buildKharchaRunningTotals,
   calculateMedicineSheetStock,
-  calculateStaffWage,
+  calculateSalaryMonth,
   roundTo,
 } from "./index";
 
@@ -384,33 +384,38 @@ describe("Broiler Business Formulas Unit Tests", () => {
     });
   });
 
-  describe("calculateStaffWage", () => {
-    it("computes wage with present days and advance deduction", () => {
-      // 26 days at Rs. 1500/day = 39,000. Advance 5,000. Net = 34,000
-      const wage = calculateStaffWage(1500, 26, 0, 5000);
-      expect(wage.grossWage).toBe(39000);
-      expect(wage.advanceDeductions).toBe(5000);
-      expect(wage.netPayable).toBe(34000);
-    });
-
-    it("accounts for half days at 0.5 rate", () => {
-      // 20 present + 2 half days = 21 effective days * 1000 = 21,000
-      const wage = calculateStaffWage(1000, 20, 2, 0);
-      expect(wage.grossWage).toBe(21000);
-      expect(wage.netPayable).toBe(21000);
-    });
-
-    it("clamps net payable to 0 if advance exceeds earnings", () => {
-      const wage = calculateStaffWage(1000, 5, 0, 10000);
-      expect(wage.grossWage).toBe(5000);
+  describe("calculateSalaryMonth", () => {
+    it("net = salary - previousCarry - advance, excess carries forward", () => {
+      const wage = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [{ date: "2026-01-10", amount: 35000 }],
+        targetMonth: "2026-01",
+      });
+      expect(wage.salary).toBe(30000);
       expect(wage.netPayable).toBe(0);
+      expect(wage.carryNext).toBe(5000);
     });
 
-    it("uses default halfDays/advance and coerces invalid numeric inputs", () => {
-      const wage = calculateStaffWage(Number.NaN as any, Number.NaN as any);
-      expect(wage.grossWage).toBe(0);
-      expect(wage.advanceDeductions).toBe(0);
+    it("dailyWage*30 only as fallback when monthlySalary missing", () => {
+      const wage = calculateSalaryMonth({
+        dailyWage: 1000,
+        joiningDate: "2026-01-01",
+        advances: [],
+        targetMonth: "2026-01",
+      });
+      expect(wage.salary).toBe(30000);
+      expect(wage.netPayable).toBe(30000);
+    });
+
+    it("coerces invalid numeric inputs to zero", () => {
+      const wage = calculateSalaryMonth({
+        monthlySalary: Number.NaN as any,
+        targetMonth: "2026-01",
+      });
+      expect(wage.salary).toBe(0);
       expect(wage.netPayable).toBe(0);
+      expect(wage.carryNext).toBe(0);
     });
   });
 

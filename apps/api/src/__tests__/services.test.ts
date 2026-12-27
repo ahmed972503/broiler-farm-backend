@@ -24,7 +24,7 @@ import {
   calculateBirdsRemaining,
   calculateFCR,
   calculateEPEF,
-  calculateStaffWage,
+  calculateSalaryMonth,
   SyncPacketInput,
 } from "@broiler/shared";
 
@@ -77,11 +77,38 @@ describe("Services & Business Logic Comprehensive Test Suite", () => {
       expect(epef).toBe(386.4);
     });
 
-    it("calculates staff wages with attendance and advance deductions", () => {
-      const wage = calculateStaffWage(1200, 25, 2, 5000);
-      expect(wage.grossWage).toBe(31200);
-      expect(wage.advanceDeductions).toBe(5000);
-      expect(wage.netPayable).toBe(26200);
+    it("calculates salary month with advance deduction (no attendance)", () => {
+      const wage = calculateSalaryMonth({
+        monthlySalary: 36000,
+        joiningDate: "2026-01-01",
+        advances: [{ date: "2026-01-10", amount: 5000 }],
+        targetMonth: "2026-01",
+      });
+      expect(wage.salary).toBe(36000);
+      expect(wage.advance).toBe(5000);
+      expect(wage.netPayable).toBe(31000);
+      expect(wage.carryNext).toBe(0);
+      // Salary history + pro-rate (owner decisions 2026-12-27):
+      // Jan rate 30000 full, Mar rate 40000 from effective month;
+      // joining 16 Jan earns 16/31 of 30000 = 15484.
+      const hist = calculateSalaryMonth({
+        monthlySalary: 40000,
+        salaryHistory: [
+          { effectiveMonth: "2026-01", monthlySalary: 30000 },
+          { effectiveMonth: "2026-03", monthlySalary: 40000 },
+        ],
+        joiningDate: "2026-01-01",
+        advances: [],
+        targetMonth: "2026-02",
+      });
+      expect(hist.salary).toBe(30000);
+      const prorated = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-16",
+        advances: [],
+        targetMonth: "2026-01",
+      });
+      expect(prorated.salary).toBe(15484);
     });
   });
 
@@ -264,7 +291,7 @@ describe("Services & Business Logic Comprehensive Test Suite", () => {
       expect(ledger.buyers[0].balance).toBe(596000);
     });
 
-    it("generates staff wages and attendance report", async () => {
+    it("generates staff wages report (attendance does not affect salary)", async () => {
       const staff = await Staff.create({
         name: "Muhammad Ali",
         role: "worker",
@@ -313,11 +340,15 @@ describe("Services & Business Logic Comprehensive Test Suite", () => {
       expect(wageReport.length).toBe(1);
       const workerReport = wageReport[0];
       expect(workerReport.name).toBe("Muhammad Ali");
-      expect(workerReport.presentDays).toBe(2);
-      expect(workerReport.halfDays).toBe(1);
-      expect(workerReport.grossWage).toBe(2500); // 2000 + 500
+      // Attendance rows above are ignored by salary: dailyWage
+      // 1000 fallback -> salary 30000, advance 500.
+      expect((workerReport as any).presentDays).toBeUndefined();
+      expect(workerReport.salary).toBe(30000);
+      expect(workerReport.previousCarry).toBe(0);
+      expect(workerReport.advance).toBe(500);
       expect(workerReport.advancesDeducted).toBe(500);
-      expect(workerReport.netPayable).toBe(2000);
+      expect(workerReport.netPayable).toBe(29500);
+      expect(workerReport.carryNext).toBe(0);
     });
   });
 

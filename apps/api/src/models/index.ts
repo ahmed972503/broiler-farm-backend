@@ -917,8 +917,11 @@ export interface IStaff extends Document {
   /** Login worker this labour row belongs to, when auto-linked. */
   userId?: string | null;
   dailyWage: number;
-  /** Fixed monthly salary (preferred for simple labour UI). */
+  /** Current monthly salary rate (latest salaryHistory entry). */
   monthlySalary?: number;
+  /** Salary rates by effective month; earlier months never change
+   * when a later entry is added. Stored in staff.data JSONB. */
+  salaryHistory?: Array<{ effectiveMonth: string; monthlySalary: number }>;
   status: "active" | "inactive";
   joiningDate: string;
   /** When labour left / chor gaya (YYYY-MM-DD). */
@@ -945,6 +948,15 @@ const StaffSchema = new Schema<IStaff>(
     userId: { type: String, default: null },
     dailyWage: { type: Number, required: true, min: 0 },
     monthlySalary: { type: Number, min: 0, default: 0 },
+    salaryHistory: {
+      type: [
+        {
+          effectiveMonth: { type: String, required: true },
+          monthlySalary: { type: Number, required: true, min: 0 },
+        },
+      ],
+      default: [],
+    },
     status: { type: String, enum: ["active", "inactive"], default: "active" },
     joiningDate: { type: String, required: true },
     leavingDate: { type: String, default: "" },

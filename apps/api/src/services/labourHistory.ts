@@ -4,11 +4,16 @@
  * name, duplicate names exist). Pure function so the numbers can be
  * tested against the Labour table exactly.
  *
- * Summary math is the table's math (labourRowMath on the staff page):
- * salary = exact stored monthlySalary (dailyWage*30 only as fallback),
- * leaveDays = leave + absent in the month, net = salary - advances
- * (leave cut was removed by the owner; do not reintroduce it here).
+ * Summary math is the ONE shared salary formula (salaryLedger /
+ * calculateSalaryMonth in @broiler/shared), same as the wages API,
+ * the wages report and the staff screen's backend fields:
+ * available = salary - previousCarry - advance, net = max(0, ...),
+ * carryNext = max(0, -available), recomputed from joining month.
+ * Leave/attendance does not affect salary. Leave rows are still
+ * returned in the payload (data preserved) but the staff screen's
+ * leave section is commented out.
  */
+import { calculateSalaryMonth } from "@broiler/shared";
 
 function idOf(value: any): string {
   if (!value) return "";
@@ -116,12 +121,16 @@ export function buildLabourHistory(
     leaveRows.map((r) => ({ date: r.date, value: 1 })),
   );
 
-  const monthAdvances = advancesAsc
-    .filter((a) => a.date.startsWith(month))
-    .reduce((sum, a) => sum + a.amount, 0);
-  const monthLeaveDays = leaveRows.filter((r) =>
-    r.date.startsWith(month),
-  ).length;
+  const wage = calculateSalaryMonth({
+    monthlySalary: storedMonthly,
+    dailyWage,
+    salaryHistory: Array.isArray(staff?.salaryHistory) ? staff.salaryHistory : [],
+    joiningDate: ymd(staff?.joiningDate),
+    leavingDate: ymd(staff?.leavingDate),
+    status: String(staff?.status || "active"),
+    advances: advancesAsc.map((a) => ({ date: a.date, amount: a.amount })),
+    targetMonth: month,
+  });
 
   return {
     staff: {
@@ -137,10 +146,16 @@ export function buildLabourHistory(
     },
     month,
     summary: {
-      salary,
-      advances: monthAdvances,
-      leaveDays: monthLeaveDays,
-      netPayable: Math.max(0, salary - monthAdvances),
+      salary: wage.salary,
+      monthlyRate: wage.monthlyRate,
+      workedDays: wage.workedDays,
+      daysInMonth: wage.daysInMonth,
+      previousCarry: wage.previousCarry,
+      advance: wage.advance,
+      // Compat alias; same value as `advance`.
+      advances: wage.advance,
+      netPayable: wage.netPayable,
+      carryNext: wage.carryNext,
     },
     advances,
     advanceMonthSubtotals,

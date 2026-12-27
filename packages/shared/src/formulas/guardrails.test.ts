@@ -23,6 +23,8 @@ import {
   birdCountsForDate,
   overlayBirdCounts,
   bagsToKg,
+  salaryLedger,
+  calculateSalaryMonth,
 } from "./index";
 import { CreateSaleSchema, CreateBuyerSchema } from "../schemas";
 
@@ -659,5 +661,129 @@ describe("guardrails: weekly summary dates + closed-flock pickers", () => {
   it("dormant currentKg derives from bags: 300 bags = 15000 kg", () => {
     expect(bagsToKg(300)).toBe(15000);
     expect(bagsToKg(299)).toBe(14950);
+  });
+});
+
+describe("guardrails: one salary formula with carry", () => {
+  const base = {
+    monthlySalary: 30000,
+    joiningDate: "2026-01-01",
+    advances: [{ date: "2026-01-20", amount: 35000 }],
+  };
+
+  it("example: salary 30000, advance 35000 -> net 0, carry 5000; next month advance 0 -> net 25000, carry 0", () => {
+    const jan = calculateSalaryMonth({ ...base, targetMonth: "2026-01" });
+    expect(jan).toEqual({
+      month: "2026-01", salary: 30000, monthlyRate: 30000,
+      workedDays: 31, daysInMonth: 31, previousCarry: 0,
+      advance: 35000, netPayable: 0, carryNext: 5000,
+    });
+    const feb = calculateSalaryMonth({ ...base, targetMonth: "2026-02" });
+    expect(feb).toEqual({
+      month: "2026-02", salary: 30000, monthlyRate: 30000,
+      workedDays: 28, daysInMonth: 28, previousCarry: 5000,
+      advance: 0, netPayable: 25000, carryNext: 0,
+    });
+  });
+
+  it("joining month pro-rated by calendar days, whole rupees", () => {
+    // Joined 16 Jan: 16 worked days of 31 -> 30000*16/31 = 15484.
+    const row = calculateSalaryMonth({
+      monthlySalary: 30000, joiningDate: "2026-01-16",
+      advances: [], targetMonth: "2026-01",
+    });
+    expect(row).toMatchObject({
+      salary: 15484, monthlyRate: 30000, workedDays: 16,
+      daysInMonth: 31, netPayable: 15484,
+    });
+    const feb = calculateSalaryMonth({
+      monthlySalary: 30000, joiningDate: "2026-01-16",
+      advances: [], targetMonth: "2026-02",
+    });
+    expect(feb.salary).toBe(30000);
+  });
+
+  it("salary history: new rate only from effective month", () => {
+    const rows = salaryLedger({
+      monthlySalary: 40000, joiningDate: "2026-01-01",
+      salaryHistory: [
+        { effectiveMonth: "2026-01", monthlySalary: 30000 },
+        { effectiveMonth: "2026-03", monthlySalary: 40000 },
+      ],
+      advances: [], targetMonth: "2026-04",
+    });
+    expect(rows.map((r) => [r.month, r.monthlyRate, r.salary])).toEqual([
+      ["2026-01", 30000, 30000],
+      ["2026-02", 30000, 30000],
+      ["2026-03", 40000, 40000],
+      ["2026-04", 40000, 40000],
+    ]);
+  });
+
+  it("no history: existing salary assumed from joining month", () => {
+    const rows = salaryLedger({
+      monthlySalary: 30000, joiningDate: "2026-01-01",
+      salaryHistory: [{ effectiveMonth: "2026-03", monthlySalary: 40000 }],
+      advances: [], targetMonth: "2026-03",
+    });
+    // Jan/Feb use current 30000 (joining assumption), Mar 40000.
+    expect(rows.map((r) => r.salary)).toEqual([30000, 30000, 40000]);
+  });
+
+  it("multi-month carry is only partly absorbed", () => {
+    // Jan adv 80000 -> carry 50000; Feb salary 30000 -> net 0,
+    // carry 20000; Mar -> net 10000, carry 0.
+    const rows = salaryLedger({
+      monthlySalary: 30000, joiningDate: "2026-01-01",
+      advances: [{ date: "2026-01-10", amount: 80000 }],
+      targetMonth: "2026-03",
+    });
+    expect(rows.map((r) => [r.netPayable, r.carryNext])).toEqual([
+      [0, 50000], [0, 20000], [10000, 0],
+    ]);
+    expect(rows[1].previousCarry).toBe(50000);
+    expect(rows[2].previousCarry).toBe(20000);
+  });
+
+  it("editing an old advance recalculates later months (carry never stored)", () => {
+    const before = calculateSalaryMonth({ ...base, targetMonth: "2026-02" });
+    expect(before.netPayable).toBe(25000);
+    // Same staff, January advance edited 35000 -> 20000.
+    const after = calculateSalaryMonth({
+      ...base,
+      advances: [{ date: "2026-01-20", amount: 20000 }],
+      targetMonth: "2026-02",
+    });
+    expect(after.previousCarry).toBe(0);
+    expect(after.netPayable).toBe(30000);
+    expect(after.carryNext).toBe(0);
+  });
+
+  it("leaving month pro-rated, no salary after, final carry receivable", () => {
+    const rows = salaryLedger({
+      monthlySalary: 30000, joiningDate: "2026-01-01",
+      leavingDate: "2026-02-14", status: "inactive",
+      advances: [{ date: "2026-02-05", amount: 25000 }],
+      targetMonth: "2026-04",
+    });
+    // Feb: 14/28 days -> 15000; advance 25000 -> carry 10000.
+    expect(rows.map((r) => r.salary)).toEqual([30000, 15000, 0, 0]);
+    expect(rows[1]).toMatchObject({
+      workedDays: 14, daysInMonth: 28, netPayable: 0, carryNext: 10000,
+    });
+    expect(rows[3]).toMatchObject({
+      salary: 0, previousCarry: 10000, netPayable: 0, carryNext: 10000,
+    });
+  });
+
+  it("before joining month: zero row; pre-joining advance excluded", () => {
+    const row = calculateSalaryMonth({
+      monthlySalary: 30000, joiningDate: "2026-02-01",
+      advances: [{ date: "2026-01-20", amount: 5000 }],
+      targetMonth: "2026-02",
+    });
+    expect(row).toMatchObject({
+      salary: 30000, previousCarry: 0, advance: 0, netPayable: 30000,
+    });
   });
 });

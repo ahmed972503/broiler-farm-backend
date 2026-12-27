@@ -2,13 +2,27 @@ import { Response } from "express";
 import { Staff, Attendance, StaffAdvance, Expense } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
-import { calculateStaffWage } from "@broiler/shared";
+import { calculateSalaryMonth, normalizeSalaryHistory } from "@broiler/shared";
 import {
   ensureWorkerLabourRecords,
   isDeletedStaff,
   labourDeletePlan,
 } from "../services/labourSync";
 import { buildLabourHistory } from "../services/labourHistory";
+
+function monthKeyOf(value: any): string {
+  const raw = String(value || "");
+  return /^\d{4}-\d{2}/.test(raw) ? raw.slice(0, 7) : "";
+}
+
+/** History with existing salary assumed from joining month. */
+function staffSalaryHistory(staff: any, monthly: number) {
+  return normalizeSalaryHistory(
+    Array.isArray(staff?.salaryHistory) ? staff.salaryHistory : [],
+    monthly,
+    monthKeyOf(staff?.joiningDate),
+  );
+}
 
 export class StaffController {
   static async getStaff(_req: AuthRequest, res: Response): Promise<void> {
@@ -43,6 +57,14 @@ export class StaffController {
       }
       body.dailyWage = daily;
       body.monthlySalary = monthly;
+      if (body.status === "inactive" && !monthKeyOf(body.leavingDate)) {
+        res.status(400).json({
+          success: false,
+          error: "Leaving date is required when labour is inactive. / Inactive karte waqt leaving date zaroori hai.",
+        });
+        return;
+      }
+      body.salaryHistory = staffSalaryHistory(body, monthly);
       if (!body.phone || String(body.phone).trim().length < 10) {
         body.phone = "03000000000";
       }
@@ -86,6 +108,39 @@ export class StaffController {
         body.dailyWage = daily;
         body.monthlySalary = daily * 30;
       }
+      const nextStatus = body.status ?? staff.status;
+      const nextLeaving = body.leavingDate ?? (staff as any).leavingDate;
+      if (nextStatus === "inactive" && !monthKeyOf(nextLeaving)) {
+        res.status(400).json({
+          success: false,
+          error: "Leaving date is required when labour is inactive. / Inactive karte waqt leaving date zaroori hai.",
+        });
+        return;
+      }
+      // Salary change = new history entry from its effective month
+      // (body.salaryEffectiveMonth, default current month); earlier
+      // months keep their old rate. Same-month entry is replaced.
+      const oldMonthly = Math.round(Number((staff as any).monthlySalary) || 0);
+      const newMonthly = Math.round(Number(body.monthlySalary) || 0);
+      if (newMonthly > 0 && newMonthly !== oldMonthly) {
+        const effectiveMonth =
+          monthKeyOf(body.salaryEffectiveMonth) ||
+          new Date().toISOString().substring(0, 7);
+        const history = staffSalaryHistory(
+          { ...staff.toObject(), joiningDate: body.joiningDate || staff.joiningDate },
+          oldMonthly,
+        ).filter((e) => e.effectiveMonth !== effectiveMonth);
+        history.push({ effectiveMonth, monthlySalary: newMonthly });
+        history.sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth));
+        body.salaryHistory = history;
+      } else if (!Array.isArray((staff as any).salaryHistory) ||
+                 !(staff as any).salaryHistory.length) {
+        body.salaryHistory = staffSalaryHistory(
+          { ...staff.toObject(), joiningDate: body.joiningDate || staff.joiningDate },
+          oldMonthly || newMonthly,
+        );
+      }
+      delete body.salaryEffectiveMonth;
       Object.assign(staff, body);
       await staff.save();
 
@@ -310,54 +365,49 @@ export class StaffController {
 
       const summaries = await Promise.all(
         staffList.map(async (staff) => {
-          const attendance = await Attendance.find({
-            staffId: staff._id,
-            date: { $regex: `^${monthStr}` },
-          });
+          // Attendance/leave no longer affects salary (owner: leave
+          // commented out). The attendance table + POST/GET
+          // /staff/attendance endpoints stay untouched; only the
+          // salary calculation stopped reading them.
+          // const attendance = await Attendance.find({
+          //   staffId: staff._id,
+          //   date: { $regex: `^${monthStr}` },
+          // });
+          // present/half/absent/leave counts + leaveDeduction removed
+          // from the wage calculation (see salaryLedger in shared).
 
-          const presentCount = attendance.filter(
-            (a) => a.status === "present",
-          ).length;
-          const halfDayCount = attendance.filter(
-            (a) => a.status === "half_day",
-          ).length;
-          const absentCount = attendance.filter(
-            (a) => a.status === "absent",
-          ).length;
-          const leaveCount = attendance.filter(
-            (a) => a.status === "leave",
-          ).length;
-
-          const advances = await StaffAdvance.find({
+          // ALL advances (not just this month): previousCarry is
+          // derived from joining month through this month, never
+          // stored, so an edited old advance recalculates on read.
+          const allAdvances = await StaffAdvance.find({
             staffId: staff._id,
-            date: { $regex: `^${monthStr}` },
           });
-          const totalAdvances = advances.reduce((sum, a) => sum + a.amount, 0);
+          const monthAdvances = (allAdvances as any[]).filter((a) =>
+            String(a.date || "").startsWith(monthStr),
+          );
 
           const dailyWage = Math.round(Number(staff.dailyWage) || 0);
-          // Exact stored monthly salary wins — dailyWage is floor(monthly/30),
-          // so dailyWage * 30 loses the remainder (50000 -> 1666*30 = 49980).
+          // Exact stored monthly salary wins — dailyWage is
+          // floor(monthly/30), so dailyWage * 30 loses the remainder
+          // (50000 -> 1666*30 = 49980). Fallback lives in shared.
           const storedMonthly = Math.round(
             Number((staff as any).monthlySalary) || 0,
           );
           const monthlySalary =
             storedMonthly > 0 ? storedMonthly : dailyWage * 30;
-          const advancesRounded = Math.round(totalAdvances);
-          const wageCalc = calculateStaffWage(
+          const wage = calculateSalaryMonth({
+            monthlySalary: storedMonthly,
             dailyWage,
-            presentCount,
-            halfDayCount,
-            advancesRounded,
-          );
-          const grossWage = wageCalc.grossWage;
-          const netPayable = wageCalc.netPayable;
-          const leaveDeduction = Math.max(
-            0,
-            Math.round(
-              (absentCount + leaveCount) * dailyWage +
-                halfDayCount * dailyWage * 0.5,
-            ),
-          );
+            salaryHistory: (staff as any).salaryHistory || [],
+            joiningDate: staff.joiningDate || "",
+            leavingDate: (staff as any).leavingDate || "",
+            status: staff.status || "active",
+            advances: (allAdvances as any[]).map((a) => ({
+              date: a.date,
+              amount: a.amount,
+            })),
+            targetMonth: monthStr,
+          });
 
           return {
             staffId: staff._id,
@@ -369,16 +419,23 @@ export class StaffController {
             joiningDate: staff.joiningDate || "",
             leavingDate: (staff as any).leavingDate || "",
             dailyWage,
+            // Stored rate (edit form); `salary` is this month's
+            // salary (0 before joining / after leaving month).
             monthlySalary,
-            presentDays: presentCount,
-            halfDays: halfDayCount,
-            absentDays: absentCount,
-            leaveDays: leaveCount,
-            leaveDeduction,
-            grossWage,
-            advancesDeducted: advancesRounded,
-            netPayable,
-            advances: advances.map((a) => ({
+            salary: wage.salary,
+            monthlyRate: wage.monthlyRate,
+            workedDays: wage.workedDays,
+            daysInMonth: wage.daysInMonth,
+            salaryHistory: staffSalaryHistory(staff, monthlySalary),
+            isLeft: staff.status === "inactive" || Boolean((staff as any).leavingDate),
+            previousCarry: wage.previousCarry,
+            advance: wage.advance,
+            netPayable: wage.netPayable,
+            carryNext: wage.carryNext,
+            // Compat aliases for older app builds; same values.
+            grossWage: wage.salary,
+            advancesDeducted: wage.advance,
+            advances: monthAdvances.map((a) => ({
               id: a._id,
               date: a.date,
               amount: a.amount,
