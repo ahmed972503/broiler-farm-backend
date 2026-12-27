@@ -87,7 +87,11 @@ describe("labourSync worker matching", () => {
   });
 });
 
-import { isDeletedStaff, labourDeletePlan } from "../services/labourSync";
+import {
+  isDeletedStaff,
+  labourDeletePlan,
+  prepareStaffTombstone,
+} from "../services/labourSync";
 
 describe("labour delete", () => {
   it("cascade is only that labour's advances + attendance/leave", () => {
@@ -106,6 +110,30 @@ describe("labour delete", () => {
     });
     expect(plan.keepLoginUser).toBe(true);
     expect(plan.keepShedAssignment).toBe(true);
+    expect(plan.unlinkStaffShedAssignment).toBe(true);
+  });
+
+  it("tombstone unlinks a dangling assignedShedId so save cannot hit the FK", () => {
+    // Regression: TEST QA Worker pointed at a test shed deleted
+    // directly in the DB; rewriting that id on the tombstone save
+    // violated staff_assigned_shed_id_fkey and delete always failed.
+    const staff: any = {
+      id: "staff_test",
+      userId: "user_test",
+      assignedShedId: "shed_deleted_test",
+      status: "active",
+      monthlySalary: 30000,
+      dailyWage: 1000,
+    };
+    prepareStaffTombstone(staff, "2026-12-27T15:30:00.000Z");
+    expect(staff.assignedShedId).toBeNull();
+    expect(staff.isDeleted).toBe(true);
+    expect(staff.deletedAt).toBe("2026-12-27T15:30:00.000Z");
+    expect(staff.status).toBe("inactive");
+    expect(staff.monthlySalary).toBe(0);
+    expect(staff.dailyWage).toBe(0);
+    // Login link kept: sync claims the tombstone, never recreates.
+    expect(staff.userId).toBe("user_test");
   });
 
   it("tombstone rows are recognised as deleted (sync must not resurrect)", () => {

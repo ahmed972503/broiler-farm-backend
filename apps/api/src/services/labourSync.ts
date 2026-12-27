@@ -193,10 +193,39 @@ export function labourDeletePlan(staff: any) {
   return {
     cascadeCollections: ["staff_advances", "attendance"] as const,
     keepLoginUser: Boolean(staff?.userId),
+    // The login user's own shed assignment (users.assigned_shed_id)
+    // is never touched by a labour delete.
     keepShedAssignment: Boolean(staff?.userId),
+    // The staff row's own assignedShedId is unlinked on the tombstone
+    // (see prepareStaffTombstone) so a dangling shed reference can
+    // never block the delete with an FK violation.
+    unlinkStaffShedAssignment: true,
     tombstoneStaffRow: true,
     keepExpenseLedger: true,
   };
+}
+
+/**
+ * Turn a staff row into its delete tombstone, in place.
+ *
+ * assignedShedId must be cleared before save(): staff rows are stored
+ * as JSONB and a DB trigger syncs data->>'assignedShedId' into the
+ * staff.assigned_shed_id FK column on every update. If that shed was
+ * already deleted (e.g. a test shed removed directly in the DB), the
+ * stored id dangles and rewriting it on the tombstone save fails with
+ * staff_assigned_shed_id_fkey, trapping the row undeletable. A deleted
+ * labour holds no shed, so unlink it; userId stays so worker sync
+ * claims this tombstone instead of recreating the labour, and the
+ * login user plus its own shed assignment are never touched.
+ */
+export function prepareStaffTombstone(staff: any, nowIso: string): any {
+  staff.isDeleted = true;
+  staff.deletedAt = nowIso;
+  staff.status = "inactive";
+  staff.monthlySalary = 0;
+  staff.dailyWage = 0;
+  staff.assignedShedId = null;
+  return staff;
 }
 
 /** Keep Labour rows in sync with login workers. Workers are labour. */

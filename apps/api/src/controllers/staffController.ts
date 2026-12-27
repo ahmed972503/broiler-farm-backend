@@ -1,4 +1,4 @@
-import { Response } from "express";
+import { NextFunction, Response } from "express";
 import { Staff, Attendance, StaffAdvance, Expense } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
@@ -7,6 +7,7 @@ import {
   ensureWorkerLabourRecords,
   isDeletedStaff,
   labourDeletePlan,
+  prepareStaffTombstone,
 } from "../services/labourSync";
 import { buildLabourHistory } from "../services/labourHistory";
 
@@ -246,7 +247,11 @@ export class StaffController {
     }
   }
 
-  static async deleteStaff(req: AuthRequest, res: Response): Promise<void> {
+  static async deleteStaff(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const id = String(req.params.id || "");
       const staff: any = await Staff.findById(id);
@@ -270,13 +275,13 @@ export class StaffController {
         Attendance.deleteMany({ staffId: id }),
       ]);
       // Tombstone, not hard delete: a linked login worker's account and
-      // shed assignment stay untouched, and ensureWorkerLabourRecords
+      // its shed assignment stay untouched, and ensureWorkerLabourRecords
       // claims this row instead of recreating the labour on next load.
-      staff.isDeleted = true;
-      staff.deletedAt = new Date().toISOString();
-      staff.status = "inactive";
-      staff.monthlySalary = 0;
-      staff.dailyWage = 0;
+      // prepareStaffTombstone unlinks the staff row's own assignedShedId
+      // first: if that shed was already deleted, rewriting the dangling
+      // id on save violates staff_assigned_shed_id_fkey and the row can
+      // never be deleted.
+      prepareStaffTombstone(staff, new Date().toISOString());
       await staff.save();
       await logAuditEvent({
         entityType: "Staff",
@@ -304,7 +309,9 @@ export class StaffController {
         },
       });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      // Through the central error handler: FK/constraint failures get
+      // the clean bilingual message, never the raw DB error text.
+      next(err);
     }
   }
 
