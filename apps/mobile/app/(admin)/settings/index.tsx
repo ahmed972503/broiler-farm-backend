@@ -56,7 +56,6 @@ export default function SettingsScreen() {
   const [phone, setPhone] = useState(
     textOrDefault(cached?.phone, DEFAULT_FARM_SETTINGS.phone),
   );
-  const [bagWeight, setBagWeight] = useState(cached?.defaultFeedBagWeightKg?.toString() || "50.0");
 
   // Paper Register & Architecture Customizations
   const [batchScope, setBatchScope] = useState<"multi_shed" | "per_shed">(
@@ -98,8 +97,6 @@ export default function SettingsScreen() {
         setOwnerName(textOrDefault(d.ownerName, DEFAULT_FARM_SETTINGS.ownerName));
         setLocation(textOrDefault(d.location, DEFAULT_FARM_SETTINGS.location));
         setPhone(textOrDefault(d.phone, DEFAULT_FARM_SETTINGS.phone));
-        if (d.defaultFeedBagWeightKg)
-          setBagWeight(d.defaultFeedBagWeightKg.toString());
         if (d.batchScope) setBatchScope(d.batchScope);
         if (d.showFeedBrandManagement !== undefined)
           setShowFeedBrandManagement(d.showFeedBrandManagement);
@@ -198,7 +195,6 @@ export default function SettingsScreen() {
           ownerName: ownerName.trim(),
           location: location.trim(),
           phone: phone.trim(),
-          defaultFeedBagWeightKg: parseFloat(bagWeight) || 50,
           batchScope: batchScope,
           showFeedBrandManagement: showFeedBrandManagement,
           showHatcheriesBreedsCatalog: showHatcheriesBreedsCatalog,
@@ -431,10 +427,6 @@ export default function SettingsScreen() {
           [tx("Location / Address", "Pata / Location"), location],
           [tx("Contact Phone", "Rabta Number"), phone],
           [
-            tx("Default Feed Bag Weight (kg)", "Khorak Ki Bori Ka Wazan (kg)"),
-            `${bagWeight} kg/bag`,
-          ],
-          [
             tx("Batch & Shed Architecture:", "Flock Aur Shed Ka Nizaam:"),
             batchScope === "multi_shed"
               ? tx("Multi-Shed Flock (Combined)", "Tamam Sheds Ka Mushtarka Flock")
@@ -521,14 +513,6 @@ export default function SettingsScreen() {
           onChangeText={setLocation}
         />
         <Input label={tx("Contact Phone", "Rabta Number")} value={phone} onChangeText={setPhone} />
-        <Input
-          label={tx("Default Feed Bag Weight (kg)", "Khorak Ki Bori Ka Wazan (kg)")}
-          value={bagWeight}
-          onChangeText={setBagWeight}
-          keyboardType="decimal-pad"
-          suffix="kg/bag"
-          helperText={tx("Pakistan poultry standard is 50.0 kg", "Pakistan poultry standard 50.0 kg hai")}
-        />
       </Card>
 
       {/* Paper Register & Shed Customizations */}

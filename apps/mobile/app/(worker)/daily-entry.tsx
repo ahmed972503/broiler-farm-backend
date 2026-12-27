@@ -19,7 +19,6 @@ import { apiFetch, API_BASE_URL } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
 import {
-  bagsToKg,
   calculateBirdsRemaining,
   farmTodayStr,
   filterFlockRecords,
@@ -609,7 +608,6 @@ export default function DailyEntryScreen() {
       : shift === "night"
         ? numFeedNight
         : numFeedDay + numFeedNight;
-  const calculatedKg = bagsToKg(totalFeed24h);
 
   const numMortDay = parseInt(mortDay, 10) || 0;
   const numMortNight = parseInt(mortNight, 10) || 0;
@@ -708,7 +706,6 @@ export default function DailyEntryScreen() {
       feedUsedDayShiftBags: shift === "night" ? 0 : numFeedDay,
       feedUsedNightShiftBags: shift === "day" ? 0 : numFeedNight,
       feedUsedBags: totalFeed24h,
-      feedUsedKg: calculatedKg,
       // No opening/closing in payload: server derives both from
       // dispatch + daily records (owner rule 2026-12-26).
       feedReceivedBags: numReceived,
@@ -1141,7 +1138,6 @@ export default function DailyEntryScreen() {
                   <Text style={{ fontWeight: "700", color: colors.primary }}>
                     {totalFeed24h} {tx("Bags", "Borian")}
                   </Text>{" "}
-                  ({calculatedKg} kg)
                 </Text>
               </View>
             </View>

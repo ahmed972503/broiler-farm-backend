@@ -132,7 +132,6 @@ export default function FeedBagsSheetsScreen() {
           // Single feed stock — no starter/grower/finisher types.
           feedType: "feed",
           bags: b,
-          bagWeightKg: 50,
           ratePerBag: r,
           notes: notes.trim() || undefined,
           paymentStatus: "pending",
@@ -179,7 +178,6 @@ export default function FeedBagsSheetsScreen() {
           // Single feed stock — no starter/grower/finisher types.
           feedType: "feed",
           bags: b,
-          bagWeightKg: 50,
           notes: outNotes.trim() || undefined,
         }),
       });

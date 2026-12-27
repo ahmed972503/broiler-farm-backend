@@ -441,7 +441,7 @@ export default function BatchDetailScreen() {
               <StatCard
                 title="Feed Conversion (FCR)"
                 value={summary.fcr}
-                subtitle={`${summary.totalFeedConsumedKg?.toLocaleString()} kg consumed`}
+                subtitle={`${(summary.totalFeedConsumedBags ?? (summary.totalFeedConsumedKg ? summary.totalFeedConsumedKg / 50 : 0)).toLocaleString()} bags consumed`}
                 badgeLabel="FCR"
                 badgeVariant="success"
               />

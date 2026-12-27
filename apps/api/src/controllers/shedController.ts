@@ -3,7 +3,7 @@ import { Shed, Batch, DailyRecord, FeedIssue, Sale } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { NeonShedRepository } from "../config/postgres";
-import { summarizeFlock, summarizeShedFeed, flockDayNumber, farmTodayStr, recordDateKey, recordFeedBags, recordFeedKg } from "../utils/flockRecords";
+import { summarizeFlock, summarizeShedFeed, flockDayNumber, farmTodayStr, recordDateKey, recordFeedBags } from "../utils/flockRecords";
 
 export class ShedController {
   static async getAllSheds(req: AuthRequest, res: Response): Promise<void> {
@@ -96,7 +96,6 @@ export class ShedController {
             salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
             hasEntryToday: !!todayRecord,
             todayFeedBags: todayRecord ? recordFeedBags(todayRecord) : 0,
-            feedConsumedTodayKg: todayRecord ? recordFeedKg(todayRecord) : 0,
             // Guardrail: issued bags are shed stock (shared formula).
             feedRemainingBags: summarizeShedFeed(allIssues as any[], records, {
               batchId: String(batch._id || batch.id),

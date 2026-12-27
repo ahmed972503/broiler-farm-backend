@@ -429,19 +429,19 @@ export function FeedFormCard({
             <View style={styles.calcSummaryRow}>
               <Text style={[styles.calcLabel, { color: colors.textSecondary }]}>{tx("Today's 24h Feed (Day + Night):", "Aaj Ki 24h Feed (Din + Raat):")}</Text>
               <Text style={[styles.calcValBold, { color: "#DC2626" }]}>
-                {num24hUsed} {tx("Bags", "Borian")} ({num24hUsed * 50} kg)
+                {num24hUsed} {tx("Bags", "Borian")}
               </Text>
             </View>
             <View style={styles.calcSummaryRow}>
               <Text style={[styles.calcLabel, { color: colors.textSecondary }]}>{tx("Cumulative Total Feed:", "Ab Tak Ki Kul Feed:")}</Text>
-              <Text style={[styles.calcValBold, { color: colors.text }]}>{numTotalCumulative} {tx("Bags", "Borian")} ({numTotalCumulative * 50} kg)</Text>
+              <Text style={[styles.calcValBold, { color: colors.text }]}>{numTotalCumulative} {tx("Bags", "Borian")}</Text>
             </View>
             <View style={[styles.calcSummaryRow, styles.calcBorderTop, { borderTopColor: colors.border }]}>
               <Text style={[styles.calcLabel, { fontWeight: "800", color: mode === "dark" ? "#6EE7B7" : "#065F46" }]}>
                 {tx("Closing Feed Stock Balance:", "Aakhir Baqi Feed Stock:")}
               </Text>
               <Text style={[styles.calcValBold, { color: mode === "dark" ? "#6EE7B7" : "#065F46", fontSize: 16 }]}>
-                {numSfClose} {tx("Bags", "Borian")} ({numSfClose * 50} kg)
+                {numSfClose} {tx("Bags", "Borian")}
               </Text>
             </View>
           </View>

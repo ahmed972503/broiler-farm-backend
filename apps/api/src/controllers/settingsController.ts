@@ -26,9 +26,6 @@ export function normalizeFarmSettings(raw: any): Record<string, any> {
     location: textOrDefault(src.location, DEFAULT_FARM_SETTINGS.location),
     phone: textOrDefault(src.phone, DEFAULT_FARM_SETTINGS.phone),
     totalSheds: Number(src.totalSheds) || DEFAULT_FARM_SETTINGS.totalSheds,
-    defaultFeedBagWeightKg:
-      Number(src.defaultFeedBagWeightKg) ||
-      DEFAULT_FARM_SETTINGS.defaultFeedBagWeightKg,
     currency: src.currency || DEFAULT_FARM_SETTINGS.currency,
     defaultLanguage: src.defaultLanguage || DEFAULT_FARM_SETTINGS.defaultLanguage,
     batchScope: src.batchScope || DEFAULT_FARM_SETTINGS.batchScope,

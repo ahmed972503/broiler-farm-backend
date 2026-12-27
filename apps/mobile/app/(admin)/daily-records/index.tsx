@@ -112,7 +112,6 @@ export default function AdminDailyRecordsScreen() {
                 feedUsedDayShiftBags: p.feedUsedDayShiftBags,
                 feedUsedNightShiftBags: p.feedUsedNightShiftBags,
                 feedUsedBags: p.feedUsedBags,
-                feedUsedKg: p.feedUsedBags * 50,
                 mortalityDayShift: p.mortalityDayShift,
                 mortalityNightShift: p.mortalityNightShift,
                 mortalityCount: p.mortalityCount,
@@ -285,12 +284,14 @@ export default function AdminDailyRecordsScreen() {
           >
             {tx("Daily Flock Register", "Rozana Flock Khata Register")}
           </Text>
-          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-            {tx(
-              `Current flock only — total dashboard se match karta hai.${excludedCount > 0 ? ` ${excludedCount} purani flock ki entries is total mein shamil nahi.` : ""}`,
-              `Sirf current flock — total dashboard se match karta hai.${excludedCount > 0 ? ` ${excludedCount} purani flock ki entries is total mein shamil nahi.` : ""}`,
-            )}
-          </Text>
+          {excludedCount > 0 ? (
+            <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+              {tx(
+                `${excludedCount} purani flock ki entries is total mein shamil nahi.`,
+                `${excludedCount} purani flock ki entries is total mein shamil nahi.`,
+              )}
+            </Text>
+          ) : null}
         </View>
         <View style={{ marginTop: 10, alignSelf: "flex-start" }}>
           <Button
@@ -354,7 +355,6 @@ export default function AdminDailyRecordsScreen() {
                 const isEven = index % 2 === 0;
                 const mort = recordMortality(record);
                 const feed = record.feedUsedBags || 0;
-                const feedKg = record.feedUsedKg || (feed * 50);
 
                 return (
                   <View key={record._id || record.id || `rec-${index}`}>
@@ -413,9 +413,6 @@ export default function AdminDailyRecordsScreen() {
                       <View style={{ width: 130, alignItems: "center", justifyContent: "center" }}>
                         <Text style={{ fontSize: 15, fontWeight: "800", color: "#3B82F6" }}>
                           {feed} Bags
-                        </Text>
-                        <Text style={{ fontSize: 10, color: colors.textMuted }}>
-                          {feedKg.toLocaleString()} kg
                         </Text>
                       </View>
 

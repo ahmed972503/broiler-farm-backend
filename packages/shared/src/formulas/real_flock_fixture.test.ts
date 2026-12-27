@@ -231,7 +231,6 @@ describe("Real Flock Test Fixture & Pakistan Paper Register Formula Verification
         feedTransferredOutBags: 10,
         previousCumulativeFeedBags: 200,
         reportedClosingFeedStockBags: 144, // Expected: 120 - 26 + 50 - 10 = 134. If reported is 144 or 130, check discrepancy.
-        bagWeightKg: 50,
         openingBirds: 19500,
         mortalityDayShift: 8,
         mortalityNightShift: 12,
@@ -241,7 +240,7 @@ describe("Real Flock Test Fixture & Pakistan Paper Register Formula Verification
       });
 
       expect(daySummary.feedUsed24hBags).toBe(26);
-      expect(daySummary.feedUsedKg).toBe(1300);
+      expect("feedUsedKg" in daySummary).toBe(false); // bags only
       expect(daySummary.cumulativeFeedBags).toBe(226);
       expect(daySummary.expectedClosingFeedStockBags).toBe(134);
       expect(daySummary.mortality24h).toBe(20);

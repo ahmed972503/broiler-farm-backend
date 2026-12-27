@@ -26,7 +26,6 @@ import {
   STANDARD_BROILER_VACCINATION_SCHEDULE,
   DEFAULT_FARM_SETTINGS,
   TARGET_WEIGHTS_BY_DAY,
-  bagsToKg,
   calculateFCR,
   calculateCostPerKg,
   calculateBatchProfit,
@@ -245,23 +244,17 @@ export async function seedDatabase() {
   await FeedStock.create({
     feedType: "starter",
     currentBags: 45,
-    currentKg: 2250,
     reorderThresholdBags: 20,
-    bagWeightKg: 50,
   });
   await FeedStock.create({
     feedType: "grower",
     currentBags: 60,
-    currentKg: 3000,
     reorderThresholdBags: 25,
-    bagWeightKg: 50,
   });
   await FeedStock.create({
     feedType: "finisher",
     currentBags: 14,
-    currentKg: 700,
     reorderThresholdBags: 20,
-    bagWeightKg: 50,
   }); // Triggers low-stock alert!
 
   await FeedPurchase.create({
@@ -270,8 +263,6 @@ export async function seedDatabase() {
     invoiceNo: "NF-2026-8812",
     feedType: "starter",
     bags: 150,
-    bagWeightKg: 50,
-    totalKg: 7500,
     ratePerBag: 4300,
     totalAmount: 645000,
     paymentStatus: "paid",
@@ -285,8 +276,6 @@ export async function seedDatabase() {
     invoiceNo: "SF-7741",
     feedType: "grower",
     bags: 200,
-    bagWeightKg: 50,
-    totalKg: 10000,
     ratePerBag: 4200,
     totalAmount: 840000,
     paymentStatus: "partial",
@@ -360,7 +349,7 @@ export async function seedDatabase() {
       totalBirdsSold: 4830,
       totalLiveWeightSoldKg: 10850,
       averageLiveWeightSoldKg: 2.246,
-      totalFeedConsumedKg: 16730,
+      totalFeedConsumedBags: 334.6,
       fcr: 1.542,
       totalChickCost: 525000,
       totalFeedCost: 1420000,
@@ -534,7 +523,6 @@ export async function seedDatabase() {
         mortalityCount: dailyMortality,
         culls: dailyCulls,
         feedUsedBags: feedBags,
-        feedUsedKg: dailyFeedKg,
         feedType,
         litterCondition: "normal",
         isLocked: false, // entries are never locked

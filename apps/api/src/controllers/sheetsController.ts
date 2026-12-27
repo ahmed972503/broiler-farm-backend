@@ -546,7 +546,6 @@ export class SheetsController {
         const batchId = idOf(i.batchId);
         const shed = shedById.get(shedId);
         const bags = Number(i.bags) || 0;
-        const bagWeightKg = Number(i.bagWeightKg) || 50;
         const currentBatchId = idOf(shed?.currentBatchId);
         return {
           id: `issue:${idOf(i)}`,
@@ -558,8 +557,6 @@ export class SheetsController {
           batchId: batchId || null,
           batchNumber: batchById.get(batchId)?.batchNumber || null,
           bags: roundTo(bags, 2),
-          bagWeightKg,
-          totalKg: roundTo(Number(i.totalKg) || bags * bagWeightKg, 2),
           feedType: "feed" as const,
           brand: i.brand || "",
           notes: i.notes || "",
@@ -575,9 +572,9 @@ export class SheetsController {
         const raw =
           typeof t.toObject === "function" ? t.toObject() : { ...t };
         const bags = Number(raw.bags) || 0;
-        const bagWeightKg = Number(raw.bagWeightKg) || 50;
+        const { bagWeightKg: _bw, totalKg: _tk, ...rawClean } = raw;
         return {
-          ...raw,
+          ...rawClean,
           id: idOf(raw),
           source: "manual" as const,
           type: "transfer_out" as const,
@@ -586,8 +583,6 @@ export class SheetsController {
           batchId: idOf(raw.batchId) || null,
           batchNumber: raw.batchNumber || null,
           bags: roundTo(bags, 2),
-          bagWeightKg,
-          totalKg: roundTo(Number(raw.totalKg) || bags * bagWeightKg, 2),
           feedType: raw.feedType || "feed",
           readOnly: false,
           isCurrentFlock: false,

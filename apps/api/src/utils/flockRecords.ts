@@ -9,7 +9,6 @@ export {
   recordMortality,
   recordDateKey,
   recordFeedBags,
-  recordFeedKg,
   summarizeFlock,
   summarizeShedFeed,
   feedStockForDate,

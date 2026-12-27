@@ -573,7 +573,6 @@ export function calculateDailyRecordSummary(params: {
   feedTransferredOutBags?: number;
   previousCumulativeFeedBags?: number;
   reportedClosingFeedStockBags?: number;
-  bagWeightKg?: number;
   openingBirds: number;
   mortalityDayShift: number;
   mortalityNightShift: number;
@@ -582,7 +581,6 @@ export function calculateDailyRecordSummary(params: {
   liftedBirds?: number;
 }): {
   feedUsed24hBags: number;
-  feedUsedKg: number;
   cumulativeFeedBags: number;
   expectedClosingFeedStockBags: number;
   closingFeedStockBags: number;
@@ -592,11 +590,9 @@ export function calculateDailyRecordSummary(params: {
   cumulativeMortality: number;
   closingBirds: number;
 } {
-  const bagWeight = params.bagWeightKg || DEFAULT_FEED_BAG_WEIGHT_KG;
   const feedDay = Math.max(0, Number(params.feedUsedDayShiftBags) || 0);
   const feedNight = Math.max(0, Number(params.feedUsedNightShiftBags) || 0);
   const feedUsed24hBags = roundTo(feedDay + feedNight, 2);
-  const feedUsedKg = bagsToKg(feedUsed24hBags, bagWeight);
 
   const prevFeed = Math.max(0, Number(params.previousCumulativeFeedBags) || 0);
   const cumulativeFeedBags = roundTo(prevFeed + feedUsed24hBags, 2);
@@ -651,7 +647,6 @@ export function calculateDailyRecordSummary(params: {
 
   return {
     feedUsed24hBags,
-    feedUsedKg,
     cumulativeFeedBags,
     expectedClosingFeedStockBags,
     closingFeedStockBags,
@@ -754,19 +749,19 @@ export function calculateTrueFCR(
   isBags: boolean = true,
   bagWeightKg: number = DEFAULT_FEED_BAG_WEIGHT_KG,
 ): number {
-  const totalFeedKg = isBags
+  const totalFeedKgInternal = isBags
     ? bagsToKg(totalFeedBagsOrKg, bagWeightKg)
     : Number(totalFeedBagsOrKg) || 0;
 
   if (
-    !totalFeedKg ||
-    totalFeedKg <= 0 ||
+    !totalFeedKgInternal ||
+    totalFeedKgInternal <= 0 ||
     !totalLiveWeightKg ||
     totalLiveWeightKg <= 0
   ) {
     return 0;
   }
-  return roundTo(totalFeedKg / totalLiveWeightKg, 2);
+  return roundTo(totalFeedKgInternal / totalLiveWeightKg, 2);
 }
 
 /**
@@ -1059,13 +1054,12 @@ export function recordFeedBags(r: any): number {
     (Number(r?.feedUsedDayShiftBags) || 0) +
     (Number(r?.feedUsedNightShiftBags) || 0);
   if (shifts > 0) return shifts;
-  return Number(r?.feedUsed24hBags) || Number(r?.feedUsedBags) || 0;
-}
-
-/** One day's feed kg — THE Feed Today value for Dashboard AND
- * Sheds. Stored kg wins; otherwise bags (day+night) x 50. */
-export function recordFeedKg(r: any): number {
-  return Number(r?.feedUsedKg) || recordFeedBags(r) * DEFAULT_FEED_BAG_WEIGHT_KG;
+  const bags = Number(r?.feedUsed24hBags) || Number(r?.feedUsedBags) || 0;
+  if (bags > 0) return bags;
+  // Legacy rows written before bags-only counting may carry only the
+  // old stored kg figure; derive bags internally, never show kg.
+  const legacyKg = Number(r?.feedUsedKg) || 0;
+  return legacyKg > 0 ? legacyKg / DEFAULT_FEED_BAG_WEIGHT_KG : 0;
 }
 
 export interface FlockSummary {
@@ -1073,7 +1067,7 @@ export interface FlockSummary {
   totalMortality: number;
   totalCulls: number;
   totalLifted: number;
-  totalFeedKg: number;
+  totalFeedBags: number;
   liveBirds: number;
 }
 
@@ -1096,7 +1090,7 @@ export function summarizeFlock(
     }
     const score = (x: any) =>
       recordMortality(x) +
-      recordFeedKg(x) +
+      recordFeedBags(x) +
       (Number(x.liftedBirds) || 0);
     const newer =
       String(r.updatedAt || "") >= String(prev.updatedAt || "");
@@ -1116,13 +1110,16 @@ export function summarizeFlock(
   // Sale lifting never writes daily liftedBirds; max() unifies both
   // sources without double-counting when both record same lifting.
   const totalLifted = Math.max(dailyLifted, Number(w.salesLiftedBirds) || 0);
-  const totalFeedKg = rows.reduce((s, r) => s + recordFeedKg(r), 0);
+  const totalFeedBags = roundTo(
+    rows.reduce((s, r) => s + recordFeedBags(r), 0),
+    2,
+  );
   return {
     records: rows,
     totalMortality,
     totalCulls,
     totalLifted,
-    totalFeedKg,
+    totalFeedBags,
     liveBirds: calculateBirdsRemaining(
       Number(w.chicksPlaced) || 0,
       totalMortality,
@@ -1180,15 +1177,11 @@ export function summarizeSales(sales: any[] = []) {
   };
 }
 
-/** THE feed stock: one single stock, bags + kg across stock rows. */
+/** THE feed stock: one single stock, counted in bags only. */
 export function summarizeFeedStock(stocks: any[] = []) {
   return {
     currentBags: roundTo(
       (stocks || []).reduce((s, st) => s + (Number(st?.currentBags) || 0), 0),
-      2,
-    ),
-    currentKg: roundTo(
-      (stocks || []).reduce((s, st) => s + (Number(st?.currentKg) || 0), 0),
       2,
     ),
   };
@@ -1334,7 +1327,6 @@ export function summarizeFeedReconciliation(
     manualTransferOutBags?: number;
   } = {},
 ) {
-  const KG_PER_BAG = 50;
   const byShed = (scopes || []).map((scope) => {
     const summary = summarizeShedFeed(issues || [], records || [], {
       batchId: scope.batchId,
@@ -1350,15 +1342,12 @@ export function summarizeFeedReconciliation(
       batchNumber: scope.batchNumber || null,
       openingBags: summary.openingBags,
       issuedBags: summary.issuedBags,
-      issuedKg: roundTo(summary.issuedBags * KG_PER_BAG, 2),
       receivedBags: summary.inboundBags,
       workerReceivedBags: summary.receivedBags,
       consumedBags: summary.usedBags,
       usedBags: summary.usedBags,
-      consumedKg: roundTo(summary.usedBags * KG_PER_BAG, 2),
       transferredOutBags: summary.transferredOutBags,
       remainingBags: summary.remainingBags,
-      remainingKg: roundTo(summary.remainingBags * KG_PER_BAG, 2),
     };
   });
   const sum = (key: string) =>
@@ -1389,12 +1378,9 @@ export function summarizeFeedReconciliation(
   return {
     byShed,
     totalIssuedBags: sum("issuedBags"),
-    totalIssuedKg: sum("issuedKg"),
     totalConsumedBags: sum("consumedBags"),
-    totalConsumedKg: sum("consumedKg"),
     totalTransferredOutBags: sum("transferredOutBags"),
     remainingInShedsBags,
-    remainingInShedsKg: sum("remainingKg"),
     purchasedBags,
     allTimeIssuedBags,
     manualTransferOutBags,

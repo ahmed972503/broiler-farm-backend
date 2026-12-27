@@ -131,7 +131,6 @@ export const DEFAULT_FARM_SETTINGS: FarmSettings = {
   ownerName: "Muhammad Ahmed",
   phone: "0300-1234567",
   totalSheds: 5,
-  defaultFeedBagWeightKg: DEFAULT_FEED_BAG_WEIGHT_KG,
   currency: "PKR",
   defaultLanguage: "ur",
   batchScope: "per_shed",

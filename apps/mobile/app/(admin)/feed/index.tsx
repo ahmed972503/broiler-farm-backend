@@ -138,7 +138,6 @@ export default function FeedManagementScreen() {
           stockRes.data.map((s: any) => ({
             ...s,
             currentBags: Number(s.currentBags) || 0,
-            currentKg: Number(s.currentKg) || 0,
             reorderThresholdBags: Number(s.reorderThresholdBags) || 20,
           })),
         );
@@ -207,11 +206,10 @@ export default function FeedManagementScreen() {
               ? {
                   ...st,
                   currentBags: (Number(st.currentBags) || 0) + bags,
-                  currentKg: (Number(st.currentKg) || 0) + bags * 50,
                 }
               : st,
           )
-        : [{ feedType: "feed", currentBags: bags, currentKg: bags * 50 }],
+        : [{ feedType: "feed", currentBags: bags }],
     );
     setPurchases((prev) => [
       {
@@ -270,7 +268,6 @@ export default function FeedManagementScreen() {
                 ? {
                     ...st,
                     currentBags: Number(res.stock.currentBags) || 0,
-                    currentKg: Number(res.stock.currentKg) || 0,
                   }
                 : st,
             ),
@@ -461,10 +458,6 @@ export default function FeedManagementScreen() {
                 0,
                 (Number(st.currentBags) || 0) - requestedBags,
               ),
-              currentKg: Math.max(
-                0,
-                (Number(st.currentKg) || 0) - requestedBags * 50,
-              ),
             }
           : st,
       ),
@@ -510,7 +503,6 @@ export default function FeedManagementScreen() {
                 ? {
                     ...st,
                     currentBags: Number(res.stock.currentBags) || 0,
-                    currentKg: Number(res.stock.currentKg) || 0,
                   }
                 : st,
             ),
@@ -961,7 +953,7 @@ export default function FeedManagementScreen() {
                 <StatCard
                   title="FEED"
                   value={`${bags} ${tx("bags", "borian")}`}
-                  subtitle={`= ${(Number(s.currentKg) || bags * 50).toLocaleString()} kg live stock`}
+                  subtitle={`${tx("Threshold", "Had")}: ${threshold} ${tx("bags", "borian")}`}
                   badgeLabel={
                     isLow
                       ? tx("LOW STOCK", "STOCK KAM")
@@ -1176,9 +1168,6 @@ export default function FeedManagementScreen() {
                   <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Dispatched Bags", "Bheji Gayi Borian")}
                   </Text>
-                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "right", paddingRight: 6 }]}>
-                    {tx("Total Weight", "Kul Wazan")}
-                  </Text>
                   <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Status", "Halat")}
                   </Text>
@@ -1220,12 +1209,6 @@ export default function FeedManagementScreen() {
                       <View style={{ flex: 1.1, alignItems: "center", justifyContent: "center" }}>
                         <Text style={{ fontSize: 14, fontWeight: "800", color: colors.secondary, textAlign: "center" }}>
                           {i.bags} {tx("bags", "borian")}
-                        </Text>
-                      </View>
-
-                      <View style={{ flex: 1.1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 }}>
-                        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text, textAlign: "right" }}>
-                          {Number(i.totalKg || i.bags * 50).toLocaleString()} kg
                         </Text>
                       </View>
 

@@ -496,7 +496,7 @@ export default function ReportsScreen() {
         ["Total Flock Expenses", `Rs. ${fmtNum(m.totalBatchCost)}`],
         ["TRUE FCR", fmtRatio(m.fcr)],
         ["Mortality (Birds)", fmtNum(m.totalMortality)],
-        ["Feed Consumed", `${fmtNum(m.totalFeedKg)} kg`],
+        ["Feed Consumed", `${fmtNum(m.totalFeedBags)} bags`],
         ["Sales Revenue", `Rs. ${fmtNum(m.totalSalesRevenue)}`],
         ["Net Profit", `Rs. ${fmtNum(m.netProfit)}`],
         ["Birds Remaining", fmtNum(m.birdsRemaining)],
@@ -529,7 +529,7 @@ export default function ReportsScreen() {
       });
     } else if (selectedReportType === "sheds") {
       title = "Shed Comparison";
-      headers = ["Shed", "Batch", "Placed", "Live", "Mortality", "Sold", "Feed (kg)", "Age (Days)"];
+      headers = ["Shed", "Batch", "Placed", "Live", "Mortality", "Sold", "Feed (bags)", "Age (Days)"];
       rows = reportRows(pdfData, ["sheds", "comparison", "data"]).map(
         (sh: any) => [
           String(sh.shedName || sh.name || sh.shed?.name || "-"),
@@ -538,7 +538,7 @@ export default function ReportsScreen() {
           fmtNum(sh.birdsRemaining ?? sh.liveBirds ?? sh.remaining),
           fmtNum(sh.cumulativeMortality ?? sh.totalMortality ?? sh.mortality),
           `${fmtNum(sh.totalBirdsSold ?? sh.birdsSold ?? 0)}${sh.salesExceedPlaced ? " (exceeds placed!)" : ""}`,
-          fmtNum(sh.feedConsumedKg ?? sh.feedKg),
+          fmtNum(sh.feedConsumedBags),
           fmtNum(sh.ageInDays ?? sh.ageDays),
         ],
       );
@@ -551,10 +551,10 @@ export default function ReportsScreen() {
           : null;
       rows = feed
         ? [
-            ["Purchased", `${fmtNum(feed.totalPurchasedKg)} kg`],
+            ["Purchased", `${fmtNum(feed.totalPurchasedBags)} bags`],
             ["Purchase Cost", `Rs. ${fmtNum(feed.totalPurchasedAmount)}`],
-            ["Issued to Sheds", `${fmtNum(feed.totalIssuedKg)} kg`],
-            ["Consumed", `${fmtNum(feed.totalConsumedKg)} kg`],
+            ["Issued to Sheds", `${fmtNum(feed.totalIssuedBags)} bags`],
+            ["Consumed", `${fmtNum(feed.totalConsumedBags)} bags`],
           ]
         : [];
     } else if (selectedReportType === "sales") {
@@ -1060,7 +1060,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
               }}
             >
               • <Text style={{ fontWeight: "700" }}>TRUE FCR:</Text> total feed
-              (kg) / total live weight (kg). Lower is better (target ~1.45 -
+              / total live weight (kg). Lower is better (target ~1.45 -
               1.55).
             </Text>
             <Text style={{ fontSize: 11, color: colors.textSecondary }}>
@@ -1790,7 +1790,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             </View>
             <View style={styles.cell}>
               <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>
-                {fmtNum(reportData.metrics.totalFeedKg)} kg
+                {fmtNum(reportData.metrics.totalFeedBags)} bags
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
                 Feed Consumed
@@ -1875,7 +1875,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                 {Number(s.cumulativeMortality ?? s.totalMortality ?? 0)} ·
                 Sold: {Number(s.totalBirdsSold ?? s.birdsSold ?? 0).toLocaleString()}
                 {s.salesExceedPlaced ? " (sales exceed placed!)" : ""} · Feed:{" "}
-                {Number(s.feedConsumedKg || 0).toLocaleString()} kg · Age Day{" "}
+                {Number(s.feedConsumedBags || 0).toLocaleString()} bags · Age Day{" "}
                 {s.ageInDays || "—"}
               </Text>
             </View>
@@ -1892,7 +1892,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
           <View style={styles.summaryGrid}>
             <View style={styles.cell}>
               <Text style={{ fontWeight: "800", color: colors.text }}>
-                {Number(feedReportData.totalPurchasedKg || 0).toLocaleString()} kg
+                {Number(feedReportData.totalPurchasedBags || 0).toLocaleString()} bags
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>Purchased</Text>
             </View>
@@ -1904,13 +1904,13 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             </View>
             <View style={styles.cell}>
               <Text style={{ fontWeight: "800", color: colors.text }}>
-                {Number(feedReportData.totalIssuedKg || 0).toLocaleString()} kg
+                {Number(feedReportData.totalIssuedBags || 0).toLocaleString()} bags
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>Issued to Sheds</Text>
             </View>
             <View style={styles.cell}>
               <Text style={{ fontWeight: "800", color: colors.text }}>
-                {Number(feedReportData.totalConsumedKg || 0).toLocaleString()} kg
+                {Number(feedReportData.totalConsumedBags || 0).toLocaleString()} bags
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 10 }}>Consumed</Text>
             </View>

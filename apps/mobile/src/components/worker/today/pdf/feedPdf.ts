@@ -23,7 +23,7 @@ export function exportFeedPdfHtml(
         <td style="color:#2563eb;">${f.feedDay}</td>
         <td style="color:#2563eb;">${f.feedNight}</td>
         <td style="color:#dc2626; font-weight:bold;">${f.usedBags}</td>
-        <td style="color:#059669; font-weight:bold;">${f.remainingBags} Bags (${f.remainingBags * 50} kg)</td>
+        <td style="color:#059669; font-weight:bold;">${f.remainingBags} Bags</td>
         <td style="font-size:10px; color:#475569;">${f.remarks || f.receivedBrand || "-"}</td>
       </tr>`
     )
@@ -89,8 +89,8 @@ export function exportFeedPdfHtml(
               <td style="color:#059669;">${feedLog.reduce((acc, f) => acc + f.receivedBags, 0)} Bags In</td>
               <td style="color:#2563eb;">${totalFeedDayAll} Bags</td>
               <td style="color:#2563eb;">${totalFeedNightAll} Bags</td>
-              <td style="color:#dc2626;">${totalFeed24hAll} Bags (${totalFeed24hAll * 50} kg)</td>
-              <td style="color:#059669;">${currentFeedStock} Bags (${currentFeedStock * 50} kg)</td>
+              <td style="color:#dc2626;">${totalFeed24hAll} Bags</td>
+              <td style="color:#059669;">${currentFeedStock} Bags</td>
               <td>-</td>
             </tr>
           </tfoot>

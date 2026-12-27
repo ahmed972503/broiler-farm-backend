@@ -14,7 +14,6 @@ import {
   vaccinationDueDate,
   recordDateKey,
   recordFeedBags,
-  recordFeedKg,
   summarizeBuyers,
   calculateFlockPnLCost,
   calculateMedicineSheetStock,
@@ -101,13 +100,13 @@ describe("guardrails: one formula, one source", () => {
     expect(s).toEqual({ revenue: 1500, cashReceived: 900, receivables: 600 });
   });
 
-  it("feed is one single stock", () => {
-    expect(
-      summarizeFeedStock([
-        { currentBags: 10, currentKg: 500 },
-        { currentBags: 5, currentKg: 250 },
-      ]),
-    ).toEqual({ currentBags: 15, currentKg: 750 });
+  it("feed is one single stock, bags only (no kg anywhere)", () => {
+    const stock = summarizeFeedStock([
+      { currentBags: 10, currentKg: 500 },
+      { currentBags: 5, currentKg: 250 },
+    ]);
+    expect(stock).toEqual({ currentBags: 15 });
+    expect(Object.keys(stock).some((k) => /kg/i.test(k))).toBe(false);
   });
 
   it("shed feed: issued 20, used 0 => remaining 20 everywhere", () => {
@@ -247,14 +246,17 @@ describe("guardrails: one formula, one source", () => {
     );
   });
 
-  it("feed today: day+night bags x50 = 200kg on Dashboard and Sheds", () => {
-    // Shed 2/3 2026-12-26: 2 day + 2 night bags, no stored kg.
+  it("feed today: day+night = 4 bags on Dashboard and Sheds, bags only", () => {
+    // Shed 2/3 2026-12-26: 2 day + 2 night bags.
     const row = { date: "26-Dec-2026", feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2, feedUsedBags: 4, feedUsedKg: 0 };
     expect(recordDateKey(row.date)).toBe("2026-12-26");
     expect(recordFeedBags(row)).toBe(4);
-    expect(recordFeedKg(row)).toBe(200);
-    expect(recordFeedKg({ feedUsed24hBags: 4 })).toBe(200);
-    expect(recordFeedKg({ feedUsedKg: 200, feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2 })).toBe(200);
+    expect(recordFeedBags({ feedUsed24hBags: 4 })).toBe(4);
+    // Legacy kg-only row derives bags internally, never shows kg.
+    expect(recordFeedBags({ feedUsedKg: 200 })).toBe(4);
+    expect(
+      recordFeedBags({ feedUsedKg: 200, feedUsedDayShiftBags: 2, feedUsedNightShiftBags: 2 }),
+    ).toBe(4);
   });
 
   it("live COBB-02 shape: Dec20 old row out, Dec25 stale-opening row in, mort 0 live 5000", () => {
@@ -277,7 +279,7 @@ describe("guardrails: one formula, one source", () => {
     const shed4 = summarizeFlock(rows, { batchId: "b4", shedId: "shed-4", placementDate: "2026-12-25", chicksPlaced: 0, todayStr: "2026-12-26" });
     expect(shed4.totalMortality).toBe(0);
     expect(shed4.liveBirds).toBe(0);
-    expect(shed4.totalFeedKg).toBe(0);
+    expect(shed4.totalFeedBags).toBe(0);
     const shed1 = summarizeFlock(rows, { batchId: "b1", shedId: "shed-1", placementDate: "2026-12-20", chicksPlaced: 5000, todayStr: "2026-12-26" });
     expect(shed1.totalMortality).toBe(20);
     expect(shed1.liveBirds).toBe(4980);
@@ -548,6 +550,21 @@ describe("guardrails: sheets + sales surfaces agree (2026-12-26)", () => {
     expect(recon.byShed.map((r) => r.remainingBags)).toEqual([20, 6, 16, 0, 0]);
     expect(recon.allTimeIssuedBags).toBe(200);
     expect(recon.warehouseBalanceBags).toBe(400);
+    // Feed Usage shape (2026-12-27): purchased 600 bags, issued
+    // all-time 200 bags, consumed 8 bags — and no kg key anywhere
+    // in the reconciliation payload.
+    expect(recon.purchasedBags).toBe(600);
+    const kgKeys: string[] = [];
+    const walk = (v: any) => {
+      if (Array.isArray(v)) return v.forEach(walk);
+      if (v && typeof v === "object")
+        for (const [k, val] of Object.entries(v)) {
+          if (/kg/i.test(k)) kgKeys.push(k);
+          walk(val);
+        }
+    };
+    walk(recon);
+    expect(kgKeys).toEqual([]);
   });
 });
 

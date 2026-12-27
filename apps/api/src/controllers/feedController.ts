@@ -11,7 +11,6 @@ import {
 } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import {
-  bagsToKg,
   roundTo,
   calculateFeedPartyLedger,
   summarizeFeedPurchase,
@@ -21,10 +20,19 @@ import {
   farmTodayStr,
 } from "@broiler/shared";
 
+/** Feed is counted in bags only (owner rule 2026-12-27): legacy
+ * stored kg fields never leave the API. */
+function stripFeedKg<T extends Record<string, any>>(doc: T): T {
+  const raw: any = doc?.toObject ? doc.toObject() : { ...(doc || {}) };
+  delete raw.bagWeightKg;
+  delete raw.totalKg;
+  delete raw.currentKg;
+  return raw;
+}
+
 /** One serializer: Paid/Balance/status always from shared formula. */
 function serializePurchase(purchase: any) {
-  const raw =
-    purchase?.toObject ? purchase.toObject() : { ...(purchase || {}) };
+  const raw = stripFeedKg(purchase || {});
   const s = summarizeFeedPurchase(raw);
   return {
     ...raw,
@@ -47,16 +55,13 @@ export class FeedController {
       const stocks = await FeedStock.find();
       // Single feed stock: aggregate any legacy starter/grower/finisher rows.
       const totalBags = stocks.reduce((sum, st) => sum + (Number(st.currentBags) || 0), 0);
-      const totalKg = stocks.reduce((sum, st) => sum + (Number(st.currentKg) || 0), 0);
       res.json({
         success: true,
         data: [
           {
             feedType: "feed",
             currentBags: totalBags,
-            currentKg: totalKg,
             reorderThresholdBags: stocks[0]?.reorderThresholdBags ?? 20,
-            bagWeightKg: stocks[0]?.bagWeightKg ?? 50,
           },
         ],
       });
@@ -72,13 +77,11 @@ export class FeedController {
         date,
         invoiceNo,
         bags,
-        bagWeightKg = 50,
         ratePerBag,
         amountPaid = 0,
         notes,
       } = req.body;
       const feedType = "feed";
-      const totalKg = bagsToKg(bags, bagWeightKg);
       const totalAmount = roundTo(bags * ratePerBag, 2);
       // Status/Paid/Balance derive from amounts (shared formula), so a
       // mismatched client paymentStatus can never store PARTIAL on a
@@ -92,8 +95,6 @@ export class FeedController {
         invoiceNo,
         feedType,
         bags,
-        bagWeightKg,
-        totalKg,
         ratePerBag,
         totalAmount,
         paymentStatus: summary.paymentStatus,
@@ -121,8 +122,8 @@ export class FeedController {
       const updatedStock = await FeedStock.findOneAndUpdate(
         { feedType },
         {
-          $inc: { currentBags: bags, currentKg: totalKg },
-          $set: { bagWeightKg, lastUpdated: new Date() },
+          $inc: { currentBags: bags },
+          $set: { lastUpdated: new Date() },
         },
         { upsert: true, new: true },
       );
@@ -162,7 +163,6 @@ export class FeedController {
           ? {
               feedType,
               currentBags: Number(updatedStock.currentBags) || 0,
-              currentKg: Number(updatedStock.currentKg) || 0,
             }
           : undefined,
       });
@@ -178,7 +178,6 @@ export class FeedController {
         shedId,
         batchId,
         bags,
-        bagWeightKg = 50,
         issuedTo,
         notes,
       } = req.body;
@@ -207,7 +206,6 @@ export class FeedController {
         return;
       }
 
-      const totalKg = bagsToKg(bags, bagWeightKg);
 
       const issue = await FeedIssue.create({
         date,
@@ -215,8 +213,6 @@ export class FeedController {
         batchId,
         feedType,
         bags,
-        bagWeightKg,
-        totalKg,
         issuedTo,
         issuedBy: req.user!._id,
         notes,
@@ -226,7 +222,7 @@ export class FeedController {
       const updatedStock = await FeedStock.findOneAndUpdate(
         { feedType },
         {
-          $inc: { currentBags: -bags, currentKg: -totalKg },
+          $inc: { currentBags: -bags },
           $set: { lastUpdated: new Date() },
         },
         { new: true },
@@ -246,12 +242,11 @@ export class FeedController {
 
       res.status(201).json({
         success: true,
-        data: issue,
+        data: stripFeedKg(issue),
         stock: updatedStock
           ? {
               feedType,
               currentBags: Number(updatedStock.currentBags) || 0,
-              currentKg: Number(updatedStock.currentKg) || 0,
             }
           : undefined,
       });
@@ -377,18 +372,14 @@ export class FeedController {
           ...(batchId ? { batchId } : {}),
           asOf,
           totalIssuedBags: recon.totalIssuedBags,
-          totalIssuedKg: recon.totalIssuedKg,
           totalConsumedBags: recon.totalConsumedBags,
-          totalConsumedKg: recon.totalConsumedKg,
           totalTransferredOutBags: recon.totalTransferredOutBags,
           remainingInShedsBags: recon.remainingInShedsBags,
-          remainingInShedsKg: recon.remainingInShedsKg,
           purchasedBags: recon.purchasedBags,
           allTimeIssuedBags: recon.allTimeIssuedBags,
           manualTransferOutBags: recon.manualTransferOutBags,
           warehouseBalanceBags: recon.warehouseBalanceBags,
           discrepancyBags: recon.remainingInShedsBags,
-          discrepancyKg: recon.remainingInShedsKg,
           status: "balanced",
           byShed: recon.byShed,
         },
@@ -406,7 +397,6 @@ export class FeedController {
         type,
         brand,
         bags,
-        bagWeightKg = 50,
         notes,
       } = req.body;
 
@@ -458,7 +448,6 @@ export class FeedController {
         brand,
         feedType,
         bags,
-        bagWeightKg,
         notes,
         recordedBy: req.user!._id,
       });
@@ -466,12 +455,11 @@ export class FeedController {
       // Stock adjustment: transfer_in adds bags, transfer_out removes bags
       const multiplier = type === "transfer_in" ? 1 : -1;
       const bagsDelta = bags * multiplier;
-      const kgDelta = bagsDelta * bagWeightKg;
 
       await FeedStock.findOneAndUpdate(
         { feedType },
         {
-          $inc: { currentBags: bagsDelta, currentKg: kgDelta },
+          $inc: { currentBags: bagsDelta },
           $set: { lastUpdated: new Date() },
         },
         { upsert: true, new: true },
@@ -490,7 +478,7 @@ export class FeedController {
           console.error("Alert sweep error", e);
       });
 
-      res.status(201).json({ success: true, data: transfer });
+      res.status(201).json({ success: true, data: stripFeedKg(transfer) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -511,7 +499,7 @@ export class FeedController {
         .populate("recordedBy", "name username")
         .sort({ date: -1 });
 
-      res.json({ success: true, data: transfers });
+      res.json({ success: true, data: transfers.map((t: any) => stripFeedKg(t)) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -638,7 +626,7 @@ export class FeedController {
         .populate("shedId", "name shedNumber")
         .populate("batchId", "batchNumber")
         .sort({ date: -1 });
-      res.json({ success: true, data: issues });
+      res.json({ success: true, data: issues.map((i: any) => stripFeedKg(i)) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

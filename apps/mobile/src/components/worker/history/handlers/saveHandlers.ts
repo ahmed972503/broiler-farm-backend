@@ -95,7 +95,6 @@ export function useSaveHandlers({
         feedType: "feed",
         brand: "Star Feed",
         bags: numBags,
-        bagWeightKg: 50,
         date: new Date().toISOString().split("T")[0],
         notes:
           feedState.transRemarks.trim() ||

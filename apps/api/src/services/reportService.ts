@@ -185,15 +185,16 @@ export function normalizeFlockRecords(
 }
 
 /** One day's feed in bags, whatever fields the row was saved with. */
-export function recordFeedBags(r: any, bagWeightKg = 50): number {
+export function recordFeedBags(r: any): number {
   const direct =
     Number(r?.feedUsed24hBags) ||
     Number(r?.feedUsedBags) ||
     (Number(r?.feedUsedDayShiftBags) || 0) +
       (Number(r?.feedUsedNightShiftBags) || 0);
   if (direct > 0) return direct;
-  const kg = Number(r?.feedUsedKg) || 0;
-  return kg > 0 && bagWeightKg > 0 ? kg / bagWeightKg : 0;
+  // Legacy kg-only rows: derive bags internally, never show kg.
+  const legacyKg = Number(r?.feedUsedKg) || 0;
+  return legacyKg > 0 ? legacyKg / 50 : 0;
 }
 
 interface FlockReportContext {
@@ -443,10 +444,8 @@ export class ReportService {
       dailyRecords.reduce((s, r) => s + recordFeedBags(r), 0),
       2,
     );
-    const totalFeedKg =
-      flockSummary.totalFeedKg > 0
-        ? flockSummary.totalFeedKg
-        : roundTo(totalFeedBags * 50, 2);
+    // FCR internal math only; feed counted/shown in bags.
+    const totalFeedKgInternal = roundTo(totalFeedBags * 50, 2);
     const totalLiveWeightSoldKg = sales.reduce(
       (sum, s) => sum + (Number(s.totalLiveWeightKg) || 0),
       0,
@@ -525,7 +524,7 @@ export class ReportService {
     );
     // One FCR definition everywhere: fcr === trueFcr (feed kg / live
     // kg); farmMethodFcr is the separate legacy kg-per-bag metric.
-    const trueFcr = calculateTrueFCR(totalFeedKg, totalLiveWeightSoldKg, false);
+    const trueFcr = calculateTrueFCR(totalFeedKgInternal, totalLiveWeightSoldKg, false);
     const farmMethodFcr = calculateFarmMethodMetric(
       totalLiveWeightSoldKg,
       totalFeedBags,
@@ -549,14 +548,24 @@ export class ReportService {
         initialCost: chickCost,
         status: batch.status,
         closedAt: batch.closedAt,
-        closeSummary: batch.closeSummary || null,
+        closeSummary: batch.closeSummary
+          ? (() => {
+              const { totalFeedConsumedKg: _legacyKg, ...rest } =
+                batch.closeSummary as any;
+              return {
+                ...rest,
+                totalFeedConsumedBags:
+                  rest.totalFeedConsumedBags ??
+                  (_legacyKg ? roundTo(_legacyKg / 50, 2) : undefined),
+              };
+            })()
+          : null,
       },
       metrics: {
         birdsRemaining,
         totalMortality,
         mortalityRate,
         totalCulls,
-        totalFeedKg: roundTo(totalFeedKg, 2),
         totalFeedBags,
         totalBirdsSold,
         totalLiveWeightSoldKg: roundTo(totalLiveWeightSoldKg, 2),
@@ -662,10 +671,10 @@ export class ReportService {
         salesExceedPlaced:
           Math.max(ctx.totalBirdsSold, ctx.summary.totalLifted) >
           Math.max(0, placed - mortality),
-        feedConsumedKg: roundTo(ctx.summary.totalFeedKg, 1),
+        feedConsumedBags: roundTo(ctx.summary.totalFeedBags, 2),
         latestAvgWeightGrams,
         estimatedFcr: calculateFCR(
-          ctx.summary.totalFeedKg,
+          ctx.summary.totalFeedBags * 50,
           (remaining * latestAvgWeightGrams) / 1000,
         ),
       };
@@ -697,25 +706,41 @@ export class ReportService {
       DailyRecord.find(dateQuery),
     ]);
 
-    const totalPurchasedKg = purchases.reduce((sum, p) => sum + p.totalKg, 0);
+    const totalPurchasedBags = purchases.reduce(
+      (sum, p) => sum + (Number(p.bags) || 0),
+      0,
+    );
     const totalPurchasedAmount = purchases.reduce(
       (sum, p) => sum + p.totalAmount,
       0,
     );
-    const totalIssuedKg = issues.reduce((sum, i) => sum + i.totalKg, 0);
-    const totalConsumedKg = consumedRecords.reduce(
-      (sum, r) => sum + r.feedUsedKg,
+    const totalIssuedBags = issues.reduce(
+      (sum, i) => sum + (Number(i.bags) || 0),
       0,
     );
+    const totalConsumedBags = consumedRecords.reduce(
+      (sum, r) => sum + recordFeedBags(r),
+      0,
+    );
+    const stripFeedKg = (doc: any) => {
+      const raw =
+        typeof doc?.toObject === "function" ? doc.toObject() : { ...doc };
+      delete raw.bagWeightKg;
+      delete raw.totalKg;
+      return raw;
+    };
 
     return {
-      totalPurchasedKg: roundTo(totalPurchasedKg, 1),
+      totalPurchasedBags: roundTo(totalPurchasedBags, 2),
       totalPurchasedAmount: roundTo(totalPurchasedAmount, 2),
-      totalIssuedKg: roundTo(totalIssuedKg, 1),
-      totalConsumedKg: roundTo(totalConsumedKg, 1),
-      reconciliationDifferenceKg: roundTo(totalIssuedKg - totalConsumedKg, 1),
-      purchases,
-      issues,
+      totalIssuedBags: roundTo(totalIssuedBags, 2),
+      totalConsumedBags: roundTo(totalConsumedBags, 2),
+      reconciliationDifferenceBags: roundTo(
+        totalIssuedBags - totalConsumedBags,
+        2,
+      ),
+      purchases: purchases.map(stripFeedKg),
+      issues: issues.map(stripFeedKg),
     };
   }
 
@@ -874,7 +899,7 @@ export class ReportService {
         ageInDays: 1,
       }),
     ]);
-    const bagWeightKg = settings?.defaultFeedBagWeightKg || 50.0;
+    const bagWeightKg = 50.0; // internal FCR conversion only
     const dailyRecords = ctx.records;
     const weightRecords = strictBatchRows(
       weightRaw as any[],
@@ -898,7 +923,7 @@ export class ReportService {
       const endAge = w * 7;
       const recordsUpToWeek = dailyRecords.filter((r) => dayOf(r) <= endAge);
       const currentCumFeed = recordsUpToWeek.reduce(
-        (sum, r) => sum + recordFeedBags(r, bagWeightKg),
+        (sum, r) => sum + recordFeedBags(r),
         0,
       );
       const currentCumMort = recordsUpToWeek.reduce(
@@ -1310,7 +1335,7 @@ export class ReportService {
     </tbody>
   </table>
   <p style="margin-top:20px; font-size:11px; color:#555;">
-    * Note: <strong>TRUE FCR</strong> = total feed (kg) / total live weight (kg). <em>Farm method</em> = total live weight (kg) / total feed (bags).
+    * Note: <strong>TRUE FCR</strong> = total feed / total live weight (kg). <em>Farm method</em> = total live weight (kg) / total feed (bags).
   </p>
 </body>
 </html>`;
@@ -1328,14 +1353,14 @@ export class ReportService {
       "Cumulative mortality": r.cumulativeMortality,
       "Mortality %": r.mortalityPercent,
       "Birds sold": r.totalBirdsSold,
-      "Feed consumed (kg)": r.feedConsumedKg,
+      "Feed consumed (bags)": r.feedConsumedBags,
       "Latest avg weight (g)": r.latestAvgWeightGrams,
       "Estimated FCR": r.estimatedFcr,
     }));
     return this.convertToCSV(rows, [
       "Shed", "Shed number", "Flock", "Age (days)", "Chicks placed",
       "Birds remaining", "Cumulative mortality", "Mortality %",
-      "Birds sold", "Feed consumed (kg)", "Latest avg weight (g)",
+      "Birds sold", "Feed consumed (bags)", "Latest avg weight (g)",
       "Estimated FCR",
     ]);
   }
@@ -1371,8 +1396,6 @@ export class ReportService {
         "Supplier / Shed": p.supplier || "",
         "Feed type": p.feedType || "",
         Bags: num(p.bags),
-        "Bag weight (kg)": num(p.bagWeightKg),
-        "Total (kg)": num(p.totalKg),
         "Rate per bag": num(p.ratePerBag),
         "Total amount": num(p.totalAmount),
         "Payment status": p.paymentStatus || "",
@@ -1387,8 +1410,6 @@ export class ReportService {
           (i.shedId as any)?.name || idOf(i.shedId) || "",
         "Feed type": i.feedType || "",
         Bags: num(i.bags),
-        "Bag weight (kg)": num(i.bagWeightKg),
-        "Total (kg)": num(i.totalKg),
         "Rate per bag": "",
         "Total amount": "",
         "Payment status": "",
@@ -1399,7 +1420,7 @@ export class ReportService {
     ].sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
     return this.convertToCSV(rows, [
       "Date", "Type", "Supplier / Shed", "Feed type", "Bags",
-      "Bag weight (kg)", "Total (kg)", "Rate per bag", "Total amount",
+      "Rate per bag", "Total amount",
       "Payment status", "Amount paid", "Balance", "Notes",
     ]);
   }

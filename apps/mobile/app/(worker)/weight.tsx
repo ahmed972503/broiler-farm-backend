@@ -1043,7 +1043,7 @@ export default function WorkerWeightScreen() {
                         {week.fcrFarmMethod}
                       </Text>
                       <Text style={{ fontSize: 9, color: mode === "dark" ? "#FCD34D" : "#B45309" }}>
-                        {tx("Total kg ÷ Bags", "Kul kg ÷ Borian")}
+                        {tx("Live weight ÷ Bags", "Zinda wazan ÷ Borian")}
                       </Text>
                     </View>
 
@@ -1055,7 +1055,7 @@ export default function WorkerWeightScreen() {
                         {week.trueFcr}
                       </Text>
                       <Text style={{ fontSize: 9, color: mode === "dark" ? "#A7F3D0" : "#047857" }}>
-                        {tx("Feed kg ÷ Live kg", "Feed kg ÷ Zinda kg")}
+                        {tx("Feed ÷ Live weight", "Feed ÷ Zinda wazan")}
                       </Text>
                     </View>
                   </View>

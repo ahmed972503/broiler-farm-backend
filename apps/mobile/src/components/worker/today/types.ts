@@ -111,7 +111,6 @@ export interface FeedBrandItem {
   id: string;
   name: string;
   category?: string;
-  bagWeightKg?: number;
 }
 
 // -------------------------------------------------------------------------

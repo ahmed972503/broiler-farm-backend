@@ -46,7 +46,7 @@ export interface BatchCloseSummary {
   totalBirdsSold: number;
   totalLiveWeightSoldKg: number;
   averageLiveWeightSoldKg: number;
-  totalFeedConsumedKg: number;
+  totalFeedConsumedBags: number;
   fcr: number;
   totalChickCost: number;
   totalFeedCost: number;
@@ -97,7 +97,6 @@ export interface DailyRecord {
   feedUsedNightShiftBags: number;
   feedUsed24hBags: number; // 24h feed total (Day + Night)
   feedUsedBags: number; // Backward compatibility alias
-  feedUsedKg: number; // feedUsed24hBags * bagWeightKg
   feedReceivedBags: number; // Feed bags received today
   feedTransferredOutBags: number; // Feed bags lent / transferred out today
   cumulativeFeedBags: number; // Running cumulative feed in bags
@@ -255,7 +254,6 @@ export interface FeedTransfer {
   brand: string; // Star Feed, Chenab Feed, etc.
   feedType: FeedType;
   bags: number;
-  bagWeightKg: number;
   notes?: string;
   recordedBy: string;
   clientUpdatedAt?: string;
@@ -288,8 +286,6 @@ export interface FeedPurchase {
   invoiceNo?: string;
   feedType: FeedType;
   bags: number;
-  bagWeightKg: number;
-  totalKg: number;
   ratePerBag: number;
   totalAmount: number;
   paymentStatus: PaymentStatus;
@@ -312,8 +308,6 @@ export interface FeedIssue {
   batchId: string;
   feedType: FeedType;
   bags: number;
-  bagWeightKg: number;
-  totalKg: number;
   issuedTo?: string;
   issuedBy: string;
   notes?: string;
@@ -325,9 +319,7 @@ export interface FeedIssue {
 export interface FeedStockItem {
   feedType: FeedType;
   currentBags: number;
-  currentKg: number;
   reorderThresholdBags: number;
-  bagWeightKg: number;
   lastUpdated: string;
 }
 
@@ -574,7 +566,6 @@ export interface FarmSettings {
   ownerName: string;
   phone: string;
   totalSheds: number;
-  defaultFeedBagWeightKg: number;
   currency: string;
   defaultLanguage: "en" | "ur";
   batchScope: "per_shed" | "multi_shed";
@@ -649,7 +640,7 @@ export interface ShedDashboardCard {
     birdsRemaining: number;
     cumulativeMortality: number;
     mortalityPercent: number;
-    feedConsumedTodayKg: number;
+    feedConsumedTodayBags: number;
     latestAvgWeightGrams?: number;
     fcrEstimate?: number;
     lastEntryTime?: string;

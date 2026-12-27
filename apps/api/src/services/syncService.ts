@@ -18,7 +18,6 @@ import {
 import {
   SyncPacketInput,
   SyncItemResult,
-  bagsToKg,
   calculateDailyRecordSummary,
   calculateLiftingBirds,
   isFlockRecord,
@@ -675,10 +674,6 @@ export class SyncService {
         feedUsedNightShiftBags: feedNight,
         feedUsed24hBags: summary.feedUsed24hBags,
         feedUsedBags: summary.feedUsed24hBags,
-        feedUsedKg:
-          payload.feedUsedKg !== undefined
-            ? payload.feedUsedKg
-            : summary.feedUsedKg,
         openingFeedStockBags: feedDayStock.sfOpen,
         closingFeedStockBags: feedDayStock.sfClose,
         feedStockDiscrepancyBags: 0,
@@ -843,10 +838,7 @@ export class SyncService {
       record.feedUsedNightShiftBags = mergedNightFeed;
       record.feedUsed24hBags = summary.feedUsed24hBags;
       record.feedUsedBags = summary.feedUsed24hBags;
-      record.feedUsedKg =
-        payload.feedUsedKg !== undefined && isFeedSave
-          ? payload.feedUsedKg
-          : summary.feedUsedKg;
+      record.feedUsedKg = 0; // bags-only: legacy kg column dormant
       record.closingFeedStockBags = feedDayStock.sfClose;
       record.feedStockDiscrepancyBags = 0;
       record.hasFeedStockShortage = summary.hasFeedStockShortage;
@@ -1055,22 +1047,22 @@ export class SyncService {
     item: any,
     userId: string,
   ): Promise<string> {
-    const payload = item.payload;
-    const bagWeightKg = payload.bagWeightKg || 50;
-    const totalKg = payload.totalKg || payload.bags * bagWeightKg;
+    const payload = { ...item.payload };
+    delete payload.bagWeightKg;
+    delete payload.totalKg;
     const existingId = payload.id || payload._id || payload.serverId;
     if (item.action === "UPDATE") {
       if (!existingId) throw new Error("FEED_ISSUE UPDATE requires a target id");
       const existing: any = await FeedIssue.findById(existingId);
       if (!existing) throw new Error("Feed issue not found");
       const deltaBags = (Number(payload.bags) || 0) - (Number(existing.bags) || 0);
-      Object.assign(existing, payload, { totalKg, bagWeightKg });
+      Object.assign(existing, payload);
       delete existing.id;
       await existing.save();
       if (deltaBags !== 0) {
         await FeedStock.findOneAndUpdate(
           { feedType: "feed" },
-          { $inc: { currentBags: -deltaBags, currentKg: -deltaBags * bagWeightKg }, $set: { lastUpdated: new Date() } },
+          { $inc: { currentBags: -deltaBags }, $set: { lastUpdated: new Date() } },
         );
       }
       return existing._id.toString();
@@ -1083,8 +1075,6 @@ export class SyncService {
     const issue = await FeedIssue.create({
       ...payload,
       feedType: "feed",
-      bagWeightKg,
-      totalKg,
       issuedBy: userId,
       clientUpdatedAt: item.clientTimestamp,
     });
@@ -1093,7 +1083,7 @@ export class SyncService {
     await FeedStock.findOneAndUpdate(
       { feedType: "feed" },
       {
-        $inc: { currentBags: -payload.bags, currentKg: -totalKg },
+        $inc: { currentBags: -payload.bags },
         $set: { lastUpdated: new Date() },
       },
     );
@@ -1115,7 +1105,8 @@ export class SyncService {
     const partyName = (payload.partyName || payload.party || "Local Transfer").trim();
     const feedType = "feed";
     const brand = payload.brand || payload.feedBrand || "Star Feed";
-    const bagWeightKg = payload.bagWeightKg || 50;
+    delete payload.bagWeightKg;
+    delete payload.totalKg;
     const bags = Number(payload.bags) || 0;
 
     const existingTransferId = payload.id || payload._id || payload.serverId;
@@ -1131,7 +1122,6 @@ export class SyncService {
         feedType,
         brand,
         bags,
-        bagWeightKg,
       });
       delete existing.id;
       await existing.save();
@@ -1140,7 +1130,7 @@ export class SyncService {
       if (diff !== 0) {
         await FeedStock.findOneAndUpdate(
           { feedType },
-          { $inc: { currentBags: diff, currentKg: diff * bagWeightKg }, $set: { lastUpdated: new Date() } },
+          { $inc: { currentBags: diff }, $set: { lastUpdated: new Date() } },
           { upsert: true, new: true },
         );
       }
@@ -1158,7 +1148,6 @@ export class SyncService {
       feedType,
       brand,
       bags,
-      bagWeightKg,
       notes: payload.notes ?? payload.remarks ?? "",
       recordedBy: userId,
       clientUpdatedAt: item.clientTimestamp,
@@ -1167,12 +1156,11 @@ export class SyncService {
     // Adjust feed stock: transfer_in increases stock, transfer_out decreases stock
     const multiplier = normalizedType === "transfer_in" ? 1 : -1;
     const bagsDelta = bags * multiplier;
-    const kgDelta = bagsDelta * bagWeightKg;
 
     await FeedStock.findOneAndUpdate(
       { feedType },
       {
-        $inc: { currentBags: bagsDelta, currentKg: kgDelta },
+        $inc: { currentBags: bagsDelta },
         $set: { lastUpdated: new Date() },
       },
       { upsert: true, new: true },

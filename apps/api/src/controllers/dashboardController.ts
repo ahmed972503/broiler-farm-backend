@@ -28,7 +28,8 @@ import {
   flockDayNumber,
   farmTodayStr,
   recordDateKey,
-  recordFeedKg,
+  recordFeedBags,
+  DEFAULT_FEED_BAG_WEIGHT_KG,
 } from "@broiler/shared";
 import { recomputeVaccinationDueDates } from "../services/vaccinationDueDates";
 
@@ -187,10 +188,12 @@ export class DashboardController {
             String(batch._id || batch.id),
           );
 
-          const totalFeedConsumedKg = summary.totalFeedKg;
+          // FCR internal math only; feed is counted/shown in bags.
+          const totalFeedConsumedKgInternal =
+            summary.totalFeedBags * DEFAULT_FEED_BAG_WEIGHT_KG;
           const latestWeightGrams = latestWeightRecord?.averageWeightGrams || 0;
           const liveWeightKg = (birdsRemaining * latestWeightGrams) / 1000;
-          const fcrEstimate = calculateFCR(totalFeedConsumedKg, liveWeightKg);
+          const fcrEstimate = calculateFCR(totalFeedConsumedKgInternal, liveWeightKg);
 
           currentBatchData = {
             batchId: String(batch._id || batch.id),
@@ -203,7 +206,7 @@ export class DashboardController {
             totalBirdsSold: summary.totalLifted,
             salesExceedPlaced: summary.totalLifted > (Number(batch.chicksPlaced)||0),
             mortalityPercent,
-            feedConsumedTodayKg: todayRecord ? recordFeedKg(todayRecord) : 0,
+            feedConsumedTodayBags: todayRecord ? recordFeedBags(todayRecord) : 0,
             latestAvgWeightGrams: latestWeightGrams,
             fcrEstimate,
             lastEntryTime: todayRecord
@@ -310,19 +313,14 @@ export class DashboardController {
           (sum, r) => sum + recordMortality(r),
           0,
         );
-        const feedUsedKg = dayRecords.reduce(
-          (sum, r) =>
-            sum +
-            (Number(r.feedUsedKg) ||
-              (Number(r.feedUsedBags) ||
-                (Number(r.feedUsedDayShiftBags) || 0) +
-                  (Number(r.feedUsedNightShiftBags) || 0)) * 50),
+        const feedUsedBags = dayRecords.reduce(
+          (sum, r) => sum + recordFeedBags(r),
           0,
         );
         return {
           date,
           mortalityCount,
-          feedUsedKg: roundTo(feedUsedKg, 1),
+          feedUsedBags: roundTo(feedUsedBags, 2),
         };
       });
 

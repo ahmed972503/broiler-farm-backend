@@ -269,7 +269,7 @@ export class BatchService {
       flockSummary.totalMortality + (params.finalMortalityAdjustment || 0);
     const totalCulls =
       flockSummary.totalCulls + (params.finalCullsAdjustment || 0);
-    const totalFeedConsumedKg = flockSummary.totalFeedKg;
+    const totalFeedConsumedBags = flockSummary.totalFeedBags;
     const totalLiveWeightSoldKg = sales.reduce(
       (sum, s) => sum + s.totalLiveWeightKg,
       0,
@@ -320,7 +320,7 @@ export class BatchService {
       totalBirdsSold > 0
         ? roundTo(totalLiveWeightSoldKg / totalBirdsSold, 3)
         : 0;
-    const fcr = calculateFCR(totalFeedConsumedKg, totalLiveWeightSoldKg);
+    const fcr = calculateFCR(totalFeedConsumedBags * 50, totalLiveWeightSoldKg);
     const costPerKgSold = calculateCostPerKg(
       totalBatchCost,
       totalLiveWeightSoldKg,
@@ -344,7 +344,7 @@ export class BatchService {
       totalBirdsSold,
       totalLiveWeightSoldKg: roundTo(totalLiveWeightSoldKg, 2),
       averageLiveWeightSoldKg,
-      totalFeedConsumedKg: roundTo(totalFeedConsumedKg, 2),
+      totalFeedConsumedBags: roundTo(totalFeedConsumedBags, 2),
       fcr,
       totalChickCost: batch.initialCost,
       totalFeedCost: roundTo(totalFeedCost, 2),

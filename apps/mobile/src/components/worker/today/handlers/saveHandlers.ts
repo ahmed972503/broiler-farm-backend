@@ -383,12 +383,12 @@ export function useSaveHandlers({
         : tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
       tx(
         `Day ${newFeed.dayNumber} (${newFeed.date})
-• 24h Feed: ${newFeed.usedBags} Bags (${newFeed.usedBags * 50} kg)
-• Closing Stock: ${newFeed.remainingBags} Bags (${newFeed.remainingBags * 50} kg).
+• 24h Feed: ${newFeed.usedBags} Bags
+• Closing Stock: ${newFeed.remainingBags} Bags.
 ${isUpdate ? "Same day save updates the existing row." : "One feed entry allowed per day."}\n${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai, banner se sync karein."}`,
         `Day ${newFeed.dayNumber} (${newFeed.date})
-• 24h Feed: ${newFeed.usedBags} Borian (${newFeed.usedBags * 50} kg)
-• Baqi Stock: ${newFeed.remainingBags} Borian (${newFeed.remainingBags * 50} kg).
+• 24h Feed: ${newFeed.usedBags} Borian
+• Baqi Stock: ${newFeed.remainingBags} Borian.
 ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi feed entry."}\n${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai, banner se sync karein."}`,
       ),
     );

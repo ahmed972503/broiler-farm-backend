@@ -113,7 +113,6 @@ export const CreateDailyRecordSchema = z.object({
     .min(0, "Night shift feed cannot be negative")
     .default(0),
   feedUsedBags: z.number().min(0).optional(), // 24h total or legacy input
-  feedUsedKg: z.number().min(0).optional(),
   feedReceivedBags: z.number().min(0).default(0),
   feedTransferredOutBags: z.number().min(0).default(0),
   closingFeedStockBags: z.number().min(0).optional(),
@@ -256,7 +255,6 @@ export const CreateFeedTransferSchema = z.object({
     .default("feed")
     .transform(() => "feed" as const),
   bags: z.number().positive("Bags count must be positive"),
-  bagWeightKg: z.number().positive().default(50.0),
   notes: z.string().optional(),
   clientUpdatedAt: z.string().optional(),
 });
@@ -272,7 +270,6 @@ export const CreateFeedPurchaseSchema = z.object({
     .default("feed")
     .transform(() => "feed" as const),
   bags: z.number().int().positive("Bags count must be positive"),
-  bagWeightKg: z.number().positive().default(50.0),
   ratePerBag: z.number().positive("Rate per bag in PKR must be positive"),
   paymentStatus: z.enum(["paid", "partial", "pending"]).default("pending"),
   amountPaid: z.number().min(0).default(0),
@@ -324,7 +321,6 @@ export const CreateFeedIssueSchema = z.object({
     .default("feed")
     .transform(() => "feed" as const),
   bags: z.number().min(0.5, "Minimum 0.5 bag"),
-  bagWeightKg: z.number().positive().default(50.0),
   issuedTo: z.string().optional(),
   notes: z.string().optional(),
   clientUpdatedAt: z.string().optional(),
@@ -557,7 +553,6 @@ export const UpdateFarmSettingsSchema = z.object({
   location: optionalTrimmedString(),
   ownerName: optionalTrimmedString(),
   phone: optionalTrimmedString(),
-  defaultFeedBagWeightKg: z.number().positive().optional(),
   currency: z.string().default("PKR"),
   defaultLanguage: z.enum(["en", "ur"]).optional(),
   batchScope: z.enum(["per_shed", "multi_shed"]).optional(),

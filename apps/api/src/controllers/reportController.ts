@@ -158,7 +158,6 @@ export class ReportController {
             Cause: r.mortalityCause || r.deathReason || "",
             Culls: r.culls ?? 0,
             FeedBags: recordFeedBags(r),
-            FeedKg: r.feedUsedKg ?? recordFeedBags(r) * 50,
             FeedType: r.feedType || "feed",
             Litter: r.litterCondition || "",
           }))
@@ -170,7 +169,6 @@ export class ReportController {
               Cause: "",
               Culls: data.metrics.totalCulls,
               FeedBags: data.metrics.totalFeedBags,
-              FeedKg: data.metrics.totalFeedKg,
               FeedType: "feed",
               Litter: "",
             },
@@ -178,7 +176,7 @@ export class ReportController {
 
       const csv = ReportService.convertToCSV(rows, [
         "Date", "AgeInDays", "Mortality", "Cause", "Culls",
-        "FeedBags", "FeedKg", "FeedType", "Litter",
+        "FeedBags", "FeedType", "Litter",
       ]);
       res.setHeader("Content-Type", "text/csv");
       res.setHeader(

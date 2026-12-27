@@ -239,7 +239,7 @@ const DailyRecordSchema = new Schema<IDailyRecord>(
     feedUsedNightShiftBags: { type: Number, default: 0, min: 0 },
     feedUsed24hBags: { type: Number, default: 0, min: 0 },
     feedUsedBags: { type: Number, required: true, min: 0, default: 0 },
-    feedUsedKg: { type: Number, required: true, min: 0, default: 0 },
+    feedUsedKg: { type: Number, min: 0, default: 0 }, // legacy dormant: feed counted in bags only
     feedReceivedBags: { type: Number, default: 0, min: 0 },
     feedTransferredOutBags: { type: Number, default: 0, min: 0 },
     cumulativeFeedBags: { type: Number, default: 0, min: 0 },
@@ -556,8 +556,8 @@ const FeedPurchaseSchema = new Schema<IFeedPurchase>(
       required: true,
     },
     bags: { type: Number, required: true, min: 1 },
-    bagWeightKg: { type: Number, required: true, default: 50 },
-    totalKg: { type: Number, required: true },
+    bagWeightKg: { type: Number, default: 50 }, // legacy dormant
+    totalKg: { type: Number, default: 0 }, // legacy dormant
     ratePerBag: { type: Number, required: true, min: 0 },
     totalAmount: { type: Number, required: true, min: 0 },
     paymentStatus: {
@@ -621,8 +621,8 @@ const FeedIssueSchema = new Schema<IFeedIssue>(
       required: true,
     },
     bags: { type: Number, required: true, min: 0.1 },
-    bagWeightKg: { type: Number, required: true, default: 50 },
-    totalKg: { type: Number, required: true },
+    bagWeightKg: { type: Number, default: 50 }, // legacy dormant
+    totalKg: { type: Number, default: 0 }, // legacy dormant
     issuedTo: { type: String, default: "" },
     issuedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     notes: { type: String, default: "" },
@@ -689,7 +689,7 @@ const FeedTransferSchema = new Schema<IFeedTransfer>(
       required: true,
     },
     bags: { type: Number, required: true, min: 0.1 },
-    bagWeightKg: { type: Number, required: true, default: 50.0 },
+    bagWeightKg: { type: Number, default: 50.0 }, // legacy dormant
     notes: { type: String, default: "" },
     recordedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     clientUpdatedAt: { type: String },

@@ -88,10 +88,14 @@ export class DailyRecordController {
     const placementById = new Map(
       batches.map((b) => [String(b._id || b.id), b.placementDate]),
     );
+    // Feed counted in bags only: legacy stored kg never leaves API.
     return overlayDayNumbers(records, (r: any) =>
       r?.placementDate ||
       placementById.get(String(r?.batchId?.id || r?.batchId?._id || r?.batchId || "")),
-    );
+    ).map((r: any) => {
+      const { feedUsedKg: _legacyKg, ...rest } = r || {};
+      return rest;
+    });
   }
 
   static async getDailyRecords(req: AuthRequest, res: Response): Promise<void> {
@@ -407,7 +411,7 @@ export class DailyRecordController {
         existing.feedUsedNightShiftBags = mergedNightFeed;
         existing.feedUsed24hBags = summary.feedUsed24hBags;
         existing.feedUsedBags = summary.feedUsed24hBags;
-        existing.feedUsedKg = summary.feedUsedKg;
+        existing.feedUsedKg = 0; // bags-only: legacy kg column dormant
         existing.closingFeedStockBags = feedDayStock.sfClose;
         existing.feedStockDiscrepancyBags = 0;
         existing.hasFeedStockShortage = summary.hasFeedStockShortage;
@@ -567,10 +571,6 @@ export class DailyRecordController {
         feedUsedNightShiftBags: feedNight,
         feedUsed24hBags: summary.feedUsed24hBags,
         feedUsedBags: summary.feedUsed24hBags,
-        feedUsedKg:
-          req.body.feedUsedKg !== undefined
-            ? req.body.feedUsedKg
-            : summary.feedUsedKg,
         cumulativeFeedBags: summary.cumulativeFeedBags,
         openingFeedStockBags: feedDayStock.sfOpen,
         closingFeedStockBags: feedDayStock.sfClose,
@@ -798,7 +798,7 @@ export class DailyRecordController {
       if (!scope.feed) {
         for (const f of [
           "openingFeedStockBags","feedUsedDayShiftBags","feedUsedNightShiftBags",
-          "feedUsedBags","feedUsedKg","feedReceivedBags","feedTransferredOutBags",
+          "feedUsedBags","feedReceivedBags","feedTransferredOutBags",
           "closingFeedStockBags","feedRemarks",
         ]) delete safeBody[f];
       }
@@ -814,10 +814,6 @@ export class DailyRecordController {
         feedUsedNightShiftBags: feedNight,
         feedUsed24hBags: summary.feedUsed24hBags,
         feedUsedBags: summary.feedUsed24hBags,
-        feedUsedKg:
-          scope.feed && req.body.feedUsedKg !== undefined
-            ? req.body.feedUsedKg
-            : summary.feedUsedKg,
         openingFeedStockBags: feedDayStock.sfOpen,
         closingFeedStockBags: feedDayStock.sfClose,
         feedStockDiscrepancyBags: 0,
@@ -1078,7 +1074,6 @@ export class DailyRecordController {
               feedUsedNightShiftBags: row.feedUsedNightShiftBags,
               feedUsed24hBags: summary.feedUsed24hBags,
               feedUsedBags: summary.feedUsed24hBags,
-              feedUsedKg: summary.feedUsedKg,
               feedReceivedBags: row.feedReceivedBags,
               feedTransferredOutBags: row.feedTransferredOutBags,
               cumulativeFeedBags: runningCumFeed,

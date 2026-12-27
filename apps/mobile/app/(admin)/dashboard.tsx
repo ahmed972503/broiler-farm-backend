@@ -622,7 +622,7 @@ export default function AdminDashboardScreen() {
                             fontSize: 15,
                           }}
                         >
-                          {batch.feedConsumedTodayKg || 0} kg
+                          {batch.feedConsumedTodayBags || 0} bags
                         </Text>
                         <Text style={{ color: colors.textMuted, fontSize: 10 }}>
                           Feed Today
@@ -748,7 +748,7 @@ export default function AdminDashboardScreen() {
                   {stock.currentBags} bags
                 </Text>
                 <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                  = {stock.currentKg} kg • Threshold:{" "}
+                  Threshold:{" "}
                   {stock.reorderThresholdBags} bags
                 </Text>
               </Card>
