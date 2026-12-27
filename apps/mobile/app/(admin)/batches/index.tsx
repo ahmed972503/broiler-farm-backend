@@ -148,8 +148,9 @@ export default function BatchesListScreen() {
               alignItems: "center",
             }}
           >
-            <View>
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
               <Text
+                numberOfLines={1}
                 style={{
                   color: colors.text,
                   fontSize: typography.sizes.lg,
@@ -169,10 +170,12 @@ export default function BatchesListScreen() {
               </Text>
             </View>
 
-            <Badge
-              label={b.status.toUpperCase()}
-              variant={b.status === "active" ? "success" : "neutral"}
-            />
+            <View style={{ flexShrink: 0 }}>
+              <Badge
+                label={b.status.toUpperCase()}
+                variant={b.status === "active" ? "success" : "neutral"}
+              />
+            </View>
           </View>
 
           <View

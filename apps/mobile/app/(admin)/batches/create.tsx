@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTheme } from "../../../src/theme";
-import { Button, Input, Card, showToast, DatePickerField, addDaysToISO, getTodayISO, FormModal } from "../../../src/components/ui";
+import { Button, Input, showToast, DatePickerField, addDaysToISO, getTodayISO, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
@@ -42,15 +42,27 @@ export default function CreateBatchScreen() {
   const expectedDateStr = expectedDate.toISOString().split("T")[0];
 
   const cachedSheds = getCachedApiData("/api/sheds") || [];
+  const cachedBatches = getCachedApiData("/api/batches") || [];
+  // Busy = shed has an ACTIVE flock. Shed.status is "active" for every
+  // working shed, so it must never be used as the busy signal.
+  const busyIdsFrom = (list: any[]) =>
+    new Set<string>(
+      (Array.isArray(list) ? list : [])
+        .filter((b: any) => b.status === "active")
+        .map((b: any) =>
+          String(b.shedId?.id || b.shedId?._id || b.shedId || "")
+        )
+        .filter(Boolean)
+    );
   const [sheds, setSheds] = useState<any[]>(cachedSheds);
-  const [selectedShedId, setSelectedShedId] = useState<string>(() => {
-    if (params.shedId) return params.shedId;
-    if (cachedSheds.length > 0) {
-      const emptyShed = cachedSheds.find((s: any) => s.status !== "active");
-      return emptyShed ? (emptyShed.id || emptyShed._id) : (cachedSheds[0].id || cachedSheds[0]._id);
-    }
-    return "";
-  });
+  const [busyShedIds, setBusyShedIds] = useState<Set<string>>(() =>
+    busyIdsFrom(cachedBatches)
+  );
+  // Default: the shed this screen was opened from, else first empty shed.
+  // Resolved once server sheds+batches arrive (see effect below).
+  const [selectedShedId, setSelectedShedId] = useState<string>(
+    params.shedId || ""
+  );
   const [batchNumber, setBatchNumber] = useState(
     () => `FLOCK-${new Date().getFullYear()}-COBB-01`
   );
@@ -61,7 +73,8 @@ export default function CreateBatchScreen() {
   const [breed, setBreed] = useState("Cobb 500");
   const [chickRate, setChickRate] = useState("115");
   const [submitting, setSubmitting] = useState(false);
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  // Direct form popup: no intermediate summary page.
+  const [showCreateForm, setShowCreateForm] = useState(true);
 
   const handlePlacementDateChange = (newDate: string) => {
     setPlacementDate(newDate);
@@ -79,14 +92,28 @@ export default function CreateBatchScreen() {
 
   useEffect(() => {
     const fetchSheds = async () => {
-      const res = await apiFetch("/api/sheds");
-      if (res.success && res.data) {
-        setSheds(res.data);
-        if (!selectedShedId && res.data.length > 0) {
-          // Select first available empty shed if possible
-          const emptyShed = res.data.find((s: any) => s.status !== "active");
-          const firstId = res.data[0].id || res.data[0]._id;
-          setSelectedShedId(emptyShed ? (emptyShed.id || emptyShed._id) : firstId);
+      const [shedRes, batchRes] = await Promise.all([
+        apiFetch("/api/sheds"),
+        apiFetch("/api/batches"),
+      ]);
+      const busy =
+        batchRes.success && Array.isArray(batchRes.data)
+          ? busyIdsFrom(batchRes.data)
+          : busyIdsFrom(cachedBatches);
+      setBusyShedIds(busy);
+      if (shedRes.success && shedRes.data) {
+        setSheds(shedRes.data);
+        const idOf = (sh: any) => String(sh.id || sh._id || "");
+        const origin = params.shedId
+          ? shedRes.data.find((sh: any) => idOf(sh) === params.shedId)
+          : null;
+        if (origin && !busy.has(idOf(origin))) {
+          setSelectedShedId(idOf(origin));
+        } else {
+          const firstEmpty = shedRes.data.find(
+            (sh: any) => !busy.has(idOf(sh))
+          );
+          setSelectedShedId(firstEmpty ? idOf(firstEmpty) : "");
         }
       }
     };
@@ -128,6 +155,13 @@ export default function CreateBatchScreen() {
     (parseInt(chicksPlaced, 10) || 0) * (parseFloat(chickRate) || 0);
 
   const handleSubmit = async () => {
+    if (selectedShedId && busyShedIds.has(selectedShedId)) {
+      showDialog(
+        "Shed Busy",
+        "Is shed mein pehle se active flock hai. Khaali shed select karein."
+      );
+      return;
+    }
     if (!selectedShedId) {
       showToast({
         type: "warning",
@@ -174,7 +208,7 @@ export default function CreateBatchScreen() {
           "New flock successfully placed! Vaccination schedule automatically seeded.",
         );
         setShowCreateForm(false);
-        router.replace("/(admin)/batches");
+        router.replace("/(admin)/batches" as any);
       } else {
         showToast({
           type: "error",
@@ -195,61 +229,18 @@ export default function CreateBatchScreen() {
     }
   };
 
+  const closeForm = () => {
+    setShowCreateForm(false);
+    if (router.canGoBack()) router.back();
+    else router.replace("/(admin)/batches" as any);
+  };
+
   return (
-    <ScrollView
-      contentContainerStyle={[styles.container, { padding: spacing.base }]}
-    >
-      <Text
-        style={{
-          color: colors.text,
-          fontSize: typography.sizes.xl,
-          fontWeight: typography.weights.heavy,
-          marginBottom: 4,
-        }}
-      >
-        {tx("Place New Flock", "Naya Flock Shamil Karein")}
-      </Text>
-      <Text
-        style={{
-          color: colors.textSecondary,
-          fontSize: typography.sizes.sm,
-          marginBottom: spacing.md,
-        }}
-      >
-        {tx("Setup new broiler flock batch and auto-seed vaccination schedule", "Naye broiler flock ka indraj aur auto vaccine schedule")}
-      </Text>
-
-      <Card elevated style={{ marginBottom: spacing.md }}>
-        <Text
-          style={{
-            color: colors.text,
-            fontSize: typography.sizes.md,
-            fontWeight: typography.weights.bold,
-            marginBottom: 4,
-          }}
-        >
-          {batchNumber}
-        </Text>
-        <Text
-          style={{
-            color: colors.textSecondary,
-            fontSize: typography.sizes.sm,
-            marginBottom: spacing.md,
-          }}
-        >
-          {supplier} • {breed} • {chicksPlaced} {tx("chicks", "choozay")}
-        </Text>
-        <Button
-          title={tx("Place New Flock", "Naya Flock Shamil Karein")}
-          size="lg"
-          onPress={() => setShowCreateForm(true)}
-        />
-      </Card>
-
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <FormModal
         visible={showCreateForm}
         title={tx("Place New Flock", "Naya Flock Shamil Karein")}
-        onClose={() => setShowCreateForm(false)}
+        onClose={closeForm}
       >
         {/* Shed Selector */}
         <Text
@@ -266,9 +257,11 @@ export default function CreateBatchScreen() {
           {sheds.map((shed) => {
             const sId = shed.id || shed._id;
             const isSelected = selectedShedId === sId;
+            const isBusy = busyShedIds.has(String(sId));
             return (
               <TouchableOpacity
                 key={sId}
+                disabled={isBusy}
                 onPress={() => setSelectedShedId(sId)}
                 style={[
                   styles.shedChip,
@@ -279,6 +272,7 @@ export default function CreateBatchScreen() {
                     borderColor: isSelected
                       ? colors.primary
                       : colors.border,
+                    opacity: isBusy ? 0.45 : 1,
                   },
                 ]}
               >
@@ -289,7 +283,7 @@ export default function CreateBatchScreen() {
                     fontSize: typography.sizes.xs,
                   }}
                 >
-                  {shed.name} {shed.status === "active" ? (isUrdu ? "(Masroof)" : "(Busy)") : (isUrdu ? "(Tayyar)" : "(Ready)")}
+                  {shed.name} {isBusy ? (isUrdu ? "(Masroof)" : "(Busy)") : (isUrdu ? "(Tayyar)" : "(Ready)")}
                 </Text>
               </TouchableOpacity>
             );
@@ -660,7 +654,7 @@ export default function CreateBatchScreen() {
           style={{ marginTop: spacing.md }}
         />
       </FormModal>
-    </ScrollView>
+    </View>
   );
 }
 

@@ -678,7 +678,9 @@ export default function AdminDashboardScreen() {
                       title="Place New Flock"
                       size="sm"
                       onPress={() =>
-                        router.push("/(admin)/batches/create" as any)
+                        router.push(
+                          `/(admin)/batches/create?shedId=${shed.shedId}` as any
+                        )
                       }
                     />
                   </View>
