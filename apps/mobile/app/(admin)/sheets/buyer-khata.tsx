@@ -215,7 +215,7 @@ export default function BuyerKhataSheetScreen() {
       if (res.created === false) {
         showToast({
           type: "warning",
-          title: tx("Ye buyer pehle se hai", "Ye buyer pehle se hai"),
+          title: tx("This buyer already exists", "Ye buyer pehle se hai"),
         });
       }
       await loadBuyers();

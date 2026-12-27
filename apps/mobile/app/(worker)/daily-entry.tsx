@@ -793,7 +793,7 @@ export default function DailyEntryScreen() {
         type: syncState === "synced" ? "success" : "warning",
         title: isUpdate
           ? tx("Aaj ki entry update ho gayi", "Today's entry updated")
-          : tx("Rozana Khata Mehfooz Ho Gaya!", "Daily record saved!"),
+          : tx("Daily record saved!", "Rozana Khata Mehfooz Ho Gaya!"),
         message: tx(
           `Day ${ageInDays ?? "—"} · ${date} (1 entry / day)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,
           `Day ${ageInDays ?? "—"} · ${date} (1 din = 1 entry)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,

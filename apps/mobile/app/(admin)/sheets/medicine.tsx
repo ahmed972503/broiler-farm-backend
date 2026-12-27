@@ -110,7 +110,7 @@ export default function MedicineSheetsScreen() {
     if (!supplier.trim() || !medName.trim() || !q) {
       showToast({
         type: "error",
-        title: tx("Supplier, naam, qty zaroori", "Fill required fields"),
+        title: tx("Fill required fields: supplier, name, qty", "Supplier, naam, qty zaroori"),
       });
       return;
     }

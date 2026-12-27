@@ -73,7 +73,7 @@ export default function NewExpenseFormCard({
 
       {/* 1-Tap Presets */}
       <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textSecondary, marginBottom: 6 }}>
-        {tx("Quick 1-Tap Presets (Jaldi Darj Karein):", "Asaan 1-Tap Presets (Jaldi Darj Karein):")}
+        {tx("Quick 1-Tap Presets:", "Asaan 1-Tap Presets (Jaldi Darj Karein):")}
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
         <View style={{ flexDirection: "row", gap: 6 }}>

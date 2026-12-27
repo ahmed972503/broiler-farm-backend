@@ -157,16 +157,16 @@ export function useSaveHandlers({
     if (isRealShedId(assignedShedId)) return true;
     showToast({
       type: "warning",
-      title: tx("Shed Load Nahi Hua", "Shed Load Nahi Hua"),
+      title: tx("Shed Not Loaded", "Shed Load Nahi Hua"),
       message: tx(
-        "Shed/flock abhi load nahi hua — entry save nahi hui, dobara try karein.",
+        "Shed/flock has not loaded yet — entry was not saved, please try again.",
         "Shed/flock abhi load nahi hua — entry save nahi hui, dobara try karein.",
       ),
     });
     showDialog(
-      tx("Save Nahi Hua", "Save Nahi Hua"),
+      tx("Not Saved", "Save Nahi Hua"),
       tx(
-        "Shed/flock abhi load nahi hua. Thodi dair baad dobara save karein — entry abhi save nahi hui.",
+        "Shed/flock has not loaded yet. Save again in a little while — the entry is not saved yet.",
         "Shed/flock abhi load nahi hua. Thodi dair baad dobara save karein — entry abhi save nahi hui.",
       ),
     );
@@ -356,12 +356,12 @@ export function useSaveHandlers({
         title: tx("Save Failed", "Save Nahi Hua"),
         message:
           e?.message ||
-          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+          tx("Entry could not be saved to the queue.", "Entry queue mein save nahi hui."),
       });
       showDialog(
         tx("Save Failed", "Save Nahi Hua"),
         e?.message ||
-          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+          tx("Entry could not be saved to the queue.", "Entry queue mein save nahi hui."),
       );
       return false;
     }
@@ -369,7 +369,7 @@ export function useSaveHandlers({
     showToast({
       type: syncState === "synced" ? "success" : "warning",
       title: isUpdate
-        ? tx("Aaj ki feed entry update", "Today's feed updated")
+        ? tx("Today's feed updated", "Aaj ki feed entry update ho gayi")
         : tx("Feed Calculation Saved!", "Feed Hisab Mehfooz Ho Gaya!"),
       message: tx(
         `Day ${newFeed.dayNumber} • 24h Feed: ${newFeed.usedBags} Bags • Closing Stock: ${newFeed.remainingBags} Bags. ${syncState === "synced" ? "Server par sync ho gaya." : "Phone mein mehfooz hai — sync pending hai."}`,
@@ -527,12 +527,12 @@ ${isUpdate ? "Isi din dobara save se row update hoti hai." : "Ek din mein ek hi 
         title: tx("Save Failed", "Save Nahi Hua"),
         message:
           e?.message ||
-          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+          tx("Entry could not be saved to the queue.", "Entry queue mein save nahi hui."),
       });
       showDialog(
         tx("Save Failed", "Save Nahi Hua"),
         e?.message ||
-          tx("Entry queue mein save nahi hui.", "Entry queue mein save nahi hui."),
+          tx("Entry could not be saved to the queue.", "Entry queue mein save nahi hui."),
       );
       return false;
     }

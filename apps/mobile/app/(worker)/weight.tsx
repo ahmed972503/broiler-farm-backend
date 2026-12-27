@@ -479,7 +479,7 @@ export default function WorkerWeightScreen() {
       showToast({
         type: "error",
         title: tx("Save Failed", "Save Nahi Hua"),
-        message: e?.message || tx("Weight entry queue mein save nahi hui.", "Weight entry queue mein save nahi hui."),
+        message: e?.message || tx("Weight entry could not be saved to the queue.", "Weight entry queue mein save nahi hui."),
       });
       return;
     }

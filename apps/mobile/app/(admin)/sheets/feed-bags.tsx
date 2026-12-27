@@ -118,7 +118,7 @@ export default function FeedBagsSheetsScreen() {
     if (!supplier.trim() || !b || !r) {
       showToast({
         type: "error",
-        title: tx("Supplier, bags, rate zaroori", "Fill required fields"),
+        title: tx("Fill required fields: supplier, bags, rate", "Supplier, bags, rate zaroori"),
       });
       return;
     }
@@ -162,7 +162,7 @@ export default function FeedBagsSheetsScreen() {
     if (!partyName.trim() || !b) {
       showToast({
         type: "error",
-        title: tx("Farm naam + bags zaroori", "Farm + bags required"),
+        title: tx("Farm + bags required", "Farm naam + bags zaroori"),
       });
       return;
     }

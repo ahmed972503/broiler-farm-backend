@@ -119,20 +119,20 @@ export default function SalesScreen() {
 
   const saleError = (() => {
     if (buyerName.trim().length < 2)
-      return tx("Buyer naam zaroori hai (kam az kam 2 harf)", "Buyer naam zaroori hai");
-    if (!(numTotalWeight > 0)) return tx("Total weight 0 se zyada ho", "Total weight 0 se zyada ho");
+      return tx("Buyer name is required (at least 2 characters)", "Buyer naam zaroori hai (kam az kam 2 harf)");
+    if (!(numTotalWeight > 0)) return tx("Total weight must be greater than 0", "Total weight 0 se zyada ho");
     if (!((parseFloat(ratePerKg) || 0) > 0))
-      return tx("Rate per kg 0 se zyada ho", "Rate per kg 0 se zyada ho");
+      return tx("Rate per kg must be greater than 0", "Rate per kg 0 se zyada ho");
     if (isManualOverride) {
       if (!((parseInt(overrideBirdCount, 10) || 0) > 0))
-        return tx("Bird count 0 se zyada ho", "Bird count 0 se zyada ho");
+        return tx("Bird count must be greater than 0", "Bird count 0 se zyada ho");
     } else if (!(numAvgWeight > 0) || !(finalBirdsSold > 0)) {
-      return tx("Average weight zaroori hai", "Average weight zaroori hai");
+      return tx("Average weight is required", "Average weight zaroori hai");
     }
     if ((parseFloat(amountPaid) || 0) > totalCalculatedAmount)
-      return tx("Paid raqam total se zyada nahi ho sakti", "Paid raqam total se zyada nahi ho sakti");
+      return tx("Paid amount cannot exceed the total", "Paid raqam total se zyada nahi ho sakti");
     if ((parseFloat(amountPaid) || 0) < 0)
-      return tx("Paid raqam ghalat hai", "Paid raqam ghalat hai");
+      return tx("Paid amount is invalid", "Paid raqam ghalat hai");
     return null;
   })();
 
@@ -204,7 +204,7 @@ export default function SalesScreen() {
     showDialog(
       tx("Delete this lot?", "Ye lot delete karein?"),
       `Lot #${sale.lotNumber || "—"} • ${sale.buyerName} • ${sale.totalLiveWeightKg} kg • Rs. ${Number(sale.totalAmount || 0).toLocaleString()}\n${tx(
-        "Sale/khata entry delete ho jayegi. Buyer payment rows delete nahi hongi.",
+        "The sale/khata entry will be deleted. Buyer payment rows will not be deleted.",
         "Sale/khata entry delete ho jayegi. Buyer payment rows delete nahi hongi.",
       )}`,
       [
@@ -279,7 +279,7 @@ export default function SalesScreen() {
     }
     if (saleError) {
       showToast({ type: "warning", title: saleError });
-      showDialog(tx("Check karein", "Check karein"), saleError);
+      showDialog(tx("Please check", "Check karein"), saleError);
       return;
     }
 
@@ -344,7 +344,7 @@ export default function SalesScreen() {
     if (name.length < 2) {
       showToast({
         type: "warning",
-        title: tx("Buyer naam zaroori hai", "Buyer naam zaroori hai"),
+        title: tx("Buyer name is required", "Buyer naam zaroori hai"),
       });
       return;
     }
@@ -362,8 +362,8 @@ export default function SalesScreen() {
           type: res.created === false ? "warning" : "success",
           title:
             res.created === false
-              ? tx("Ye buyer pehle se hai", "Ye buyer pehle se hai")
-              : tx("Buyer add ho gaya", "Buyer add ho gaya"),
+              ? tx("This buyer already exists", "Ye buyer pehle se hai")
+              : tx("Buyer added", "Buyer add ho gaya"),
         });
         setShowBuyerForm(false);
         setNewBuyerName("");
@@ -399,11 +399,11 @@ export default function SalesScreen() {
     }
     if (payBalanceDue != null && amt > payBalanceDue) {
       const msg = tx(
-        `Payment balance Rs. ${payBalanceDue.toLocaleString()} se zyada nahi ho sakti`,
+        `Payment cannot exceed the balance of Rs. ${payBalanceDue.toLocaleString()}`,
         `Payment balance Rs. ${payBalanceDue.toLocaleString()} se zyada nahi ho sakti`,
       );
       showToast({ type: "warning", title: msg });
-      showDialog(tx("Zyada raqam", "Zyada raqam"), msg);
+      showDialog(tx("Amount too high", "Zyada raqam"), msg);
       return;
     }
 
