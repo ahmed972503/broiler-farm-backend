@@ -313,6 +313,30 @@ async function writeWebConflicts(rows: ConflictLog[]): Promise<void> {
   await AsyncStorage.setItem(WEB_CONFLICT_KEY, JSON.stringify(rows));
 }
 
+/**
+ * Server-deletion reconciliation: when a fresh server list no longer
+ * contains a shed/flock, queued mutations pointing at it must be
+ * dropped, never re-uploaded (that resurrects deleted records).
+ * Returns kept queue + dropped count for the sync banner/log.
+ */
+export function pruneQueueForDeletedParents(
+  queue: QueueItem[],
+  liveShedIds: string[],
+  liveBatchIds: string[],
+): { queue: QueueItem[]; dropped: number } {
+  const sheds = new Set(liveShedIds.map(String));
+  const batches = new Set(liveBatchIds.map(String));
+  const kept = queue.filter((q) => {
+    const p: any = q.payload || {};
+    const shedId = p.shedId ? String(p.shedId?.id || p.shedId?._id || p.shedId) : "";
+    const batchId = p.batchId ? String(p.batchId?.id || p.batchId?._id || p.batchId) : "";
+    if (shedId && sheds.size && !sheds.has(shedId)) return false;
+    if (batchId && batches.size && !batches.has(batchId)) return false;
+    return true;
+  });
+  return { queue: kept, dropped: queue.length - kept.length };
+}
+
 export class OfflineStore {
   /** Test-only: reset module-level web/sqlite routing (Jest isolation). */
   static __resetForTests(): void {
@@ -526,6 +550,28 @@ export class OfflineStore {
     });
     if (removed > 0) this.bumpPendingCount();
     return removed;
+  }
+
+  /**
+   * Drop queued mutations whose shed/flock no longer exists on the
+   * server, so a server-deleted record is never re-uploaded.
+   */
+  static async pruneDeletedParents(
+    liveShedIds: string[],
+    liveBatchIds: string[],
+  ): Promise<number> {
+    const dropped = await withQueueLock(async () => {
+      const queue = await this.readQueueRaw();
+      const pruned = pruneQueueForDeletedParents(
+        queue,
+        liveShedIds,
+        liveBatchIds,
+      );
+      if (pruned.dropped > 0) await this.writeQueueRaw(pruned.queue);
+      return pruned.dropped;
+    });
+    if (dropped > 0) this.bumpPendingCount();
+    return dropped;
   }
 
   /**

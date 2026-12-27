@@ -47,6 +47,7 @@ function serializePurchase(purchase: any) {
   };
 }
 import { logAuditEvent } from "../services/auditService";
+import { adjustFeedStock } from "../utils/feedStock";
 import { AlertService } from "../services/alertService";
 
 export class FeedController {
@@ -119,14 +120,7 @@ export class FeedController {
       });
 
       // Update FeedStock
-      const updatedStock = await FeedStock.findOneAndUpdate(
-        { feedType },
-        {
-          $inc: { currentBags: bags },
-          $set: { lastUpdated: new Date() },
-        },
-        { upsert: true, new: true },
-      );
+      const updatedStock = await adjustFeedStock(bags);
 
       // ONE expense for the FULL purchase total, logged once here.
       // Later supplier payments (recordPurchasePayment) must NOT add
@@ -219,14 +213,7 @@ export class FeedController {
       });
 
       // Deduct from stock
-      const updatedStock = await FeedStock.findOneAndUpdate(
-        { feedType },
-        {
-          $inc: { currentBags: -bags },
-          $set: { lastUpdated: new Date() },
-        },
-        { new: true },
-      );
+      const updatedStock = await adjustFeedStock(-bags);
 
       await logAuditEvent({
         entityType: "FeedIssue",
@@ -456,14 +443,7 @@ export class FeedController {
       const multiplier = type === "transfer_in" ? 1 : -1;
       const bagsDelta = bags * multiplier;
 
-      await FeedStock.findOneAndUpdate(
-        { feedType },
-        {
-          $inc: { currentBags: bagsDelta },
-          $set: { lastUpdated: new Date() },
-        },
-        { upsert: true, new: true },
-      );
+      await adjustFeedStock(bagsDelta);
 
       await logAuditEvent({
         entityType: "FeedTransfer",

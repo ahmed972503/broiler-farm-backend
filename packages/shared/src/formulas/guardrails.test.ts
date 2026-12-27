@@ -20,6 +20,9 @@ import {
   weekDateRange,
   filterActiveFlocks,
   calculateWeeklyFlockSummaryRow,
+  birdCountsForDate,
+  overlayBirdCounts,
+  bagsToKg,
 } from "./index";
 import { CreateSaleSchema, CreateBuyerSchema } from "../schemas";
 
@@ -622,5 +625,39 @@ describe("guardrails: weekly summary dates + closed-flock pickers", () => {
       "FLOCK-2026-COBB-03",
     ]);
     expect(filterActiveFlocks(null)).toEqual([]);
+  });
+
+  it("bird opening/closing server-derived: edit never double-subtracts", () => {
+    // TEST flock 2026-12-27: 10 placed, mortality edited 0->1->2,
+    // client sent opening 9, stored closing 7. Derived: 10 / 8.
+    for (const mort of [0, 1, 2]) {
+      const c = birdCountsForDate([], 10, "2026-12-27", {
+        date: "2026-12-27", mortalityDayShift: mort, mortalityNightShift: 0,
+        openingBirds: 9, closingBirds: 7, culls: 1,
+      });
+      expect(c.openingBirds).toBe(10);
+      expect(c.closingBirds).toBe(10 - mort); // culls not deducted
+    }
+    const rows = overlayBirdCounts([
+      { date: "2026-12-27", mortalityDayShift: 2, openingBirds: 9, closingBirds: 7 },
+      { date: "2026-12-28", mortalityDayShift: 1, liftedBirds: 3, openingBirds: 99, closingBirds: 99 },
+    ], 10);
+    expect(rows[0]).toMatchObject({ openingBirds: 10, closingBirds: 8 });
+    expect(rows[1]).toMatchObject({ openingBirds: 8, closingBirds: 4 });
+  });
+
+  it("kharcha counted once: dashboard = expenses + kharcha stores", () => {
+    // Worker kharcha writes ONLY daily_kharcha_entries; staff
+    // advance writes ONLY expenses. No mirror row exists, so
+    // sumExpenses adding both stores counts each rupee once.
+    const expenses = [{ id: "e1", amount: 6124310 }];
+    const kharcha = [{ id: "k1", amount: 50490 }];
+    expect(sumExpenses(expenses, kharcha)).toBe(6174800);
+    expect(sumExpenses(expenses, [])).toBe(6124310);
+  });
+
+  it("dormant currentKg derives from bags: 300 bags = 15000 kg", () => {
+    expect(bagsToKg(300)).toBe(15000);
+    expect(bagsToKg(299)).toBe(14950);
   });
 });

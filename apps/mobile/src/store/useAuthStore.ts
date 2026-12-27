@@ -90,6 +90,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
       await AsyncStorage.removeItem(AUTH_REFRESH_KEY);
       await AsyncStorage.removeItem("@broiler_farm_last_route");
+      // Server-deleted / previous-account data must not seed the
+      // next login: drop every SWR cache payload on logout.
+      const allKeys = await AsyncStorage.getAllKeys();
+      const cacheKeys = allKeys.filter((k) =>
+        k.startsWith("@broiler_cache_swr_"),
+      );
+      if (cacheKeys.length) await AsyncStorage.multiRemove(cacheKeys);
       set({
         user: null,
         token: null,

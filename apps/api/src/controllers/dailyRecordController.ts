@@ -18,6 +18,7 @@ import { logAuditEvent } from "../services/auditService";
 import { AlertService } from "../services/alertService";
 import {
   deriveFeedStockDay,
+  deriveOpeningBirds,
   overlayRecordsFeedStock,
 } from "../utils/feedStock";
 
@@ -352,10 +353,13 @@ export class DailyRecordController {
           scope.feed && Number(req.body.feedTransferredOutBags) > 0
             ? req.body.feedTransferredOutBags
             : existing.feedTransferredOutBags;
-        const openingBirds =
-          scope.chooza && req.body.openingBirds !== undefined && dayShiftSave
-            ? req.body.openingBirds
-            : existing.openingBirds || batch.chicksPlaced;
+        // Opening birds server-derived (placed - prior mortality/
+        // lifted); client openingBirds double-subtracted on edit.
+        const openingBirds = await deriveOpeningBirds({
+          batch,
+          shedId: String(existing.shedId?.id || existing.shedId?._id || existing.shedId || req.body.shedId || ""),
+          date: req.body.date,
+        });
         const feedDayStock = await deriveFeedStockDay({
           batch,
           shedId: String(
@@ -474,10 +478,11 @@ export class DailyRecordController {
 
       const prevCumFeed = priorDayRecord?.cumulativeFeedBags || 0;
       const prevCumMort = priorDayRecord?.cumulativeMortality || 0;
-      const openingBirds =
-        priorDayRecord?.closingBirds ||
-        req.body.openingBirds ||
-        batch.chicksPlaced;
+      const openingBirds = await deriveOpeningBirds({
+        batch,
+        shedId: String(req.body.shedId || (batch.shedId as any)?.id || (batch.shedId as any)?._id || batch.shedId || ""),
+        date: req.body.date,
+      });
 
       let feedDay = req.body.feedUsedDayShiftBags || 0;
       let feedNight = req.body.feedUsedNightShiftBags || 0;
@@ -729,6 +734,13 @@ export class DailyRecordController {
         scope.feed && req.body.feedTransferredOutBags !== undefined
           ? req.body.feedTransferredOutBags
           : record.feedTransferredOutBags;
+      const derivedOpeningBirds = updateBatch
+        ? await deriveOpeningBirds({
+            batch: updateBatch,
+            shedId: String((record.shedId as any)?.id || (record.shedId as any)?._id || record.shedId || ""),
+            date: recordDateKey(record.date),
+          })
+        : record.openingBirds || 0;
       const feedDayStock = await deriveFeedStockDay({
         batch: updateBatch || { _id: record.batchId },
         shedId: String(
@@ -749,10 +761,7 @@ export class DailyRecordController {
         feedUsedNightShiftBags: feedNight,
         feedReceivedBags: feedDayStock.stockInBags,
         feedTransferredOutBags: effectiveTransferredOut,
-        openingBirds:
-          scope.chooza && req.body.openingBirds !== undefined
-            ? req.body.openingBirds
-            : record.openingBirds || 0,
+        openingBirds: derivedOpeningBirds,
         mortalityDayShift: mortDay,
         mortalityNightShift: mortNight,
         culls: scope.chooza && req.body.culls !== undefined ? req.body.culls : record.culls,
@@ -780,6 +789,8 @@ export class DailyRecordController {
       // Opening/closing are server-derived; never store client values.
       delete safeBody.openingFeedStockBags;
       delete safeBody.closingFeedStockBags;
+      delete safeBody.openingBirds;
+      delete safeBody.closingBirds;
       // Day label is server-derived from placement; a client-sent
       // ageInDays/dayNumber must never overwrite the derived label.
       delete safeBody.ageInDays;
@@ -823,6 +834,7 @@ export class DailyRecordController {
         mortality24h: summary.mortality24h,
         mortalityCount: summary.mortality24h,
         culls: scope.chooza && req.body.culls !== undefined ? req.body.culls : record.culls,
+        openingBirds: derivedOpeningBirds,
         closingBirds: summary.closingBirds,
         isLocked: false,
         choozaLockedAt: null,
@@ -1028,6 +1040,7 @@ export class DailyRecordController {
           const mort24h = row.mortalityDayShift + row.mortalityNightShift;
           runningCumFeed = roundTo(runningCumFeed + feed24h, 2);
           runningCumMort += mort24h;
+          const importOpeningBirds = currentBirds;
           currentBirds = Math.max(
             0,
             currentBirds - mort24h - (row.liftedBirds || 0), // culls not deducted
@@ -1044,7 +1057,7 @@ export class DailyRecordController {
               feedUsedNightShiftBags: row.feedUsedNightShiftBags,
               feedReceivedBags: row.feedReceivedBags,
               feedTransferredOutBags: row.feedTransferredOutBags,
-              openingBirds: row.openingBirds || currentBirds + mort24h,
+              openingBirds: importOpeningBirds,
             },
           });
           const summary = calculateDailyRecordSummary({
@@ -1053,7 +1066,7 @@ export class DailyRecordController {
             feedUsedNightShiftBags: row.feedUsedNightShiftBags,
             feedReceivedBags: feedDayStock.stockInBags,
             feedTransferredOutBags: row.feedTransferredOutBags,
-            openingBirds: row.openingBirds || currentBirds + mort24h,
+            openingBirds: importOpeningBirds,
             mortalityDayShift: row.mortalityDayShift,
             mortalityNightShift: row.mortalityNightShift,
             culls: row.culls,
@@ -1069,7 +1082,7 @@ export class DailyRecordController {
               ageInDays: flockDayNumber(batch.placementDate, row.date) ?? 1,
               dayNumber: flockDayNumber(batch.placementDate, row.date) ?? 1,
               openingFeedStockBags: feedDayStock.sfOpen,
-              openingBirds: row.openingBirds || currentBirds + mort24h,
+              openingBirds: importOpeningBirds,
               feedUsedDayShiftBags: row.feedUsedDayShiftBags,
               feedUsedNightShiftBags: row.feedUsedNightShiftBags,
               feedUsed24hBags: summary.feedUsed24hBags,

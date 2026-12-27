@@ -1555,6 +1555,57 @@ export function overlayDayNumbers<T extends Record<string, any>>(
 }
 
 /**
+ * THE opening/closing bird count for one flock day (owner rules:
+ * remaining = placed - mortality - lifted/sold, culls NEVER
+ * deducted). Derived ONLY from placed + prior daily records;
+ * a client-sent openingBirds/closingBirds is never an input.
+ * Worker edit re-saved opening=live-after-mortality, so stored
+ * opening 9 / closing 7 for 10 placed, mortality 2 (double minus)
+ * while reports recomputed 10/8. Candidate replaces stored row
+ * for its date, so edit 0->1->2 stays opening 10, closing 8.
+ */
+export function birdCountsForDate(
+  records: any[] = [],
+  chicksPlaced?: number | null,
+  date?: string | Date | null,
+  candidate?: any,
+): { openingBirds: number; closingBirds: number } {
+  const placed = Math.max(0, Number(chicksPlaced) || 0);
+  const dateKey = recordDateKey(date);
+  const byDate = new Map<string, any>();
+  for (const r of records || []) {
+    const k = recordDateKey(r?.date);
+    if (k) byDate.set(k, r);
+  }
+  if (candidate && dateKey) byDate.set(dateKey, candidate);
+  let opening = placed;
+  for (const [k, r] of [...byDate.entries()].sort()) {
+    if (dateKey && k >= dateKey) break;
+    opening -= recordMortality(r) + (Number(r?.liftedBirds) || 0);
+  }
+  opening = Math.max(0, opening);
+  const today = dateKey ? byDate.get(dateKey) : candidate;
+  const closing = Math.max(
+    0,
+    opening - (today ? recordMortality(today) : 0) -
+      (Number(today?.liftedBirds) || 0),
+  );
+  return { openingBirds: opening, closingBirds: closing };
+}
+
+/** Read-overlay: stored opening/closing may be client-poisoned. */
+export function overlayBirdCounts<T extends Record<string, any>>(
+  records: T[] = [],
+  chicksPlaced?: number | null,
+): T[] {
+  return (records || []).map((r) => {
+    const obj: any = r && typeof (r as any).toObject === "function" ? (r as any).toObject() : r;
+    const counts = birdCountsForDate(records as any[], chicksPlaced, obj?.date, obj);
+    return { ...obj, ...counts, remainingBirds: counts.closingBirds };
+  });
+}
+
+/**
  * THE weekly-summary date range: placement = Day 1, so Week w runs
  * placement+(w-1)*7 .. placement+w*7-1. The current (unfinished)
  * week is capped at capDate (today, or the close date for a closed

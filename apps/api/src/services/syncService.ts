@@ -28,7 +28,7 @@ import {
 } from "@broiler/shared";
 import { ensureBuyer } from "./buyerService";
 import { logAuditEvent } from "./auditService";
-import { deriveFeedStockDay } from "../utils/feedStock";
+import { deriveFeedStockDay, deriveOpeningBirds, adjustFeedStock } from "../utils/feedStock";
 
 /** Key-order-insensitive JSON (Postgres JSONB reorders keys). */
 export function canonicalJson(value: any): string {
@@ -360,11 +360,10 @@ export class SyncService {
     const sorted = all
       .filter((r) => SyncService.dateKey(r.date) >= fromDateKey)
       .sort((a, b) => SyncService.dateKey(a.date).localeCompare(SyncService.dateKey(b.date)));
-    let prevClosing: number | null = null;
-    const prior = all
-      .filter((r) => SyncService.dateKey(r.date) < fromDateKey)
-      .sort((a, b) => SyncService.dateKey(b.date).localeCompare(SyncService.dateKey(a.date)))[0];
-    if (prior) prevClosing = Number(prior.closingBirds) || null;
+    const batch: any = await Batch.findById(batchId).catch(() => null);
+    let prevClosing: number | null = batch
+      ? await deriveOpeningBirds({ batch, date: fromDateKey })
+      : null;
     for (const r of sorted) {
       if (prevClosing != null) r.openingBirds = prevClosing;
       const mort = recordMortality(r);
@@ -604,16 +603,11 @@ export class SyncService {
         }
       }
 
-      const openingBirdsForSummary =
-        batchRecords
-          .filter((r) => SyncService.dateKey(r.date) < payload.date)
-          .sort((a, b) =>
-            SyncService.dateKey(b.date).localeCompare(
-              SyncService.dateKey(a.date),
-            ),
-          )[0]?.closingBirds ||
-        payload.openingBirds ||
-        batch.chicksPlaced;
+      const openingBirdsForSummary = await deriveOpeningBirds({
+        batch,
+        shedId: String(payload.shedId || ""),
+        date: payload.date,
+      });
       // Server-derived opening/closing ONLY (owner rule 2026-12-26):
       // a queued offline payload's opening (mobile local number) is
       // ignored; dispatch + daily records decide via the ledger.
@@ -789,10 +783,11 @@ export class SyncService {
         (payload.entrySection === "feed" || payload.entrySection === "full" || payload.feedTransferredOutBags > 0)
           ? payload.feedTransferredOutBags
           : record.feedTransferredOutBags;
-      const openingBirds =
-        isChoozaSave && dayShiftSave && payload.openingBirds !== undefined
-          ? payload.openingBirds
-          : record.openingBirds || batch.chicksPlaced;
+      const openingBirds = await deriveOpeningBirds({
+        batch,
+        shedId: String(payload.shedId || idOf(record.shedId) || ""),
+        date: payload.date,
+      });
       const culls =
         isChoozaSave &&
         payload.culls !== undefined &&
@@ -1060,10 +1055,7 @@ export class SyncService {
       delete existing.id;
       await existing.save();
       if (deltaBags !== 0) {
-        await FeedStock.findOneAndUpdate(
-          { feedType: "feed" },
-          { $inc: { currentBags: -deltaBags }, $set: { lastUpdated: new Date() } },
-        );
+        await adjustFeedStock(-deltaBags);
       }
       return existing._id.toString();
     }
@@ -1080,13 +1072,7 @@ export class SyncService {
     });
 
     // Deduct from FeedStock
-    await FeedStock.findOneAndUpdate(
-      { feedType: "feed" },
-      {
-        $inc: { currentBags: -payload.bags },
-        $set: { lastUpdated: new Date() },
-      },
-    );
+    await adjustFeedStock(-(Number(payload.bags) || 0));
 
     return issue._id.toString();
   }
@@ -1128,11 +1114,7 @@ export class SyncService {
       const newDelta = (normalizedType === "transfer_in" ? 1 : -1) * bags;
       const diff = newDelta - oldDelta;
       if (diff !== 0) {
-        await FeedStock.findOneAndUpdate(
-          { feedType },
-          { $inc: { currentBags: diff }, $set: { lastUpdated: new Date() } },
-          { upsert: true, new: true },
-        );
+        await adjustFeedStock(diff);
       }
       return existing._id.toString();
     }
@@ -1157,14 +1139,7 @@ export class SyncService {
     const multiplier = normalizedType === "transfer_in" ? 1 : -1;
     const bagsDelta = bags * multiplier;
 
-    await FeedStock.findOneAndUpdate(
-      { feedType },
-      {
-        $inc: { currentBags: bagsDelta },
-        $set: { lastUpdated: new Date() },
-      },
-      { upsert: true, new: true },
-    );
+    await adjustFeedStock(bagsDelta);
 
     return transfer._id.toString();
   }

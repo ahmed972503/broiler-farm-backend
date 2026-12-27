@@ -1,6 +1,8 @@
-import { Batch, DailyRecord, FeedIssue } from "../models";
+import { Batch, DailyRecord, FeedIssue, FeedStock } from "../models";
 import {
   feedStockForDate,
+  birdCountsForDate,
+  bagsToKg,
   overlayFeedStock,
   farmTodayStr,
   recordDateKey,
@@ -142,4 +144,50 @@ export async function overlayRecordsFeedStock(
       feedStockInBags: derived.feedStockInBags,
     };
   });
+}
+
+/**
+ * Server-derived opening birds for one flock day: placed minus
+ * prior records' mortality/lifted (culls never deducted), via
+ * shared birdCountsForDate. Client/stored openingBirds ignored —
+ * worker edit sent live-after-mortality as opening, double-minus.
+ * Scoped to this flock's own records (batchId match, or untagged
+ * shed row on/after placement); old-flock rows never count.
+ */
+export async function deriveOpeningBirds(args: {
+  batch: any;
+  shedId?: string;
+  date: string;
+}): Promise<number> {
+  const shedId = String(args.shedId || idOf(args.batch?.shedId) || "");
+  const { records } = await flockChain(args.batch, shedId);
+  const batchId = idOf(args.batch);
+  const placement = recordDateKey(args.batch?.placementDate);
+  const scoped = records.filter((r: any) => {
+    const rb = idOf(r.batchId);
+    if (rb) return rb === batchId;
+    return !placement || recordDateKey(r.date) >= placement;
+  });
+  return birdCountsForDate(scoped, args.batch?.chicksPlaced, args.date)
+    .openingBirds;
+}
+
+/**
+ * THE warehouse stock adjustment: currentBags moves by delta and
+ * dormant currentKg is re-derived as bags x 50 in the same write
+ * (bags-only rule: kg never shown, but stored 20,000 vs 300 bags
+ * x 50 = 15,000 misled DB checks). Self-heals stale currentKg on
+ * every purchase/issue/transfer, REST and sync alike.
+ */
+export async function adjustFeedStock(deltaBags: number): Promise<any> {
+  const stock: any = await FeedStock.findOneAndUpdate(
+    { feedType: "feed" },
+    { $inc: { currentBags: deltaBags }, $set: { lastUpdated: new Date() } },
+    { upsert: true, new: true },
+  );
+  if (stock) {
+    stock.currentKg = bagsToKg(Number(stock.currentBags) || 0);
+    await stock.save();
+  }
+  return stock;
 }

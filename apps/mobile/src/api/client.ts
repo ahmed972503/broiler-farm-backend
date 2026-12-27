@@ -117,7 +117,22 @@ export function getCachedApiData<T = any>(path: string): T | null {
   const entry = memoryCache.get(norm);
   if (!entry) return null;
   if (isEmptyGuardedPayload(norm, entry.data)) return null;
+  // Authentic-server rule: a seed older than the fresh window is
+  // stale (e.g. server-deleted TEST shed / 299 bags) and must never
+  // paint as current. Screens show loading until the server answers.
+  if (Date.now() - entry.timestamp >= DEFAULT_STALE_TIME_MS) return null;
   return entry.data as T;
+}
+
+/** Logout / account switch: drop every cached payload, memory + disk. */
+export async function clearApiCache(): Promise<void> {
+  cacheEpoch += 1;
+  memoryCache.clear();
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const cacheKeys = keys.filter((k) => k.startsWith(CACHE_STORAGE_PREFIX));
+    if (cacheKeys.length) await AsyncStorage.multiRemove(cacheKeys);
+  } catch {}
 }
 
 export function setCachedApiData(
@@ -196,8 +211,16 @@ async function hydrateCacheFromStorage() {
         try {
           const parsed = JSON.parse(val);
           const pathKey = key.replace(CACHE_STORAGE_PREFIX, "");
-          if (parsed && parsed.data !== undefined) {
+          // Never resurrect an old payload on launch: server-deleted
+          // records must stay deleted after restart/relogin.
+          if (
+            parsed &&
+            parsed.data !== undefined &&
+            Date.now() - (parsed.timestamp || 0) < DEFAULT_STALE_TIME_MS
+          ) {
             memoryCache.set(pathKey, parsed);
+          } else {
+            AsyncStorage.removeItem(key).catch(() => {});
           }
         } catch {}
       }
@@ -497,25 +520,11 @@ export async function apiFetch<T = any>(
         return cachedGetResult<T>(cached);
       }
 
-      // Stale-While-Revalidate: Trigger silent background update.
-      // Epoch guard: if a mutation invalidated cache while this GET
-      // was in flight, its payload predates the edit — drop it.
-      const epochAtStart = cacheEpoch;
-      executeNetworkFetch<T>(netPath, options, headers)
-        .then((freshRes) => {
-          if (epochAtStart !== cacheEpoch) return;
-          if (freshRes.success && freshRes.data !== undefined) {
-            setCachedApiData(
-              normPath,
-              freshRes.data,
-              extrasFromResponse(freshRes as Record<string, unknown>),
-            );
-          }
-        })
-        .catch(() => {});
-
-      // Return cached data immediately so UI switches instantaneously
-      return cachedGetResult<T>(cached);
+      // Stale entry: do NOT return it as current. Screens that read
+      // apiFetch directly never receive the background update, so a
+      // server-deleted shed / old bag count stuck on screen. Fall
+      // through to the network fetch below; only a network failure
+      // may surface the stale copy, labelled by the caller as error.
     }
   }
 
@@ -549,6 +558,27 @@ export async function apiFetch<T = any>(
           res.data,
           extrasFromResponse(res as Record<string, unknown>),
         );
+        // Server-deletion reconciliation: a fresh unfiltered sheds /
+        // batches list is the truth — queued mutations pointing at a
+        // shed/flock absent from it are dropped, never re-uploaded.
+        // Filtered lists (status=active) must not prune closed flocks.
+        if (
+          Array.isArray(res.data) &&
+          (netPath === "/api/sheds" || netPath === "/api/batches")
+        ) {
+          const ids = (res.data as any[])
+            .map((r) => String(r?.id || r?._id || ""))
+            .filter(Boolean);
+          if (ids.length) {
+            import("../db/offlineStore")
+              .then(({ OfflineStore }) =>
+                netPath === "/api/sheds"
+                  ? OfflineStore.pruneDeletedParents(ids, [])
+                  : OfflineStore.pruneDeletedParents([], ids),
+              )
+              .catch(() => {});
+          }
+        }
       } else {
         // Automatic Mutation Cache Invalidation
         if (netPath.includes("/daily-records")) {
