@@ -133,6 +133,8 @@ export default function StaffManagementScreen() {
   const [advanceReason, setAdvanceReason] = useState("");
   const [savingAdvance, setSavingAdvance] = useState(false);
 
+  const [deletingStaffId, setDeletingStaffId] = useState<string | null>(null);
+
   const [leaveFor, setLeaveFor] = useState<any | null>(null);
   const [leaveDate, setLeaveDate] = useState(todayYmd());
   const [savingLeave, setSavingLeave] = useState(false);
@@ -170,6 +172,7 @@ export default function StaffManagementScreen() {
           leavingDate: w.leavingDate || s.leavingDate || "",
           status: w.status || s.status || "active",
           phone: w.phone || s.phone,
+          userId: w.userId || s.userId || null,
           // /staff holds the exact monthly salary; /wages may carry a
           // dailyWage*30 figure that loses the remainder (49980 vs 50000).
           monthlySalary:
@@ -192,6 +195,7 @@ export default function StaffManagementScreen() {
         );
         merged.push({
           staffId: id,
+          userId: s.userId || null,
           staffName: s.name,
           phone: s.phone,
           role: s.role,
@@ -353,6 +357,73 @@ export default function StaffManagementScreen() {
     } finally {
       setSavingStaff(false);
     }
+  };
+
+  const handleDeleteLabour = (item: any) => {
+    const staffId = String(item.staffId || "");
+    if (!staffId || deletingStaffId) return;
+    const identity = [
+      item.staffName || "",
+      item.phone && item.phone !== "03000000000" ? item.phone : "",
+      item.joiningDate ? `${tx("Join date", "Join date")}: ${item.joiningDate}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    showDialog(
+      tx("Delete labour?", "Labour delete karen?"),
+      `${identity}\n\n${tx(
+        "This labour's salary, advance and leave records will also be deleted. This cannot be undone.",
+        "Is labour ki salary, peshgi aur chutti ke records bhi delete ho jayenge. Ye wapas nahi aayega.",
+      )}${
+        item.userId
+          ? `\n${tx(
+              "The login account and shed assignment will not be deleted.",
+              "Login account aur shed assignment delete nahi hoga.",
+            )}`
+          : ""
+      }`,
+      [
+        { text: tx("Cancel", "Cancel"), style: "cancel" },
+        {
+          text: tx("Delete", "Delete"),
+          style: "destructive",
+          onPress: async () => {
+            // Optimistic remove; rollback the exact row on any error.
+            const previous = wageSummaries;
+            setDeletingStaffId(staffId);
+            setWageSummaries((rows) =>
+              rows.filter((r) => String(r.staffId) !== staffId),
+            );
+            try {
+              const res: any = await apiFetch(`/api/staff/${staffId}`, {
+                method: "DELETE",
+              });
+              if (!res?.success) {
+                throw new Error(
+                  res?.error || tx("Delete failed", "Delete nahi hua"),
+                );
+              }
+              showToast({
+                type: "success",
+                title: tx("Labour deleted", "Labour delete ho gaya"),
+                message: item.staffName || "",
+              });
+              loadData(true);
+            } catch (e: any) {
+              setWageSummaries(previous);
+              showToast({
+                type: "error",
+                title: tx("Delete failed", "Delete nahi hua"),
+                message: e?.message || "",
+              });
+              showDialog(tx("Error", "Error"), e?.message || "");
+            } finally {
+              setDeletingStaffId(null);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const handleAdvance = async () => {
@@ -833,7 +904,7 @@ export default function StaffManagementScreen() {
                   flex: 1.2,
                   minWidth: 120,
                 },
-                { label: tx("Actions", "Actions"), flex: 2, minWidth: 210 },
+                { label: tx("Actions", "Actions"), flex: 2.6, minWidth: 285 },
               ].map((h) => (
                 <Text
                   key={h.label}
@@ -994,8 +1065,8 @@ export default function StaffManagementScreen() {
                   </Text>
                   <View
                     style={{
-                      flex: 2,
-                      minWidth: 210,
+                      flex: 2.6,
+                      minWidth: 285,
                       flexDirection: "row",
                       alignItems: "center",
                       flexWrap: "wrap",
@@ -1072,6 +1143,31 @@ export default function StaffManagementScreen() {
                         }}
                       >
                         {tx("Leave", "Chutti")}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteLabour(item)}
+                      disabled={deletingStaffId === String(item.staffId)}
+                      style={[
+                        styles.actionChip,
+                        {
+                          borderColor: colors.danger,
+                          backgroundColor: colors.danger,
+                          opacity:
+                            deletingStaffId === String(item.staffId)
+                              ? 0.55
+                              : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: "#FFFFFF",
+                          fontSize: 11,
+                          fontWeight: "700",
+                        }}
+                      >
+                        {tx("Delete", "Delete")}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -1183,7 +1279,7 @@ export default function StaffManagementScreen() {
                   >
                     {fmtRs(totals.netPayable)}
                   </Text>
-                  <View style={{ flex: 2, minWidth: 210 }} />
+                  <View style={{ flex: 2.6, minWidth: 285 }} />
                 </View>
               );
             })()}

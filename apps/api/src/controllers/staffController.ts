@@ -3,7 +3,11 @@ import { Staff, Attendance, StaffAdvance, Expense } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { calculateStaffWage } from "@broiler/shared";
-import { ensureWorkerLabourRecords } from "../services/labourSync";
+import {
+  ensureWorkerLabourRecords,
+  isDeletedStaff,
+  labourDeletePlan,
+} from "../services/labourSync";
 
 export class StaffController {
   static async getStaff(_req: AuthRequest, res: Response): Promise<void> {
@@ -16,7 +20,10 @@ export class StaffController {
       const staffList = await Staff.find()
         .populate("assignedShedId", "name shedNumber")
         .sort({ name: 1 });
-      res.json({ success: true, data: staffList });
+      res.json({
+        success: true,
+        data: (staffList as any[]).filter((s) => !isDeletedStaff(s)),
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -55,7 +62,7 @@ export class StaffController {
   static async updateStaff(req: AuthRequest, res: Response): Promise<void> {
     try {
       const staff = await Staff.findById(req.params.id);
-      if (!staff) {
+      if (!staff || isDeletedStaff(staff)) {
         res
           .status(404)
           .json({ success: false, error: "Staff member not found" });
@@ -102,7 +109,7 @@ export class StaffController {
     try {
       const { staffId, date, status, notes } = req.body;
       const staff = await Staff.findById(staffId);
-      if (!staff) {
+      if (!staff || isDeletedStaff(staff)) {
         res
           .status(404)
           .json({ success: false, error: "Staff member not found" });
@@ -151,7 +158,7 @@ export class StaffController {
     try {
       const { staffId, date, amount, reason } = req.body;
       const staff = await Staff.findById(staffId);
-      if (!staff) {
+      if (!staff || isDeletedStaff(staff)) {
         res
           .status(404)
           .json({ success: false, error: "Staff member not found" });
@@ -183,6 +190,68 @@ export class StaffController {
     }
   }
 
+  static async deleteStaff(req: AuthRequest, res: Response): Promise<void> {
+    try {
+      const id = String(req.params.id || "");
+      const staff: any = await Staff.findById(id);
+      // Idempotent: deleting an already-deleted / unknown labour is a
+      // success no-op, so a double tap or retry never errors.
+      if (!staff || isDeletedStaff(staff)) {
+        res.json({
+          success: true,
+          data: { staffId: id, deleted: false, alreadyDeleted: true },
+        });
+        return;
+      }
+      const plan = labourDeletePlan(staff);
+      const previousState =
+        typeof staff.toObject === "function" ? staff.toObject() : { ...staff };
+      // Cascade only this labour's own records, by staffId (never name:
+      // duplicate names exist). Expense ledger rows for advances already
+      // paid stay as accounting history.
+      const [advances, attendance] = await Promise.all([
+        StaffAdvance.deleteMany({ staffId: id }),
+        Attendance.deleteMany({ staffId: id }),
+      ]);
+      // Tombstone, not hard delete: a linked login worker's account and
+      // shed assignment stay untouched, and ensureWorkerLabourRecords
+      // claims this row instead of recreating the labour on next load.
+      staff.isDeleted = true;
+      staff.deletedAt = new Date().toISOString();
+      staff.status = "inactive";
+      staff.monthlySalary = 0;
+      staff.dailyWage = 0;
+      await staff.save();
+      await logAuditEvent({
+        entityType: "Staff",
+        entityId: id,
+        action: "DELETE",
+        performedBy: req.user!._id,
+        previousState,
+        newState: {
+          deleted: true,
+          deletedAdvances: advances?.deletedCount ?? 0,
+          deletedAttendance: attendance?.deletedCount ?? 0,
+          keepLoginUser: plan.keepLoginUser,
+          keepShedAssignment: plan.keepShedAssignment,
+        },
+      });
+      res.json({
+        success: true,
+        data: {
+          staffId: id,
+          deleted: true,
+          alreadyDeleted: false,
+          deletedAdvances: advances?.deletedCount ?? 0,
+          deletedAttendance: attendance?.deletedCount ?? 0,
+          loginUserKept: plan.keepLoginUser,
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   static async getWageSummary(req: AuthRequest, res: Response): Promise<void> {
     try {
       const monthStr =
@@ -194,7 +263,9 @@ export class StaffController {
         console.warn("[Labour] worker sync skipped:", syncErr);
       }
       // Include left labour too — UI shows Status / leaving date
-      const staffList = await Staff.find({}).sort({ name: 1 });
+      const staffList = ((await Staff.find({}).sort({ name: 1 })) as any[]).filter(
+        (s) => !isDeletedStaff(s),
+      );
 
       const summaries = await Promise.all(
         staffList.map(async (staff) => {
@@ -249,6 +320,7 @@ export class StaffController {
 
           return {
             staffId: staff._id,
+            userId: (staff as any).userId || null,
             staffName: staff.name,
             phone: staff.phone,
             role: staff.role,

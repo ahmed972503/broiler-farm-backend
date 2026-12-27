@@ -86,3 +86,33 @@ describe("labourSync worker matching", () => {
     expect(picked).toBeNull();
   });
 });
+
+import { isDeletedStaff, labourDeletePlan } from "../services/labourSync";
+
+describe("labour delete", () => {
+  it("cascade is only that labour's advances + attendance/leave", () => {
+    const plan = labourDeletePlan({ id: "staff_1" });
+    expect(plan.cascadeCollections).toEqual(["staff_advances", "attendance"]);
+    expect(plan.keepLoginUser).toBe(false);
+    expect(plan.tombstoneStaffRow).toBe(true);
+    expect(plan.keepExpenseLedger).toBe(true);
+  });
+
+  it("linked login user and shed assignment are kept, never deleted", () => {
+    const plan = labourDeletePlan({
+      id: "staff_2",
+      userId: "user_worker_002",
+      assignedShedId: "shed_2",
+    });
+    expect(plan.keepLoginUser).toBe(true);
+    expect(plan.keepShedAssignment).toBe(true);
+  });
+
+  it("tombstone rows are recognised as deleted (sync must not resurrect)", () => {
+    expect(isDeletedStaff({ isDeleted: true })).toBe(true);
+    expect(isDeletedStaff({ deletedAt: "2026-12-27T00:00:00.000Z" })).toBe(true);
+    expect(isDeletedStaff({ isDeleted: false, deletedAt: "" })).toBe(false);
+    expect(isDeletedStaff({})).toBe(false);
+    expect(isDeletedStaff(null)).toBe(false);
+  });
+});

@@ -924,6 +924,10 @@ export interface IStaff extends Document {
   /** When labour left / chor gaya (YYYY-MM-DD). */
   leavingDate?: string;
   notes?: string;
+  /** Soft-delete tombstone: labour row removed from every list, but kept
+   * so worker-login sync never recreates a deleted linked labour. */
+  isDeleted?: boolean;
+  deletedAt?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -945,6 +949,8 @@ const StaffSchema = new Schema<IStaff>(
     joiningDate: { type: String, required: true },
     leavingDate: { type: String, default: "" },
     notes: { type: String, default: "" },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: String, default: "" },
   },
   { timestamps: true },
 );

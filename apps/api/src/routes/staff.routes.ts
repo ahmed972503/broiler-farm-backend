@@ -16,6 +16,7 @@ router.use(authenticate, requireAdmin);
 router.get("/", StaffController.getStaff);
 router.post("/", validateBody(CreateStaffSchema), StaffController.createStaff);
 router.put("/:id", StaffController.updateStaff);
+router.delete("/:id", StaffController.deleteStaff);
 router.post(
   "/attendance",
   validateBody(RecordAttendanceSchema),

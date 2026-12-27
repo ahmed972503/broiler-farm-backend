@@ -134,6 +134,9 @@ async function syncWorkerLabourRecords(): Promise<void> {
 
     if (existing) {
       claimedStaffIds.add(idOf(existing.id || existing._id));
+      // Deleted labour: claim the tombstone so no fresh row is created
+      // for this login worker, and never update/resurrect it.
+      if (isDeletedStaff(existing)) continue;
       let dirty = false;
       if (!existing.userId) {
         existing.userId = workerId;
@@ -172,6 +175,28 @@ async function syncWorkerLabourRecords(): Promise<void> {
     staffList.push(created);
     claimedStaffIds.add(idOf(created.id || created._id));
   }
+}
+
+/** Deleted labour tombstone — hidden everywhere, never resurrected. */
+export function isDeletedStaff(staff: any): boolean {
+  return Boolean(staff?.isDeleted || staff?.deletedAt);
+}
+
+/**
+ * What deleting one labour row touches. Cascade is scoped to that
+ * labour's own advance + attendance/leave records only. A linked login
+ * user account and its shed assignment are never deleted; the staff
+ * row becomes a tombstone so sync does not recreate it. Labour expense
+ * ledger rows (money already paid) stay as accounting history.
+ */
+export function labourDeletePlan(staff: any) {
+  return {
+    cascadeCollections: ["staff_advances", "attendance"] as const,
+    keepLoginUser: Boolean(staff?.userId),
+    keepShedAssignment: Boolean(staff?.userId),
+    tombstoneStaffRow: true,
+    keepExpenseLedger: true,
+  };
 }
 
 /** Keep Labour rows in sync with login workers. Workers are labour. */
