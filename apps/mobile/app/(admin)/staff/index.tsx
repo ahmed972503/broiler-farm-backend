@@ -363,7 +363,7 @@ export default function StaffManagementScreen() {
           ];
         });
         resetLabourForm();
-        loadData(true);
+        await loadData(true);
       } else {
         const detail = Array.isArray((res as any).details)
           ? (res as any).details
@@ -981,7 +981,7 @@ export default function StaffManagementScreen() {
                   >
                     {tx("Advances", "Peshgi")} (
                     {historyData.totals?.advanceCount ?? 0}) ·{" "}
-                    {label} Rs{" "}
+                    {tx("Total", "Kul")} Rs{" "}
                     {fmtRs(historyData.totals?.advancesAllTime)}
                   </Text>
                   {(historyData.advanceMonthSubtotals || []).map(

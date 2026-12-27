@@ -909,12 +909,16 @@ export class ReportService {
         }),
         { salary: 0, previousCarry: 0, advance: 0, netPayable: 0, carryNext: 0 },
       );
-    (reports as any).totals = {
-      active: sumRows(reports.filter((r: any) => !r.isLeft)),
-      left: sumRows(reports.filter((r: any) => r.isLeft)),
-      all: sumRows(reports),
-    };
-    return reports;
+    // Return an object: a totals property on an array is lost in JSON.
+    return {
+      month: monthStr,
+      rows: reports,
+      totals: {
+        active: sumRows(reports.filter((r: any) => !r.isLeft)),
+        left: sumRows(reports.filter((r: any) => r.isLeft)),
+        all: sumRows(reports),
+      },
+    } as any;
   }
 
   /**

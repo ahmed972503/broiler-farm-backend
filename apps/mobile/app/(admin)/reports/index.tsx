@@ -849,6 +849,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
           { key: "sheds", label: "Shed Comparison" },
           { key: "feed", label: "Feed Usage" },
           { key: "sales", label: "Lifting Ledger" },
+          { key: "wages", label: "Staff Wages" },
           { key: "csv_import", label: "CSV Import History" },
         ].map((r) => (
           <TouchableOpacity
@@ -1563,6 +1564,18 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       )}
 
       {/* 4. HISTORICAL CSV IMPORT VIEW */}
+      {selectedReportType === "wages" && reportData && (
+        <View style={{ gap: 6 }}>
+          <Text style={{ color: colors.text, fontWeight: "800" }}>Staff Wages — {reportData.month || ""}</Text>
+          {(reportData.rows || reportData.data || []).map((w: any, i: number) => (
+            <Text key={w.staffId || i} style={{ color: colors.text, fontSize: 12 }}>
+              {w.staffName || w.name} · Salary Rs {(w.salary ?? 0).toLocaleString()} · Pichla baqaya Rs {(w.previousCarry ?? 0).toLocaleString()} · Advance Rs {(w.advance ?? 0).toLocaleString()} · Net payable Rs {(w.netPayable ?? 0).toLocaleString()} · Carry next Rs {(w.carryNext ?? 0).toLocaleString()}
+            </Text>
+          ))}
+          <Text style={{ color: colors.textMuted, fontSize: 12 }}>Total (active) net Rs {(reportData.totals?.active?.netPayable ?? 0).toLocaleString()} · carry Rs {(reportData.totals?.active?.carryNext ?? 0).toLocaleString()}</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 12 }}>Total (left labour) net Rs {(reportData.totals?.left?.netPayable ?? 0).toLocaleString()} · carry Rs {(reportData.totals?.left?.carryNext ?? 0).toLocaleString()}</Text>
+        </View>
+      )}
       {selectedReportType === "csv_import" && (
         <Card elevated style={{ marginTop: 8 }}>
           <Text
