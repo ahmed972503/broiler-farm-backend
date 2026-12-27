@@ -3,6 +3,7 @@ import { render, fireEvent, waitFor } from "@testing-library/react-native";
 import AdminSalesScreen from "../../app/(admin)/sales";
 import { apiFetch } from "../api/client";
 import { useAuthStore } from "../store/useAuthStore";
+import { useTranslation } from "react-i18next";
 
 jest.mock("../api/client", () => ({
   getCachedApiData: jest.fn(() => null),
@@ -184,4 +185,26 @@ describe("Catching (Lifting) & Sales Screen Component Tests", () => {
       );
     });
   });
+
+  // Issue 5 regression: EN mode must show English empty texts, UR Roman Urdu.
+  // The EN argument of tx() was once Roman Urdu, so EN showed Urdu text.
+  it.each([
+    ["en", "No buyers yet — add the first with Add Buyer", "No catching lots yet"],
+    ["ur", "Abhi koi buyer nahi — Add Buyer se pehla add karein", "Abhi koi catching lot nahi"],
+  ])("empty texts follow language %s", async (lang, buyerText, lotText) => {
+    const { i18n } = useTranslation();
+    await i18n.changeLanguage(lang);
+    (apiFetch as jest.Mock).mockImplementation(async (url: string) => {
+      if (url.includes("/api/sheds")) return { success: true, data: [] };
+      return { success: true, data: [] };
+    });
+    const { getByText, queryByText } = render(<AdminSalesScreen />);
+    await waitFor(() => {
+      expect(getByText(buyerText)).toBeTruthy();
+      expect(getByText(lotText)).toBeTruthy();
+    });
+    const other = lang === "en" ? /Abhi koi/ : /No buyers yet|No catching lots yet/;
+    expect(queryByText(other)).toBeNull();
+    await i18n.changeLanguage("ur");
+  }, 20000);
 });
