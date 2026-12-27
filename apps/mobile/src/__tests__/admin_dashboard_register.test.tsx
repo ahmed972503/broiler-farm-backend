@@ -267,6 +267,30 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
       });
     });
 
+    it("shows a loading state (never a blank table) until the report arrives", async () => {
+      const original = (apiFetch as jest.Mock).getMockImplementation();
+      (apiFetch as jest.Mock).mockImplementation(async (url: string, opts?: any) => {
+        if (url.includes("/api/reports/weekly-summary/")) {
+          return new Promise(() => {}); // server has not answered yet
+        }
+        return original(url, opts);
+      });
+      try {
+        const { getByTestId, getByText, queryByText } = render(
+          <ReportsScreen />,
+        );
+        await waitFor(() => {
+          expect(getByTestId("reports-loading")).toBeTruthy();
+          expect(getByText(/Loading from server/i)).toBeTruthy();
+        });
+        // No empty/no-data claim and no stale table while loading.
+        expect(queryByText(/No feed transfers/i)).toBeNull();
+        expect(queryByText("W1")).toBeNull();
+      } finally {
+        (apiFetch as jest.Mock).mockImplementation(original);
+      }
+    });
+
     it("renders Daily Register table matching the paper notebook columns", async () => {
       const { getByTestId, getByText } = render(<ReportsScreen />);
 

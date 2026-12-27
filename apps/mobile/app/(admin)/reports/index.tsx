@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Alert,
   Platform,
   TextInput,
+  ActivityIndicator,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, showToast } from "../../../src/components/ui";
@@ -114,7 +115,11 @@ export default function ReportsScreen() {
   const [selectedReportType, setSelectedReportType] = useState("weekly_paper");
   const [reportData, setReportData] = useState<any>(null);
   const [partyLedgerData, setPartyLedgerData] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Table area starts in loading: never a blank gap or a stale table
+  // presented as current while the server answer is on its way.
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   // CSV Import State
   const [csvText, setCsvText] = useState("");
@@ -150,7 +155,16 @@ export default function ReportsScreen() {
         setBatches(res.data);
         if (res.data.length > 0) {
           // First active in shed/placement order (Shed 1), not newest.
-          setSelectedBatchId(batchIdOf(defaultBatch(res.data)));
+          // Keep a still-valid selection: resetting it here re-triggered
+          // the report effect and fetched the same report twice.
+          setSelectedBatchId((prev: string) =>
+            prev &&
+            res.data.some(
+              (b: any) => isActiveBatch(b) && batchIdOf(b) === prev,
+            )
+              ? prev
+              : batchIdOf(defaultBatch(res.data)),
+          );
           const firstActive = sortBatches(res.data).find(isActiveBatch);
           setImportBatchId((prev: string) =>
             prev &&
@@ -167,24 +181,30 @@ export default function ReportsScreen() {
   }, []);
 
   const loadReport = async (type: string, batchIdOverride?: string) => {
+    const seq = ++loadSeqRef.current;
     setSelectedReportType(type);
     setLoading(true);
+    setLoadError(null);
     setReportData(null);
     setPartyLedgerData([]);
     const bId = batchIdOverride || selectedBatchId;
+    const flockScoped =
+      type === "weekly_paper" || type === "daily_paper" || type === "batch";
+    if (flockScoped && !bId) {
+      // Flock list still loading; stay in loading state (the batches
+      // effect selects a flock, which re-triggers this load).
+      return;
+    }
 
     try {
       let endpoint = "";
       if (type === "weekly_paper") {
-        if (!bId) return;
         endpoint = `/api/reports/weekly-summary/${bId}`;
       } else if (type === "daily_paper") {
-        if (!bId) return;
         endpoint = `/api/reports/daily-register/${bId}`;
       } else if (type === "party_ledger") {
         endpoint = `/api/reports/feed-party-ledger`;
       } else if (type === "batch") {
-        if (!bId) return;
         endpoint = `/api/reports/batch/${bId}`;
       } else if (type === "sheds") {
         endpoint = "/api/reports/sheds";
@@ -200,6 +220,7 @@ export default function ReportsScreen() {
 
       if (endpoint) {
         const res = await apiFetch(endpoint, { forceRefresh: true });
+        if (seq !== loadSeqRef.current) return; // superseded switch
         if (res.success && res.data) {
           if (type === "party_ledger") {
             // API shape: { transfers, ledger } (bare array also accepted).
@@ -243,13 +264,15 @@ export default function ReportsScreen() {
           }
           return type === "weekly_paper" ? { ...res.data, batchNumber: res.data.batch?.batchNumber || res.data.batchNumber, chicksPlaced: res.data.batch?.chicksPlaced ?? res.data.chicksPlaced, placementDate: res.data.batch?.placementDate || res.data.placementDate, weeks: res.data.weeks || [] } : res.data;
         } else {
-          showDialog("Report Error", res.error || "Failed to load report");
+          setLoadError(res.error || "Failed to load report");
         }
       }
     } catch (err: any) {
-      showDialog("Error", err.message || "Failed to load report");
+      if (seq === loadSeqRef.current) {
+        setLoadError(err.message || "Failed to load report");
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   };
 
@@ -917,21 +940,74 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       {selectedReportType !== "csv_import" && (
         <View style={styles.exportBar}>
           <Button
-            title={exportingCsv ? "Downloading..." : "Download CSV"}
+            title={loading ? "Loading..." : exportingCsv ? "Downloading..." : "Download CSV"}
             variant="outline"
             size="sm"
             onPress={handleExportCSV}
-            disabled={exportingCsv}
+            disabled={exportingCsv || loading || !!loadError}
             style={{ flex: 1, minWidth: 140 }}
           />
           <Button
-            title="Print / Save PDF"
+            title={loading ? "Loading..." : "Print / Save PDF"}
             variant="secondary"
             size="sm"
             onPress={handlePrintPDF}
+            disabled={loading || !!loadError}
             style={{ flex: 1, minWidth: 140 }}
           />
         </View>
+      )}
+
+      {/* Loading / error state for the table area: never blank, never
+          the previous flock/report table, never "no data" before the
+          server confirms empty. */}
+      {selectedReportType !== "csv_import" && loading && (
+        <Card elevated style={{ marginTop: 8 }}>
+          <View
+            testID="reports-loading"
+            style={{ alignItems: "center", paddingVertical: 28 }}
+          >
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text
+              style={{
+                color: colors.text,
+                fontSize: 14,
+                fontWeight: "700",
+                marginTop: 12,
+              }}
+            >
+              Loading from server…
+            </Text>
+            <Text
+              style={{ color: colors.textSecondary, fontSize: 12, marginTop: 4 }}
+            >
+              Please wait. Report table server se aa rahi hai.
+            </Text>
+          </View>
+        </Card>
+      )}
+      {selectedReportType !== "csv_import" && !loading && loadError && (
+        <Card elevated style={{ marginTop: 8 }}>
+          <View testID="reports-load-error" style={{ paddingVertical: 16 }}>
+            <Text
+              style={{ color: colors.danger, fontSize: 14, fontWeight: "700" }}
+            >
+              Report load nahi hui
+            </Text>
+            <Text
+              style={{ color: colors.textSecondary, fontSize: 12, marginTop: 4 }}
+            >
+              {loadError}
+            </Text>
+            <Button
+              title="Retry"
+              variant="secondary"
+              size="sm"
+              onPress={() => loadReport(selectedReportType, selectedBatchId)}
+              style={{ marginTop: 12, alignSelf: "flex-start", minWidth: 120 }}
+            />
+          </View>
+        </Card>
       )}
 
       {/* 1. WEEKLY FLOCK SUMMARY VIEW (Weeks 1-6) */}
@@ -1374,7 +1450,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       )}
 
       {/* 3. FEED PARTY LEDGER (In/Out in Bags) */}
-      {selectedReportType === "party_ledger" && (
+      {selectedReportType === "party_ledger" && !loading && !loadError && (
         <Card elevated style={{ marginTop: 8 }}>
           <View style={{ marginBottom: 10 }}>
             <Text
@@ -1814,7 +1890,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       )}
 
       {/* 8. SALES / LIFTING */}
-      {selectedReportType === "sales" && (
+      {selectedReportType === "sales" && !loading && !loadError && (
         <Card elevated style={{ marginTop: 8 }}>
           <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 }}>
             LIFTING / SALES LEDGER
