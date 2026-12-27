@@ -339,7 +339,7 @@ export default function DailyEntryScreen() {
         let placementISO: string | null = null;
         if (shedId) {
           try {
-            const shedRes = await apiFetch(`/api/sheds/${shedId}`);
+            const shedRes = await apiFetch(`/api/sheds/${shedId}`, { forceRefresh: true });
             activeBatch =
               shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
             const place = String(
@@ -353,49 +353,43 @@ export default function DailyEntryScreen() {
           }
         }
 
-        // Opening birds priority:
-        // 1) shared live birds (from last daily/Today save) — skip mock 19135
-        // 2) real chooza log (not c-1 mock ids)
-        // 3) active batch birdsRemaining / chicksPlaced from API
-        const storedLiveBirds = await AsyncStorage.getItem(
-          `@broiler_farm_live_birds_${shedId}`,
-        );
-        const liveOk =
-          storedLiveBirds &&
-          !isNaN(parseInt(storedLiveBirds, 10)) &&
-          storedLiveBirds !== "19135" &&
-          parseInt(storedLiveBirds, 10) > 0;
-
-        if (liveOk) {
-          setOpeningBirds(storedLiveBirds!);
-        } else {
-          let resolved = "";
-          const storedChooza = await AsyncStorage.getItem(
-            `@broiler_farm_chooza_log_${shedId}`,
+        // Opening birds priority (authentic server first, owner rule):
+        // 1) active batch birdsRemaining / chicksPlaced from API
+        // 2) offline only: shared live birds / chooza log on phone
+        const serverBirds =
+          activeBatch?.birdsRemaining ?? activeBatch?.chicksPlaced ?? null;
+        if (serverBirds != null && Number(serverBirds) > 0) {
+          setOpeningBirds(`${Number(serverBirds)}`);
+          await AsyncStorage.setItem(
+            `@broiler_farm_live_birds_${shedId}`,
+            `${Number(serverBirds)}`,
           );
-          if (storedChooza) {
-            const parsed = JSON.parse(storedChooza);
-            const real = Array.isArray(parsed)
-              ? parsed.filter((r: any) => !String(r?.id || "").match(/^c-\d$/))
-              : [];
-            if (real.length > 0 && real[0]?.remainingBirds != null) {
-              resolved = `${real[0].remainingBirds}`;
-            }
-          }
-          if (!resolved && activeBatch) {
-            // COMMENTED OUT — shed capacity fallback (caused false Open Birds e.g. 5500)
-            const birds =
-              activeBatch?.birdsRemaining ?? activeBatch?.chicksPlaced ?? null;
-            if (birds != null && Number(birds) > 0) {
-              resolved = `${Number(birds)}`;
-            }
-          }
-          if (resolved) {
-            setOpeningBirds(resolved);
-            await AsyncStorage.setItem(
-              `@broiler_farm_live_birds_${shedId}`,
-              resolved,
+        } else if (!activeBatch) {
+          // Offline/no server batch: phone-saved value is a fallback
+          // for queueing only; server recomputes birds on sync.
+          const storedLiveBirds = await AsyncStorage.getItem(
+            `@broiler_farm_live_birds_${shedId}`,
+          );
+          const liveOk =
+            storedLiveBirds &&
+            !isNaN(parseInt(storedLiveBirds, 10)) &&
+            storedLiveBirds !== "19135" &&
+            parseInt(storedLiveBirds, 10) > 0;
+          if (liveOk) {
+            setOpeningBirds(storedLiveBirds!);
+          } else {
+            const storedChooza = await AsyncStorage.getItem(
+              `@broiler_farm_chooza_log_${shedId}`,
             );
+            if (storedChooza) {
+              const parsed = JSON.parse(storedChooza);
+              const real = Array.isArray(parsed)
+                ? parsed.filter((r: any) => !String(r?.id || "").match(/^c-\d$/))
+                : [];
+              if (real.length > 0 && real[0]?.remainingBirds != null) {
+                setOpeningBirds(`${real[0].remainingBirds}`);
+              }
+            }
           }
         }
 
@@ -443,6 +437,11 @@ export default function DailyEntryScreen() {
 
   // Live register table rows (saved entries — not hardcoded sample)
   const [registerRows, setRegisterRows] = useState<any[]>([]);
+  // "loading" until the server register answers: 0 rows / empty text
+  // must never paint before that. "offline" = phone-saved rows.
+  const [registerState, setRegisterState] = useState<
+    "loading" | "ready" | "offline"
+  >("loading");
   // Active-flock window + raw register source, kept in refs so the
   // optimistic save rebuilds rows with the same flock scope/formula.
   const flockWindowRef = useRef<FlockRecordWindow | null>(null);
@@ -466,7 +465,7 @@ export default function DailyEntryScreen() {
       const sid = user?.assignedShedId || user?.shed?.id;
       if (sid) {
         try {
-          const res = await apiFetch(`/api/sheds/${sid}`);
+          const res = await apiFetch(`/api/sheds/${sid}`, { forceRefresh: true });
           const batch =
             res?.data?.activeBatch ||
             res?.data?.currentBatch ||
@@ -527,7 +526,7 @@ export default function DailyEntryScreen() {
         date,
       );
     }
-    return 1;
+    return null;
   }, [existingTodayEntry, placementDateISO, date, registerRows]);
 
   const loadRegisterRows = async () => {
@@ -544,6 +543,7 @@ export default function DailyEntryScreen() {
         try {
           const shedRes = await apiFetch(
             `/api/sheds/${encodeURIComponent(shedId)}`,
+            { forceRefresh: true },
           );
           const batch =
             shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
@@ -569,9 +569,10 @@ export default function DailyEntryScreen() {
       // one row per calendar day. The entity cache is NOT merged
       // over a server response (stale isOffline cache rows made this
       // register show a 4th row / 4,920 while Today showed 4,940).
-      const { records: rows } = shedId
+      const { records: rows, fromServer } = shedId
         ? await loadFlockDailyRecords(shedId, window)
-        : { records: [] as any[] };
+        : { records: [] as any[], fromServer: false };
+      setRegisterState(fromServer ? "ready" : "offline");
 
       registerSourceRef.current = rows;
       const mapped = buildRegisterRows(rows, window);
@@ -588,10 +589,14 @@ export default function DailyEntryScreen() {
       }
     } catch (err) {
       console.warn("loadRegisterRows failed", err);
+      setRegisterState("offline");
     }
   };
 
   useEffect(() => {
+    // Shed switch: previous shed's rows must not paint as this shed's.
+    setRegisterState("loading");
+    setRegisterRows([]);
     loadRegisterRows();
   }, [shedId]);
 
@@ -691,7 +696,7 @@ export default function DailyEntryScreen() {
 
     setLoading(true);
 
-    const ageInDays = flockDay;
+    const ageInDays = flockDay ?? undefined;
 
     const payload = {
       batchId: isRealBatchId(batchId) ? batchId : undefined,
@@ -791,8 +796,8 @@ export default function DailyEntryScreen() {
           ? tx("Aaj ki entry update ho gayi", "Today's entry updated")
           : tx("Rozana Khata Mehfooz Ho Gaya!", "Daily record saved!"),
         message: tx(
-          `Day ${ageInDays} · ${date} (1 entry / day)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,
-          `Day ${ageInDays} · ${date} (1 din = 1 entry)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,
+          `Day ${ageInDays ?? "—"} · ${date} (1 entry / day)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,
+          `Day ${ageInDays ?? "—"} · ${date} (1 din = 1 entry)${syncState === "synced" ? " — server par sync ho gaya" : " — phone mein mehfooz, sync pending hai"}`,
         ),
       });
 
@@ -805,7 +810,7 @@ export default function DailyEntryScreen() {
             ? tx("Updated", "Update Ho Gaya")
             : tx("Saved", "Mehfooz Ho Gaya!"),
           tx(
-            `Day ${ageInDays} saved. Only one entry allowed per day — saving again updates today's row.`,
+            `Day ${ageInDays ?? "—"} saved. Only one entry allowed per day — saving again updates today's row.`,
             `Day ${ageInDays} save ho gaya. Ek din mein ek hi entry — dobara save se aaj ki row update hoti hai.`,
           ),
         );
@@ -982,7 +987,7 @@ export default function DailyEntryScreen() {
                   fontWeight: "600",
                 }}
               >
-                {tx(`Flock Day ${flockDay}`, `Flock Day ${flockDay}`)}
+                {tx(`Flock Day ${flockDay ?? "—"}`, `Flock Day ${flockDay ?? "—"}`)}
                 {" · "}
                 {date}
                 {existingTodayEntry
@@ -994,7 +999,7 @@ export default function DailyEntryScreen() {
               label={
                 existingTodayEntry
                   ? tx("Update today", "Aaj update")
-                  : tx(`Day ${flockDay}`, `Day ${flockDay}`)
+                  : tx(`Day ${flockDay ?? "—"}`, `Day ${flockDay ?? "—"}`)
               }
               variant={existingTodayEntry ? "warning" : "info"}
               size="sm"
@@ -1459,7 +1464,11 @@ export default function DailyEntryScreen() {
             </Text>
           </View>
           <Badge
-            label={`${registerRows.length} ${tx("rows", "rows")}`}
+            label={
+              registerState === "loading"
+                ? tx("loading…", "load ho raha hai…")
+                : `${registerRows.length} ${tx("rows", "rows")}`
+            }
             variant="neutral"
             size="sm"
           />
@@ -1681,14 +1690,25 @@ export default function DailyEntryScreen() {
               );
             })}
 
-            {registerRows.length === 0 ? (
+            {registerState === "loading" ? (
+              <View style={{ padding: 24, alignItems: "center", justifyContent: "center", width: 800 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: "600" }}>
+                  {tx("Loading from server…", "Server se load ho raha hai…")}
+                </Text>
+              </View>
+            ) : registerRows.length === 0 ? (
               <View style={{ padding: 24, alignItems: "center", justifyContent: "center", width: 800 }}>
                 <MaterialCommunityIcons name="information-outline" size={24} color={colors.textSecondary} />
                 <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 6, fontWeight: "600" }}>
-                  {tx(
-                    `${currentShedName}: no daily records yet. Save an entry above.`,
-                    `${currentShedName}: abhi koi rozana record nahi. Upar se save karo.`,
-                  )}
+                  {registerState === "offline"
+                    ? tx(
+                        "Offline — server se record nahi aya. Internet check karein.",
+                        "Offline — server se record nahi aya. Internet check karein.",
+                      )
+                    : tx(
+                        `${currentShedName}: no daily records yet. Save an entry above.`,
+                        `${currentShedName}: abhi koi rozana record nahi. Upar se save karo.`,
+                      )}
                 </Text>
               </View>
             ) : null}

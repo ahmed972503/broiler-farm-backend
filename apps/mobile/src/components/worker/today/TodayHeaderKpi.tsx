@@ -18,6 +18,7 @@ export function TodayHeaderKpi({
   flockBreed = "Cobb 500",
   flockDay,
   initialPlaced,
+  serverReady = true,
 }: TodayHeaderKpiProps) {
   void isShed1;
   const { colors, mode } = useTheme();
@@ -28,8 +29,9 @@ export function TodayHeaderKpi({
   const primaryDoctor = doctorsList[0];
   const doctorPhone = primaryDoctor?.phone || "0300-5551234";
   const doctorName = primaryDoctor?.name || "Dr. Ahsan";
-  const dayFromLog = choozaLog[0]?.dayNumber || feedLog[0]?.dayNumber;
-  const dayNum = flockDay || dayFromLog;
+  // Day comes from placement date only — a stale log row's day
+  // (yesterday's Day 2) must never paint as today.
+  const dayNum = flockDay;
   const hasFlock =
     (initialPlaced != null && initialPlaced > 0) ||
     feedLog.length > 0 ||
@@ -41,7 +43,9 @@ export function TodayHeaderKpi({
           `Batch: ${flockBreed} • Din ${dayNum}`,
         )
       : tx(`Batch: ${flockBreed}`, `Batch: ${flockBreed}`)
-    : `${currentShedName} • ${tx("Empty (No Active Flock)", "Khali (Koi Active Flock Nahi)")}`;
+    : serverReady
+      ? `${currentShedName} • ${tx("Empty (No Active Flock)", "Khali (Koi Active Flock Nahi)")}`
+      : `${currentShedName} • ${tx("Offline", "Offline")}`;
 
   return (
     <>
@@ -94,7 +98,7 @@ export function TodayHeaderKpi({
           has no active flock. A placed flock with no entries yet (e.g.
           Shed 2 Day 2, Live 5,000, Feed 10) is NOT empty — banner must
           agree with the KPI cards above on every shed, Shed 1 included. */}
-      {!hasFlock && currentLiveBirds === 0 && currentFeedStock === 0 && (
+      {serverReady && !hasFlock && currentLiveBirds === 0 && currentFeedStock === 0 && (
         <View
           style={{
             marginHorizontal: 16,

@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Button, Card, Badge, Input, showToast, FormModal } from "../../src/components/ui";
+import { Button, Card, Badge, Input, showToast, FormModal, LoadingScreen } from "../../src/components/ui";
 import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
 import {
   compareWithTargetWeight,
@@ -101,6 +101,9 @@ export default function WorkerWeightScreen() {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [activeSubTab, setActiveSubTab] = useState<"weekly" | "samples">("weekly");
   const [refreshing, setRefreshing] = useState(false);
+  // Loading until server flock answers: empty card must not paint first.
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
 
   // Form toggles & fields
   const [showSampleForm, setShowSampleForm] = useState(false);
@@ -116,10 +119,26 @@ export default function WorkerWeightScreen() {
   // sales-lifted birds). Stored archive numbers are history only:
   // they never override the active flock, and no stale AsyncStorage
   // live-birds value is trusted.
+  const archiveKeyFor = (sid: string) =>
+    `${STORAGE_KEY_MULTI_FLOCK_WEIGHTS}_${sid || "unassigned"}`;
+
   const loadStoredFlocks = async () => {
+    const { shedId } = resolveWorkerShed(user);
+    // Start server fetch immediately; archive read runs alongside it
+    // (no waterfall, archive never paints before server answers).
+    const serverPromise = shedId
+      ? Promise.all([
+          apiFetch(`/api/sheds/${shedId}`, { forceRefresh: true }),
+          apiFetch(`/api/daily-records?shedId=${encodeURIComponent(shedId)}`, {
+            forceRefresh: true,
+          }).catch(() => null),
+        ]).catch(() => null)
+      : Promise.resolve(null);
     let stored: FlockProfile[] = [];
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY_MULTI_FLOCK_WEIGHTS);
+      // Shed-scoped archive only. The old global key is NOT read:
+      // it could hold another shed's flocks (shed isolation rule).
+      const raw = await AsyncStorage.getItem(archiveKeyFor(shedId));
       const parsed = raw ? JSON.parse(raw) : [];
       if (Array.isArray(parsed)) stored = parsed;
     } catch {
@@ -152,16 +171,13 @@ export default function WorkerWeightScreen() {
         return { ...f, totalMortality: mort, totalLifted: lifted };
       });
 
-    const { shedId } = resolveWorkerShed(user);
     let liveFlock: FlockProfile | null = null;
+    let serverOk = false;
     try {
       if (shedId) {
-        const [shedRes, dailyRes] = await Promise.all([
-          apiFetch(`/api/sheds/${shedId}`, { forceRefresh: true }),
-          apiFetch(`/api/daily-records?shedId=${encodeURIComponent(shedId)}`, {
-            forceRefresh: true,
-          }).catch(() => null),
-        ]);
+        const serverRes = await serverPromise;
+        const [shedRes, dailyRes] = serverRes || [null, null];
+        serverOk = Boolean(shedRes?.success);
         const batch =
           shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
         if (batch?.chicksPlaced) {
@@ -326,6 +342,8 @@ export default function WorkerWeightScreen() {
       console.warn("Could not load live flock for weight", e);
     }
 
+    setOffline(!serverOk);
+    setLoading(false);
     if (liveFlock) {
       // Archive keeps closed flocks only; a stored "active" flock is
       // stale once the live summary is loaded.
@@ -350,7 +368,10 @@ export default function WorkerWeightScreen() {
   const persistFlocks = async (updated: FlockProfile[]) => {
     setFlocksList(updated);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_MULTI_FLOCK_WEIGHTS, JSON.stringify(updated));
+      await AsyncStorage.setItem(
+        archiveKeyFor(resolveWorkerShed(user).shedId),
+        JSON.stringify(updated),
+      );
     } catch (e) {
       console.warn("Error saving multi flock weights", e);
     }
@@ -480,6 +501,14 @@ export default function WorkerWeightScreen() {
   // Distinct Years in database
   const yearsList = ["all", ...Array.from(new Set(flocksList.map((f) => String(f.year))))];
 
+  if (loading) {
+    return (
+      <LoadingScreen
+        message={tx("Loading from server…", "Server se load ho raha hai…")}
+      />
+    );
+  }
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -504,6 +533,14 @@ export default function WorkerWeightScreen() {
       }
     >
       {/* ========================================================================= */}
+      {offline && (
+        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginBottom: 8 }}>
+          {tx(
+            "Offline — showing flock data saved on phone, it may be old.",
+            "Offline — phone par saved flock data dikh raha hai, purana ho sakta hai.",
+          )}
+        </Text>
+      )}
       {/* 1. TOP HEADER & MULTI-YEAR CONTROLS */}
       {/* ========================================================================= */}
       <View style={styles.headerRow}>

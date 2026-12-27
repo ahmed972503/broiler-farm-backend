@@ -123,6 +123,28 @@ describe("Zod Schemas Validation Tests", () => {
     expect(invalidRecord.success).toBe(false);
   });
 
+  it("daily record payload carries no water/temperature keys (removed totally)", () => {
+    const parsed = CreateDailyRecordSchema.safeParse({
+      batchId: "batch-1",
+      shedId: "shed-1",
+      date: "2026-03-15",
+      mortalityCount: 6,
+      feedUsedBags: 8.5,
+      // Legacy keys from old app versions must be dropped, never stored.
+      waterLiters: 1200,
+      waterUsed: 1200,
+      minTemp: 28,
+      maxTemp: 33,
+      temperature: 30,
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      const keys = Object.keys(parsed.data);
+      for (const k of ["waterLiters", "waterUsed", "minTemp", "maxTemp", "temperature"])
+        expect(keys).not.toContain(k);
+    }
+  });
+
   it("validates CreateWeightRecordSchema correctly", () => {
     const valid = CreateWeightRecordSchema.safeParse({
       batchId: "batch-1",

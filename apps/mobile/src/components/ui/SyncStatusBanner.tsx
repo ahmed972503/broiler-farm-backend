@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
   View,
   Text,
@@ -16,11 +16,30 @@ import { useLanguage } from "../../i18n";
 
 export const SyncStatusBanner: React.FC = () => {
   const { colors, spacing, typography, borderRadius } = useTheme();
-  const { isSyncing, pendingCount, syncError, queueError, syncWithServer, lastSyncTime } =
-    useSyncStore();
+  const {
+    isSyncing,
+    pendingCount,
+    syncError,
+    queueError,
+    syncWithServer,
+    refreshPendingCount,
+    queueChecked,
+    serverConfirmedAt,
+  } = useSyncStore();
   const { token, user } = useAuthStore();
   const { t } = useTranslation();
   const { tx } = useLanguage();
+
+  // Check the queue (and upload anything pending) on mount. Until the
+  // queue has been read, pendingCount=0 means "unknown" — the banner
+  // must not claim records are up to date on the server.
+  useEffect(() => {
+    refreshPendingCount();
+    if (token && user) {
+      syncWithServer(API_BASE_URL, token, user.id).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, user?.id]);
 
   const handleSyncPress = async () => {
     if (token && user) {
@@ -54,6 +73,31 @@ export const SyncStatusBanner: React.FC = () => {
     }
   };
 
+  if (!queueChecked && !isSyncing) {
+    return (
+      <View
+        style={[
+          styles.syncedBar,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <ActivityIndicator
+          size="small"
+          color={colors.textSecondary}
+          style={{ marginRight: 6 }}
+        />
+        <Text
+          style={[
+            styles.syncedText,
+            { color: colors.textSecondary, fontSize: typography.sizes.xs },
+          ]}
+        >
+          {tx("Checking sync…", "Sync check ho raha hai…")}
+        </Text>
+      </View>
+    );
+  }
+
   if (pendingCount === 0 && !isSyncing && !syncError && !queueError) {
     return (
       <View
@@ -69,7 +113,12 @@ export const SyncStatusBanner: React.FC = () => {
             { color: colors.textSecondary, fontSize: typography.sizes.xs },
           ]}
         >
-          {t("worker.syncedNotice")} {lastSyncTime ? `• ${lastSyncTime}` : ""}
+          {serverConfirmedAt
+            ? `${t("worker.syncedNotice")} • ${serverConfirmedAt}`
+            : tx(
+                "No pending entries on phone",
+                "Phone par koi pending entry nahi",
+              )}
         </Text>
       </View>
     );

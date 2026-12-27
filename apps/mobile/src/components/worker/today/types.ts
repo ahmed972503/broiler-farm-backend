@@ -130,6 +130,8 @@ export interface TodayHeaderKpiProps {
   flockBreed?: string;
   flockDay?: number;
   initialPlaced?: number;
+  /** Empty-shed label/banner only after server confirms no flock. */
+  serverReady?: boolean;
 }
 
 export interface SectionTabSwitcherProps {

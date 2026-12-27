@@ -113,12 +113,42 @@ describe("Design System UI Components", () => {
   });
 
   describe("SyncStatusBanner Component", () => {
-    it("renders synced notice when online and queue is 0", () => {
+    const isolateBanner = (state: Record<string, unknown>) => {
       useSyncStore.setState({
         pendingCount: 0,
         isSyncing: false,
         syncError: null,
-      });
+        queueError: null,
+        queueChecked: true,
+        serverConfirmedAt: null,
+        refreshPendingCount: jest.fn(async () => {}),
+        syncWithServer: jest.fn(async () => true),
+        ...state,
+      } as any);
+    };
+
+    it("does not claim synced before the queue has been checked", () => {
+      isolateBanner({ queueChecked: false });
+      const { getByText, queryByText } = render(<SyncStatusBanner />);
+      expect(getByText(/Checking sync|Sync check ho raha hai/i)).toBeTruthy();
+      expect(
+        queryByText(/Tamam record server par sync|worker\.syncedNotice/i),
+      ).toBeNull();
+    });
+
+    it("empty queue without server confirmation is not 'up to date on server'", () => {
+      isolateBanner({ queueChecked: true, serverConfirmedAt: null });
+      const { getByText, queryByText } = render(<SyncStatusBanner />);
+      expect(
+        getByText(/No pending entries on phone|Phone par koi pending entry nahi/i),
+      ).toBeTruthy();
+      expect(
+        queryByText(/Tamam record server par sync|worker\.syncedNotice/i),
+      ).toBeNull();
+    });
+
+    it("renders synced notice only after server confirmation", () => {
+      isolateBanner({ queueChecked: true, serverConfirmedAt: "06:43" });
       const { getByText } = render(<SyncStatusBanner />);
       expect(
         getByText(/Tamam record server par sync|worker\.syncedNotice/i),
@@ -126,11 +156,7 @@ describe("Design System UI Components", () => {
     });
 
     it("renders pending changes banner when items are queued", () => {
-      useSyncStore.setState({
-        pendingCount: 3,
-        isSyncing: false,
-        syncError: null,
-      });
+      isolateBanner({ pendingCount: 3 });
       const { getByText } = render(<SyncStatusBanner />);
       expect(getByText(/3/)).toBeTruthy();
       expect(getByText(/Baqi Records|sync\.pendingChanges/i)).toBeTruthy();

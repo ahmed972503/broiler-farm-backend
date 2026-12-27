@@ -20,7 +20,7 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../src/components/ui";
-import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../src/api/client";
+import { apiFetch, subscribeToApiCache } from "../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
@@ -59,13 +59,15 @@ export default function WorkerKharchaScreen() {
   const { user } = useAuthStore();
   const { shedName } = resolveWorkerShed(user);
 
-  const cachedOverview = getCachedApiData("/api/sheets/worker-overview");
-  const [flocks, setFlocks] = useState<any[]>(cachedOverview?.flocks || []);
-  const [batchId, setBatchId] = useState(cachedOverview?.batchId || "");
+  // No cache seed: stale rows/total must never paint as current.
+  // Loading until the server overview answers (owner rule).
+  const [flocks, setFlocks] = useState<any[]>([]);
+  const [batchId, setBatchId] = useState("");
   const [, setShedFeed] = useState<any | null>(null);
-  const [rows, setRows] = useState<any[]>(cachedOverview?.kharcha || []);
-  const [grandTotal, setGrandTotal] = useState(Number(cachedOverview?.grandTotal) || 0);
-  const [loading, setLoading] = useState(!cachedOverview);
+  const [rows, setRows] = useState<any[]>([]);
+  const [grandTotal, setGrandTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [date, setDate] = useState(getTodayISO());
   const [description, setDescription] = useState("");
@@ -105,9 +107,13 @@ export default function WorkerKharchaScreen() {
       });
       if (res.success) {
         applyOverview(res.data, preferBatch);
+        setOffline(false);
+      } else {
+        setOffline(true);
       }
     } catch (e) {
       console.warn(e);
+      setOffline(true);
     }
   };
 
@@ -269,6 +275,14 @@ export default function WorkerKharchaScreen() {
       >
         {tx("Worker Expense", "Worker Kharcha")}
       </Text>
+      {offline && (
+        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginTop: 4 }}>
+          {tx(
+            "Offline — server data did not arrive; figures below may be old.",
+            "Offline — server se data nahi aya, ye purana ho sakta hai.",
+          )}
+        </Text>
+      )}
       <Text
         style={{
           color: colors.textSecondary,

@@ -13,7 +13,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Card, Badge, showToast, LoadingScreen, FormModal } from "../../src/components/ui";
-import { apiFetch, API_BASE_URL, getCachedApiData } from "../../src/api/client";
+import { apiFetch, API_BASE_URL } from "../../src/api/client";
+import { resolveWorkerShed } from "../../src/utils/shedHelper";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
 import { useLanguage } from "../../src/i18n";
@@ -50,17 +51,18 @@ export default function WorkerVaccinationsScreen() {
   const { syncWithServer } = useSyncStore();
   const { tx, isUrdu } = useLanguage();
 
-  const shedId = user?.assignedShedId || user?.shed?.id;
+  const shedId = resolveWorkerShed(user).shedId;
 
   const [activeTab, setActiveTab] = useState<"register" | "tasks">("register");
-  const cachedTasks = shedId ? getCachedApiData(`/api/vaccinations/tasks?shedId=${shedId}`) : null;
-  const [tasks, setTasks] = useState<any[]>(cachedTasks || []);
-  const [loading, setLoading] = useState(!cachedTasks);
+  // No cache seed: stale tasks / empty state must not paint as final.
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [batchId, setBatchId] = useState<string>("");
   const [flockAge, setFlockAge] = useState<number>(1);
   const [placementDate, setPlacementDate] = useState<string>("");
-  const [shedName, setShedName] = useState<string>("Shed 1");
+  const [shedName, setShedName] = useState<string>(resolveWorkerShed(user).shedName);
   const dayTouchedRef = useRef(false);
 
   // Medicine entries state
@@ -93,11 +95,15 @@ export default function WorkerVaccinationsScreen() {
 
   const loadData = async () => {
     try {
+      if (!shedId) {
+        setOffline(true);
+        return;
+      }
       if (shedId) {
         const [shedRes, res, medRes] = await Promise.all([
-          apiFetch(`/api/sheds/${shedId}`),
-          apiFetch(`/api/vaccinations/tasks?shedId=${shedId}`),
-          apiFetch(`/api/vaccinations/medicines?shedId=${shedId}`),
+          apiFetch(`/api/sheds/${shedId}`, { forceRefresh: true }),
+          apiFetch(`/api/vaccinations/tasks?shedId=${shedId}`, { forceRefresh: true }),
+          apiFetch(`/api/vaccinations/medicines?shedId=${shedId}`, { forceRefresh: true }),
         ]);
         const batch =
           shedRes.data?.activeBatch || shedRes.data?.currentBatch || null;
@@ -128,6 +134,7 @@ export default function WorkerVaccinationsScreen() {
               : res.data,
           );
         }
+        setOffline(!(shedRes.success && res.success && medRes.success));
         if (medRes.success && Array.isArray(medRes.data)) {
           const byDay = new Map<number, MedicineRegisterEntry>();
           for (const r of medRes.data) {
@@ -150,6 +157,7 @@ export default function WorkerVaccinationsScreen() {
       }
     } catch (err) {
       console.warn("Failed to fetch tasks", err);
+      setOffline(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -454,10 +462,20 @@ export default function WorkerVaccinationsScreen() {
             </Text>
           </View>
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-            {tx(`${shedName} • Flock Age: Day ${flockAge}`, `${shedName} • Choozay Ki Umar: Din ${flockAge}`)}
+            {loading
+              ? tx(`${shedName} • Loading from server…`, `${shedName} • Server se load ho raha hai…`)
+              : tx(`${shedName} • Flock Age: Day ${flockAge}`, `${shedName} • Choozay Ki Umar: Din ${flockAge}`)}
           </Text>
         </View>
 
+        {offline && !loading && (
+          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginTop: 4 }}>
+            {tx(
+              "Offline — server data did not arrive; list below may be incomplete.",
+              "Offline — server se data nahi aya, neeche wali list adhoori ho sakti hai.",
+            )}
+          </Text>
+        )}
         {/* Day Navigator */}
         <View style={[styles.dayPickerPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <TouchableOpacity
@@ -466,7 +484,7 @@ export default function WorkerVaccinationsScreen() {
           >
             <Ionicons name="chevron-back" size={16} color={colors.text} />
           </TouchableOpacity>
-          <Text style={[styles.dayNavText, { color: colors.text }]}>{tx(`Day ${selectedDay}`, `Din ${selectedDay}`)}</Text>
+          <Text style={[styles.dayNavText, { color: colors.text }]}>{loading ? tx("Day —", "Din —") : tx(`Day ${selectedDay}`, `Din ${selectedDay}`)}</Text>
           <TouchableOpacity
             onPress={() => { dayTouchedRef.current = true; setSelectedDay(Math.min(45, selectedDay + 1)); }}
             style={styles.dayNavArrow}
@@ -488,7 +506,9 @@ export default function WorkerVaccinationsScreen() {
           style={{ marginRight: 6 }}
         />
         <Text style={styles.saveButtonText}>
-          {tx(`Today's Medicine (Day ${selectedDay}):`, `Aaj Ki Dawaai (Din ${selectedDay}):`)}
+          {loading
+            ? tx("Today's Medicine (Day —):", "Aaj Ki Dawaai (Din —):")
+            : tx(`Today's Medicine (Day ${selectedDay}):`, `Aaj Ki Dawaai (Din ${selectedDay}):`)}
         </Text>
       </TouchableOpacity>
 
@@ -633,7 +653,7 @@ export default function WorkerVaccinationsScreen() {
                 activeTab === "tasks" ? colors.primary : colors.textSecondary,
             }}
           >
-            {tx("Vaccination Tasks", "Teekay Ke Tasks")} ({visibleTasks.length})
+            {tx("Vaccination Tasks", "Teekay Ke Tasks")} ({loading ? "…" : visibleTasks.length})
             {pendingTaskCount > 0 ? ` • ${pendingTaskCount} ${tx("pending", "baqi")}` : ""}
           </Text>
         </TouchableOpacity>
@@ -641,7 +661,7 @@ export default function WorkerVaccinationsScreen() {
 
       {activeTab === "tasks" ? (
         <View style={{ gap: 8 }}>
-          {loading && visibleTasks.length === 0 ? (
+          {loading ? (
             <Card style={{ padding: 24, alignItems: "center", borderColor: colors.border }}>
               <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: "600" }}>
                 {tx("Loading vaccination tasks…", "Teekay ke tasks load ho rahay hain…")}
@@ -656,10 +676,15 @@ export default function WorkerVaccinationsScreen() {
                 style={{ marginBottom: 6 }}
               />
               <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: "600", textAlign: "center" }}>
-                {tx(
-                  "No vaccination tasks for this flock yet.",
-                  "Is flock ke liye abhi koi teekay ka task nahi hai.",
-                )}
+                {offline
+                  ? tx(
+                      "Server tasks did not arrive — check internet.",
+                      "Server tasks nahi aye — internet check karein.",
+                    )
+                  : tx(
+                      "No vaccination tasks for this flock yet.",
+                      "Is flock ke liye abhi koi teekay ka task nahi hai.",
+                    )}
               </Text>
             </Card>
           ) : (
@@ -747,6 +772,17 @@ export default function WorkerVaccinationsScreen() {
           </Text>
         </View>
 
+        {loading ? (
+          <Text style={{ padding: 16, fontSize: 13, color: colors.textSecondary, fontWeight: "600" }}>
+            {tx("Loading from server…", "Server se load ho raha hai…")}
+          </Text>
+        ) : entries.length === 0 ? (
+          <Text style={{ padding: 16, fontSize: 13, color: colors.textSecondary, fontWeight: "600" }}>
+            {offline
+              ? tx("Server record did not arrive — check internet.", "Server record nahi aya — internet check karein.")
+              : tx("No medicine entries yet.", "Abhi koi dawaai entry nahi hai.")}
+          </Text>
+        ) : null}
         {entries.map((item, idx) => {
           const isSelected = item.day === selectedDay;
           const rowBg = isSelected

@@ -20,18 +20,20 @@ export function useDailyLogState({
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   const fetchDailyRecords = useCallback(async () => {
-    if (!assignedShedId) return;
+    if (!assignedShedId) return false;
     try {
       // Same unified source as Today ledger / Daily Register:
       // server + pending offline mutations, one row per day. Stale
       // entity-cache rows must not resurrect deleted/edited entries.
-      const { records } = await loadFlockDailyRecords(assignedShedId, {
+      const { records, fromServer } = await loadFlockDailyRecords(assignedShedId, {
         shedId: assignedShedId,
         todayStr: farmTodayStr(),
       });
       setDailyRecords([...records].reverse());
+      return fromServer;
     } catch (err) {
       console.warn("Could not load daily log records", err);
+      return false;
     }
   }, [assignedShedId]);
 

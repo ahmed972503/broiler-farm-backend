@@ -29,7 +29,7 @@ import {
   FeedBrandItem,
 } from "../../src/services/feedBrandService";
 import { styles } from "../../src/components/worker/today/styles/todayStyles";
-import { FormModal } from "../../src/components/ui";
+import { FormModal, LoadingScreen } from "../../src/components/ui";
 
 import {
   DailyRegisterRow,
@@ -399,6 +399,7 @@ export default function UserDashboardScreen() {
     saveAndPersistDoctorsList,
     saveAndPersistMedicalList,
     loadPersistedFarmRecords,
+    serverState,
   } = persistence;
 
   // -------------------------------------------------------------------------
@@ -778,6 +779,31 @@ export default function UserDashboardScreen() {
         />
       }
     >
+      {serverState === "loading" ? (
+        <LoadingScreen
+          message={tx("Loading from server…", "Server se load ho raha hai…")}
+        />
+      ) : (
+        <>
+      {serverState === "offline" && (
+        <View
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface,
+            marginBottom: 12,
+          }}
+        >
+          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600" }}>
+            {tx(
+              "Offline — showing data saved on phone, it may be old. Entries will queue and sync later.",
+              "Offline — phone par saved data dikh raha hai, purana ho sakta hai. Entries queue ho kar baad mein sync hongi.",
+            )}
+          </Text>
+        </View>
+      )}
       {/* 1. TOP HEADER & STATS KPI BAR */}
       <TodayHeaderKpi
         isShed1={isShed1}
@@ -792,8 +818,9 @@ export default function UserDashboardScreen() {
         flockDay={
           placementDateISO
             ? flockDayFromPlacement(getTodayISO(), placementDateISO)
-            : choozaLog[0]?.dayNumber || feedLog[0]?.dayNumber
+            : undefined
         }
+        serverReady={serverState === "ready"}
         initialPlaced={initialPlaced}
       />
 
@@ -903,6 +930,8 @@ export default function UserDashboardScreen() {
           onOpenEditMedicine={handleOpenEditMedicine}
           onDeleteMedicine={handleDeleteDoctorRow}
         />
+      )}
+        </>
       )}
 
       {/* ========================================================================= */}

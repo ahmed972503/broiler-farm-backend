@@ -159,14 +159,15 @@ export function useFeedTransactionState({
         try {
           const [issuesRes, transfersRes, dailyRes, shedRes] =
             await Promise.all([
-              apiFetch("/api/feed/issues").catch(() => null),
-              apiFetch("/api/feed/transfers").catch(() => null),
+              apiFetch("/api/feed/issues", { forceRefresh: true }).catch(() => null),
+              apiFetch("/api/feed/transfers", { forceRefresh: true }).catch(() => null),
               apiFetch(
                 `/api/daily-records?shedId=${encodeURIComponent(assignedShedId)}`,
+                { forceRefresh: true },
               ).catch(() => null),
-              apiFetch(`/api/sheds/${encodeURIComponent(assignedShedId)}`).catch(
-                () => null,
-              ),
+              apiFetch(`/api/sheds/${encodeURIComponent(assignedShedId)}`, {
+                forceRefresh: true,
+              }).catch(() => null),
             ]);
           // Placement scopes stock to the live flock — seed/future daily
           // rows (Din 35 → closing 375) must not win over today's stock.
@@ -365,7 +366,7 @@ export function useFeedTransactionState({
             setLedgerTotals({ totalIn, available: nextStock });
             setAvailableStockBags(nextStock);
             await AsyncStorage.setItem(STORAGE_KEY_CLOSING_STOCK, `${nextStock}`);
-            return;
+            return true;
           }
         } catch (syncErr) {
           console.warn("Server feed sync fallback to local cache:", syncErr);
@@ -380,8 +381,10 @@ export function useFeedTransactionState({
       // (null) instead of a local feed-log/closing-cache number
       // (owner rule 2026-12-26).
       setAvailableStockBags(null);
+      return false;
     } catch (err) {
       console.warn("Error loading feed transaction data", err);
+      return false;
     }
   };
 

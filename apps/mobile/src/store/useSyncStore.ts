@@ -9,6 +9,12 @@ interface SyncState {
   pendingCount: number;
   /** Queue could not be read: pendingCount is unknown, NOT zero. */
   queueError: string | null;
+  /** False until the offline queue has actually been read this session.
+   *  pendingCount=0 before that means "unknown", never "synced". */
+  queueChecked: boolean;
+  /** Set only after a sync POST the server confirmed. An empty queue
+   *  alone never proves records are up to date on the server. */
+  serverConfirmedAt: string | null;
   lastSyncTime: string | null;
   syncError: string | null;
   /** Last successful sync item results (for mapping local IDs → serverIds). */
@@ -52,6 +58,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   isSyncing: false,
   pendingCount: 0,
   queueError: null,
+  queueChecked: false,
+  serverConfirmedAt: null,
   lastSyncTime: null,
   syncError: null,
   lastSyncResults: null,
@@ -59,12 +67,12 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   refreshPendingCount: async () => {
     try {
       const queue = await OfflineStore.getQueue();
-      set({ pendingCount: queue.length, queueError: null });
+      set({ pendingCount: queue.length, queueError: null, queueChecked: true });
     } catch (err: any) {
       // Read error != empty queue: surface it, never show "synced".
       const message =
         err?.message || "Sync queue parhi nahi ja saki — entry mehfooz hai";
-      set({ queueError: message, syncError: message });
+      set({ queueError: message, syncError: message, queueChecked: true });
     }
   },
 
@@ -79,8 +87,9 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       let accessToken = token;
       for (let round = 0; round < MAX_SYNC_ROUNDS; round++) {
         const queue = await OfflineStore.getQueue();
-        set({ pendingCount: queue.length, queueError: null });
+        set({ pendingCount: queue.length, queueError: null, queueChecked: true });
         if (queue.length === 0) {
+          // No server contact happened: do not claim server-confirmed.
           set({ isSyncing: false, pendingCount: 0, syncError: null });
           return true;
         }
@@ -132,9 +141,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
         const remainingQueue = await OfflineStore.getQueue();
         const failed = data.results.filter((r) => r.status !== "synced");
+        const confirmedAt = new Date().toLocaleTimeString();
         set({
           pendingCount: remainingQueue.length,
-          lastSyncTime: new Date().toLocaleTimeString(),
+          lastSyncTime: confirmedAt,
+          serverConfirmedAt: confirmedAt,
           lastSyncResults: data.results,
           syncError:
             remainingQueue.length > 0

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   FeedEntry,
@@ -75,6 +75,14 @@ export function usePersistence({
   const STORAGE_KEY_MEDICAL = "@broiler_farm_medical_list_v2";
   const STORAGE_KEY_ACTIVE_TAB = `@broiler_farm_today_active_tab_${assignedShedId}`;
 
+  // Server truth state for this shed. "loading" until the shed payload
+  // answers: initial []/0 state must never paint as authentic stock,
+  // birds, Day or empty shed. "offline" keeps local rows labelled.
+  const [serverState, setServerState] = useState<
+    "loading" | "ready" | "offline"
+  >("loading");
+  const loadedForShedRef = useRef<string | null>(null);
+
   // Persistent Storage Save Helpers (Persists immediately across page refreshes)
   const saveAndPersistFeedLog = async (updated: FeedEntry[]) => {
     setFeedLog(updated);
@@ -122,6 +130,12 @@ export function usePersistence({
 
   // Restore persisted state on component mount / page refresh
   const loadPersistedFarmRecords = async () => {
+    // Shed switch (tabs stay mounted): back to loading, never show the
+    // previous shed's numbers as this shed's. Pull-to-refresh on the
+    // same shed keeps the ready screen (no zero flash either way).
+    if (loadedForShedRef.current !== assignedShedId) {
+      setServerState("loading");
+    }
     try {
       const storedFeed = await AsyncStorage.getItem(STORAGE_KEY_FEED);
       if (storedFeed) {
@@ -207,6 +221,12 @@ export function usePersistence({
         const shedRes = assignedShedId
           ? await apiFetch(`/api/sheds/${assignedShedId}`, { forceRefresh: true })
           : null;
+        if (!assignedShedId || !shedRes?.success) {
+          // No server answer: keep local rows, labelled offline.
+          // Never present an unconfirmed empty shed as authentic.
+          setServerState("offline");
+          return;
+        }
         const batch =
           shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
         // STRICT SHED ISOLATION: no active flock in THIS shed = empty.
@@ -223,6 +243,8 @@ export function usePersistence({
           await AsyncStorage.setItem(STORAGE_KEY_CHOOZA, JSON.stringify([]));
           await AsyncStorage.removeItem(`@broiler_farm_daily_closing_stock_${assignedShedId}`);
           await AsyncStorage.removeItem("@broiler_farm_daily_closing_stock");
+          loadedForShedRef.current = assignedShedId;
+          setServerState("ready");
           return;
         }
         // Guardrail: issued bags are shed stock. Server shared formula
@@ -666,11 +688,17 @@ export function usePersistence({
             );
           }
         }
+        loadedForShedRef.current = assignedShedId;
+        // Shed KPI is server-fresh; ledger rows are only authentic
+        // when daily records also came from the server.
+        setServerState(dailyFromServer ? "ready" : "offline");
       } catch {
-        // offline — keep local values
+        // offline — keep local values, labelled offline on screen
+        setServerState("offline");
       }
     } catch (err) {
       console.warn("Failed to load persisted farm records", err);
+      setServerState("offline");
     }
   };
 
@@ -684,5 +712,6 @@ export function usePersistence({
     saveAndPersistDoctorsList,
     saveAndPersistMedicalList,
     loadPersistedFarmRecords,
+    serverState,
   };
 }

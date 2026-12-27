@@ -13,7 +13,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
-import { Card, Badge, Button, Input, showToast, FormModal } from "../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, FormModal, LoadingScreen } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL, invalidateApiCache } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
@@ -281,12 +281,22 @@ export default function WorkerHistoryScreen() {
     expenseState.toggleHideExpense(itemId, tx);
   };
 
+  // "loading" until server answers: totals 0 / tab counts (0) /
+  // empty states must never paint as authentic first.
+  const [ledgerState, setLedgerState] = useState<
+    "loading" | "ready" | "offline"
+  >("loading");
+  const ledgerShedRef = React.useRef<string | null>(null);
+
   const loadData = async () => {
+    if (ledgerShedRef.current !== shedId) setLedgerState("loading");
     try {
-      await Promise.all([
+      const [feedOk, dailyOk] = await Promise.all([
         feedState.loadFeedData(),
         dailyState.fetchDailyRecords(),
       ]);
+      ledgerShedRef.current = shedId;
+      setLedgerState(feedOk && dailyOk ? "ready" : "offline");
       // Roz-Marra paused via feature flag — keep code, skip network
       if (ROZ_MARRA_LEDGER_ENABLED) {
         await expenseState.loadExpensesData();
@@ -313,6 +323,7 @@ export default function WorkerHistoryScreen() {
       }
     } catch (err) {
       console.warn("Error loading ledger data", err);
+      setLedgerState("offline");
     } finally {
       dailyState.setLoading(false);
       dailyState.setRefreshing(false);
@@ -369,6 +380,14 @@ export default function WorkerHistoryScreen() {
     loadExpensesData: expenseState.loadExpensesData,
   });
 
+  if (ledgerState === "loading") {
+    return (
+      <LoadingScreen
+        message={tx("Loading from server…", "Server se load ho raha hai…")}
+      />
+    );
+  }
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -392,6 +411,14 @@ export default function WorkerHistoryScreen() {
         />
       }
     >
+      {ledgerState === "offline" && (
+        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginBottom: 8 }}>
+          {tx(
+            "Offline — showing data saved on phone, it may be old.",
+            "Offline — phone par saved data dikh raha hai, purana ho sakta hai.",
+          )}
+        </Text>
+      )}
       {/* Screen Title */}
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>

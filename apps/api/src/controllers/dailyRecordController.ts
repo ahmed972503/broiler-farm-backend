@@ -508,6 +508,13 @@ export class DailyRecordController {
         closingFeedStockBags: _clientClosingFeedStockBags,
         customColumnES: _legacyCustomColumnES,
         esColumnValue: _legacyEsColumnValue,
+        // Water/temperature removed totally (owner rule): strip legacy
+        // keys so old app versions cannot re-write them.
+        waterLiters: _legacyWaterLiters,
+        waterUsed: _legacyWaterUsed,
+        minTemp: _legacyMinTemp,
+        maxTemp: _legacyMaxTemp,
+        temperature: _legacyTemperature,
         isLocked: _ignoredIsLocked,
         choozaLockedAt: _ignoredChoozaLockedAt,
         feedDayLockedAt: _ignoredFeedDayLockedAt,
@@ -734,6 +741,9 @@ export class DailyRecordController {
       // Opening/closing are server-derived; never store client values.
       delete safeBody.openingFeedStockBags;
       delete safeBody.closingFeedStockBags;
+      // Water/temperature removed totally: never store legacy keys.
+      for (const f of ["waterLiters", "waterUsed", "minTemp", "maxTemp", "temperature"])
+        delete safeBody[f];
       if (!scope.feed) {
         for (const f of [
           "openingFeedStockBags","feedUsedDayShiftBags","feedUsedNightShiftBags",
