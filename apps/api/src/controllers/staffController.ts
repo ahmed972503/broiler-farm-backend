@@ -8,6 +8,7 @@ import {
   isDeletedStaff,
   labourDeletePlan,
 } from "../services/labourSync";
+import { buildLabourHistory } from "../services/labourHistory";
 
 export class StaffController {
   static async getStaff(_req: AuthRequest, res: Response): Promise<void> {
@@ -247,6 +248,46 @@ export class StaffController {
           loginUserKept: plan.keepLoginUser,
         },
       });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async getStaffHistory(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const id = String(req.params.id || "");
+      let staff: any = null;
+      try {
+        staff = await Staff.findById(id);
+      } catch {
+        staff = null;
+      }
+      if (!staff || isDeletedStaff(staff)) {
+        res
+          .status(404)
+          .json({ success: false, error: "Staff member not found" });
+        return;
+      }
+      const monthRaw = String(req.query.month || "");
+      const month = /^\d{4}-\d{2}$/.test(monthRaw)
+        ? monthRaw
+        : new Date().toISOString().substring(0, 7);
+      // Only this labour's own records, by staffId (duplicate names
+      // exist — never match history by name).
+      const [advances, attendance] = await Promise.all([
+        StaffAdvance.find({ staffId: id }),
+        Attendance.find({ staffId: id }),
+      ]);
+      const data = buildLabourHistory(
+        typeof staff.toObject === "function" ? staff.toObject() : staff,
+        advances as any[],
+        attendance as any[],
+        month,
+      );
+      res.json({ success: true, data });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

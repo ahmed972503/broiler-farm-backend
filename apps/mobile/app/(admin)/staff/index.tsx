@@ -139,6 +139,40 @@ export default function StaffManagementScreen() {
   const [leaveDate, setLeaveDate] = useState(todayYmd());
   const [savingLeave, setSavingLeave] = useState(false);
 
+  const [historyFor, setHistoryFor] = useState<any | null>(null);
+  const [historyData, setHistoryData] = useState<any | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const historySeq = useRef(0);
+
+  const openHistory = async (item: any) => {
+    const staffId = String(item.staffId || "");
+    if (!staffId) return;
+    const seq = ++historySeq.current;
+    setHistoryFor(item);
+    setHistoryData(null);
+    setHistoryError("");
+    setHistoryLoading(true);
+    try {
+      const res: any = await apiFetch(
+        `/api/staff/${encodeURIComponent(staffId)}/history?month=${month}`,
+        { forceRefresh: true },
+      );
+      if (historySeq.current !== seq) return;
+      if (!res?.success || !res.data) {
+        throw new Error(
+          res?.error || tx("History load failed", "History load nahi hui"),
+        );
+      }
+      setHistoryData(res.data);
+    } catch (e: any) {
+      if (historySeq.current !== seq) return;
+      setHistoryError(e?.message || tx("History load failed", "History load nahi hui"));
+    } finally {
+      if (historySeq.current === seq) setHistoryLoading(false);
+    }
+  };
+
   // forceRefresh bypasses the 45s GET cache. Without it, loadData() after a
   // save returned the cached (pre-save) wages and the table never updated
   // until the cache expired and the page was reopened.
@@ -609,7 +643,7 @@ export default function StaffManagementScreen() {
         )}
       </Text>
 
-      {!showAdd && !advanceFor && !leaveFor ? (
+      {!showAdd && !advanceFor && !leaveFor && !historyFor ? (
         <Button
           title={tx("+ Add labour", "+ Labour add karo")}
           onPress={() => {
@@ -841,6 +875,262 @@ export default function StaffManagementScreen() {
               />
             </View>
         </FormModal>
+
+        <FormModal
+          visible={Boolean(historyFor)}
+          title={`${tx("History — ", "History — ")}${historyFor?.staffName || ""}`}
+          onClose={() => setHistoryFor(null)}
+        >
+          <ScrollView style={{ maxHeight: 540 }} nestedScrollEnabled>
+            {historyLoading ? (
+              <Text
+                style={{
+                  color: colors.textMuted,
+                  fontSize: 13,
+                  paddingVertical: 24,
+                  textAlign: "center",
+                }}
+              >
+                {tx("Loading from server…", "Server se load ho raha hai…")}
+              </Text>
+            ) : historyError ? (
+              <View style={{ paddingVertical: 16, gap: 10 }}>
+                <Text style={{ color: colors.danger, fontSize: 13 }}>
+                  {historyError}
+                </Text>
+                <Button
+                  title={tx("Retry", "Dobara try karo")}
+                  variant="outline"
+                  onPress={() => historyFor && openHistory(historyFor)}
+                />
+              </View>
+            ) : historyData ? (
+              <View style={{ gap: 14, paddingBottom: 8 }}>
+                <View>
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontWeight: "800",
+                      fontSize: 15,
+                    }}
+                  >
+                    {historyData.staff?.name || historyFor?.staffName || ""}
+                  </Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                    {[
+                      historyData.staff?.phone &&
+                      historyData.staff.phone !== "03000000000"
+                        ? historyData.staff.phone
+                        : "",
+                      historyData.staff?.joiningDate
+                        ? `${tx("Joined", "Join")}: ${historyData.staff.joiningDate}`
+                        : "",
+                      historyData.staff?.status === "inactive" ||
+                      historyData.staff?.leavingDate
+                        ? tx("Left", "Chor gaya")
+                        : tx("Active", "Active"),
+                      `${tx("Salary", "Salary")}: Rs ${fmtRs(historyData.summary?.salary)}`,
+                    ]
+                      .filter(Boolean)
+                      .join("  ·  ")}
+                  </Text>
+                </View>
+
+                <View
+                  style={{
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 8,
+                    padding: 10,
+                    gap: 4,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontWeight: "800",
+                      fontSize: 13,
+                    }}
+                  >
+                    {tx(
+                      `This month (${monthLabel(month)})`,
+                      `Is mahine (${monthLabel(month)})`,
+                    )}
+                  </Text>
+                  <Text style={{ color: colors.text, fontSize: 12 }}>
+                    {tx("Salary", "Salary")}: Rs{" "}
+                    {fmtRs(historyData.summary?.salary)} ·{" "}
+                    {tx("Advance", "Peshgi")}: −Rs{" "}
+                    {fmtRs(historyData.summary?.advances)} ·{" "}
+                    {tx("Leave days", "Chutti din")}:{" "}
+                    {historyData.summary?.leaveDays ?? 0}
+                  </Text>
+                  <Text
+                    style={{
+                      color: colors.primary,
+                      fontWeight: "800",
+                      fontSize: 13,
+                    }}
+                  >
+                    {tx("Net payable", "Baqi milni")}: Rs{" "}
+                    {fmtRs(historyData.summary?.netPayable)}
+                  </Text>
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontWeight: "800",
+                      fontSize: 13,
+                    }}
+                  >
+                    {tx("Advances", "Peshgi")} (
+                    {historyData.totals?.advanceCount ?? 0}) ·{" "}
+                    {tx("Total", "Kul")} Rs{" "}
+                    {fmtRs(historyData.totals?.advancesAllTime)}
+                  </Text>
+                  {(historyData.advanceMonthSubtotals || []).map(
+                    (m: any) => (
+                      <Text
+                        key={`adv-month-${m.month}`}
+                        style={{ color: colors.textMuted, fontSize: 11 }}
+                      >
+                        {m.month}: Rs {fmtRs(m.total)} ({m.count})
+                      </Text>
+                    ),
+                  )}
+                  {(historyData.advances || []).length === 0 ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                      {tx(
+                        "No advance entries yet.",
+                        "Abhi koi peshgi entry nahi.",
+                      )}
+                    </Text>
+                  ) : (
+                    (historyData.advances || []).map((a: any) => (
+                      <View
+                        key={a.id || `${a.date}-${a.amount}`}
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: colors.border,
+                          paddingVertical: 6,
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontSize: 12 }}>
+                            {a.date}
+                            {a.reason ? ` · ${a.reason}` : ""}
+                          </Text>
+                          <Text
+                            style={{ color: colors.textMuted, fontSize: 11 }}
+                          >
+                            {tx("Running total", "Kul ab tak")}: Rs{" "}
+                            {fmtRs(a.runningTotal)}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            color: colors.danger,
+                            fontWeight: "700",
+                            fontSize: 12,
+                          }}
+                        >
+                          −Rs {fmtRs(a.amount)}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontWeight: "800",
+                      fontSize: 13,
+                    }}
+                  >
+                    {tx("Leave", "Chutti")} · {tx("Total", "Kul")}{" "}
+                    {historyData.totals?.leaveDaysAllTime ?? 0}{" "}
+                    {tx("days", "din")}
+                  </Text>
+                  {(historyData.leaveMonthSubtotals || []).map((m: any) => (
+                    <Text
+                      key={`leave-month-${m.month}`}
+                      style={{ color: colors.textMuted, fontSize: 11 }}
+                    >
+                      {m.month}: {m.total} {tx("days", "din")}
+                    </Text>
+                  ))}
+                  {(historyData.leave || []).length === 0 ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                      {tx("No leave entries yet.", "Abhi koi chutti entry nahi.")}
+                    </Text>
+                  ) : (
+                    (historyData.leave || []).map((l: any) => (
+                      <View
+                        key={l.id || `${l.fromDate}-${l.status}`}
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: colors.border,
+                          paddingVertical: 6,
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontSize: 12 }}>
+                            {l.fromDate === l.toDate
+                              ? l.fromDate
+                              : `${l.fromDate} → ${l.toDate}`}
+                            {l.reason ? ` · ${l.reason}` : ""}
+                          </Text>
+                          <Text
+                            style={{ color: colors.textMuted, fontSize: 11 }}
+                          >
+                            {l.status === "absent"
+                              ? tx("Absent", "Ghair hazir")
+                              : tx("Leave", "Chutti")}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            color: colors.text,
+                            fontWeight: "700",
+                            fontSize: 12,
+                          }}
+                        >
+                          {l.days} {tx("days", "din")}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+                </View>
+
+                <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                  {tx(
+                    "Salary is paid after deducting advances above; there is no separate salary payment record.",
+                    "Salary upar wali peshgi kaat kar di jati hai; alag salary payment record nahi hai.",
+                  )}
+                </Text>
+              </View>
+            ) : null}
+          </ScrollView>
+          <View style={styles.row}>
+            <Button
+              title={tx("Close", "Band karo")}
+              variant="outline"
+              onPress={() => setHistoryFor(null)}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </FormModal>
       </View>
 
       <Text
@@ -904,7 +1194,7 @@ export default function StaffManagementScreen() {
                   flex: 1.2,
                   minWidth: 120,
                 },
-                { label: tx("Actions", "Actions"), flex: 2.6, minWidth: 285 },
+                { label: tx("Actions", "Actions"), flex: 3.2, minWidth: 360 },
               ].map((h) => (
                 <Text
                   key={h.label}
@@ -1065,8 +1355,8 @@ export default function StaffManagementScreen() {
                   </Text>
                   <View
                     style={{
-                      flex: 2.6,
-                      minWidth: 285,
+                      flex: 3.2,
+                      minWidth: 360,
                       flexDirection: "row",
                       alignItems: "center",
                       flexWrap: "wrap",
@@ -1143,6 +1433,26 @@ export default function StaffManagementScreen() {
                         }}
                       >
                         {tx("Leave", "Chutti")}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => openHistory(item)}
+                      style={[
+                        styles.actionChip,
+                        {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.surface,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontSize: 11,
+                          fontWeight: "700",
+                        }}
+                      >
+                        {tx("History", "History")}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -1279,7 +1589,7 @@ export default function StaffManagementScreen() {
                   >
                     {fmtRs(totals.netPayable)}
                   </Text>
-                  <View style={{ flex: 2.6, minWidth: 285 }} />
+                  <View style={{ flex: 3.2, minWidth: 360 }} />
                 </View>
               );
             })()}

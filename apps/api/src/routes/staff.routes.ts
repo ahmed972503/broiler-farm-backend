@@ -14,6 +14,8 @@ const router = Router();
 router.use(authenticate, requireAdmin);
 
 router.get("/", StaffController.getStaff);
+// Admin-only via router.use(authenticate, requireAdmin) above.
+router.get("/:id/history", StaffController.getStaffHistory);
 router.post("/", validateBody(CreateStaffSchema), StaffController.createStaff);
 router.put("/:id", StaffController.updateStaff);
 router.delete("/:id", StaffController.deleteStaff);
