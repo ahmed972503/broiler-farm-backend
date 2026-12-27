@@ -12,7 +12,7 @@ import { useTheme } from "../../../src/theme";
 import { Button, Card, FormModal, Input, LoadingScreen } from "../../../src/components/ui";
 import { showToast } from "../../../src/store/useToastStore";
 import { DailyRecordActions } from "../../../src/components/dailyRecord/DailyRecordActions";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { recordMortality, flockDayNumber } from "@broiler/shared";
@@ -25,10 +25,15 @@ export default function AdminDailyRecordsScreen() {
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
-  const cachedRecords = getCachedApiData("/api/daily-records?scope=current");
-  const [records, setRecords] = useState<any[]>(cachedRecords || []);
-  const [excludedCount, setExcludedCount] = useState(0);
-  const [loading, setLoading] = useState(!cachedRecords);
+  // Authentic server data only: no cache-seeded rows presented as
+  // current. Loading until the server answers.
+  const [records, setRecords] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [tableLoading, setTableLoading] = useState(false);
+  // Shed card selected in the register (view), separate from the
+  // add-entry form selection below.
+  const [viewShedId, setViewShedId] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   // Admin add-entry: any shed with an active flock, server data only.
   const [sheds, setSheds] = useState<any[]>([]);
@@ -74,10 +79,13 @@ export default function AdminDailyRecordsScreen() {
       if (seq !== loadSeq.current) return;
       if (res.success && Array.isArray(res.data)) {
         setRecords(res.data);
-        setExcludedCount(Number(res.excludedCount) || 0);
+        setLoadError(false);
+      } else if (seq === loadSeq.current) {
+        setLoadError(true);
       }
     } catch (err) {
       console.warn("Failed to load daily records:", err);
+      if (seq === loadSeq.current) setLoadError(true);
     } finally {
       if (seq === loadSeq.current) {
         setLoading(false);
@@ -136,14 +144,43 @@ export default function AdminDailyRecordsScreen() {
     await loadRecords(true);
   };
 
+  const loadSheds = async () => {
+    try {
+      const res: any = await apiFetch("/api/sheds", { forceRefresh: true });
+      if (res.success && Array.isArray(res.data)) {
+        setSheds(res.data);
+        // Default: first shed with an active flock (Shed 1), never a
+        // mixed all-sheds table.
+        setViewShedId((prev) => {
+          const valid = res.data.some(
+            (sh: any) => String(sh.id || sh._id || "") === prev,
+          );
+          if (valid) return prev;
+          const first =
+            res.data.find((sh: any) => sh.currentBatch) || res.data[0];
+          return String(first?.id || first?._id || "");
+        });
+      }
+    } catch {}
+  };
+
   useEffect(() => {
-    loadRecords();
-    apiFetch("/api/sheds", { forceRefresh: true })
-      .then((res: any) => {
-        if (res.success && Array.isArray(res.data)) setSheds(res.data);
-      })
-      .catch(() => {});
+    loadRecords(true);
+    loadSheds();
   }, []);
+
+  // Selecting a shed card: table shows loading, never the previous
+  // shed's rows as current, then fresh server rows for this shed.
+  const selectShed = async (id: string) => {
+    if (id === viewShedId) return;
+    setViewShedId(id);
+    setTableLoading(true);
+    try {
+      await loadRecords(true);
+    } finally {
+      setTableLoading(false);
+    }
+  };
 
   const selectedShed = sheds.find(
     (s) => String(s.id || s._id || "") === selShedId,
@@ -151,7 +188,11 @@ export default function AdminDailyRecordsScreen() {
   const selectedBatch = selectedShed?.currentBatch || null;
 
   const openAdd = () => {
-    const first = sheds.find((s) => s.currentBatch);
+    // Add defaults to the shed card currently selected.
+    const current = sheds.find(
+      (s) => String(s.id || s._id || "") === viewShedId && s.currentBatch,
+    );
+    const first = current || sheds.find((s) => s.currentBatch);
     setSelShedId(String(first?.id || first?._id || ""));
     setAddOpen(true);
   };
@@ -226,19 +267,38 @@ export default function AdminDailyRecordsScreen() {
     }
   };
 
-  // Calculations for summary stats
-  // Shared guardrail: mortalityCount/mortality24h are one total.
-  const totalMortality = records.reduce((sum, r) => sum + recordMortality(r), 0);
-  const totalFeedBags = records.reduce(
-    (sum, r) =>
-      sum +
-      (Number(r.feedUsedBags) ||
-        (Number(r.feedUsedDayShiftBags) || 0) +
-          (Number(r.feedUsedNightShiftBags) || 0)),
+  // Per-shed register: entries belong to a shed only through its
+  // current active flock id (strict shed isolation; old/closed
+  // flock rows never enter another shed's table).
+  const feedOf = (r: any) =>
+    Number(r.feedUsedBags) ||
+    (Number(r.feedUsedDayShiftBags) || 0) +
+      (Number(r.feedUsedNightShiftBags) || 0);
+  const rowsForShed = (shed: any) => {
+    const batch = shed?.currentBatch;
+    if (!batch) return [];
+    const batchId = String(batch.id || batch._id || "");
+    const shedId = String(shed.id || shed._id || "");
+    return records.filter((r) => {
+      const rBatch = String(r.batchId?.id || r.batchId?._id || r.batchId || "");
+      const rShed = String(r.shedId?.id || r.shedId?._id || r.shedId || "");
+      return rBatch === batchId && (!rShed || rShed === shedId);
+    });
+  };
+  const viewShed =
+    sheds.find((s) => String(s.id || s._id || "") === viewShedId) || null;
+  const viewRows = viewShed ? rowsForShed(viewShed) : [];
+  const viewShedName = viewShed
+    ? viewShed.name || `Shed ${viewShed.shedNumber ?? ""}`
+    : "";
+  // Totals for the SELECTED shed/flock only.
+  const totalMortality = viewRows.reduce(
+    (sum, r) => sum + recordMortality(r),
     0,
   );
+  const totalFeedBags = viewRows.reduce((sum, r) => sum + feedOf(r), 0);
 
-  if (loading && records.length === 0) {
+  if (loading || sheds.length === 0) {
     return (
       <LoadingScreen
         message={tx("Loading Daily Flock Register...", "Rozana Flock Khata Register Load Ho Raha Hai...")}
@@ -284,14 +344,6 @@ export default function AdminDailyRecordsScreen() {
           >
             {tx("Daily Flock Register", "Rozana Flock Khata Register")}
           </Text>
-          {excludedCount > 0 ? (
-            <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-              {tx(
-                `${excludedCount} purani flock ki entries is total mein shamil nahi.`,
-                `${excludedCount} purani flock ki entries is total mein shamil nahi.`,
-              )}
-            </Text>
-          ) : null}
         </View>
         <View style={{ marginTop: 10, alignSelf: "flex-start" }}>
           <Button
@@ -301,26 +353,82 @@ export default function AdminDailyRecordsScreen() {
         </View>
       </View>
 
+      {/* Shed cards: select a shed, its flock entries show below */}
+      {loadError && !tableLoading ? (
+        <View style={{ padding: 16, alignItems: "center", marginBottom: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.surface }}>
+          <Text style={{ color: colors.danger, fontWeight: "700", marginBottom: 8 }}>
+            {tx("Could not load from server.", "Server se load nahi hua.")}
+          </Text>
+          <Button title={tx("Retry", "Dobara Try Karein")} onPress={() => { setLoading(true); loadRecords(true); loadSheds(); }} />
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginBottom: spacing.md }}>
+        {sheds.map((shed) => {
+          const id = String(shed.id || shed._id || "");
+          const batch = shed.currentBatch;
+          const selected = id === viewShedId;
+          const rows = rowsForShed(shed);
+          const mort = rows.reduce((sum, r) => sum + recordMortality(r), 0);
+          const feed = rows.reduce((sum, r) => sum + feedOf(r), 0);
+          const metric = (label: string, value: string) => (
+            <View style={{ minWidth: 62 }}>
+              <Text style={{ fontSize: 14, fontWeight: "800", color: colors.text }}>{value}</Text>
+              <Text style={{ fontSize: 9, color: colors.textMuted }}>{label}</Text>
+            </View>
+          );
+          return (
+            <TouchableOpacity
+              key={id}
+              onPress={() => selectShed(id)}
+              style={{
+                flex: 1, minWidth: isMobile ? 150 : 200, padding: 12, borderRadius: 10,
+                borderWidth: selected ? 2 : 1,
+                borderColor: selected ? colors.primary : colors.border,
+                backgroundColor: selected ? `${colors.primary}14` : colors.surface,
+              }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={{ fontSize: 15, fontWeight: "800", color: colors.text }}>
+                  {shed.name || `Shed ${shed.shedNumber ?? ""}`}
+                </Text>
+                {selected ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
+              </View>
+              <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2, marginBottom: 8 }}>
+                {batch
+                  ? `${batch.batchNumber} • ${tx("Day", "Din")} ${batch.ageInDays ?? "—"}`
+                  : tx("No active flock", "Koi active flock nahi")}
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {metric(tx("Live Birds", "Zinda Choozay"), batch ? Number(batch.birdsRemaining ?? 0).toLocaleString() : "—")}
+                {metric(tx("Entries", "Entries"), String(rows.length))}
+                {metric(tx("Mortality", "Mortality"), mort.toLocaleString())}
+                {metric(tx("Feed (bags)", "Feed (borian)"), feed.toLocaleString())}
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {/* ========================================================================= */}
-      {/* 2. SUMMARY KPI ROW */}
+      {/* 2. SUMMARY KPI ROW — selected shed only */}
       {/* ========================================================================= */}
       <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginBottom: spacing.md }}>
         <View style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: "600" }}>{tx("TOTAL ENTRIES", "KUL ENTRIES")}</Text>
+          <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: "600" }}>{`${viewShedName} — ${tx("TOTAL ENTRIES", "KUL ENTRIES")}`}</Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: colors.text, marginTop: 2 }}>
-            {records.length} {tx("Days", "Din")}
+            {viewRows.length} {tx("Days", "Din")}
           </Text>
         </View>
 
         <View style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: "600" }}>{tx("TOTAL MORTALITY", "KUL MORTALITY")}</Text>
+          <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: "600" }}>{`${viewShedName} — ${tx("TOTAL MORTALITY", "KUL MORTALITY")}`}</Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: colors.danger, marginTop: 2 }}>
             {totalMortality.toLocaleString()} {tx("Birds", "Choozay")}
           </Text>
         </View>
 
         <View style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: "600" }}>{tx("TOTAL FEED CONSUMED", "KUL KHORAK")}</Text>
+          <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: "600" }}>{`${viewShedName} — ${tx("TOTAL FEED CONSUMED", "KUL KHORAK")}`}</Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: "#3B82F6", marginTop: 2 }}>
             {totalFeedBags.toLocaleString()} {tx("Bags", "Borian")}
           </Text>
@@ -330,28 +438,39 @@ export default function AdminDailyRecordsScreen() {
       {/* ========================================================================= */}
       {/* 3. DAILY FLOCK REGISTER TABLE */}
       {/* ========================================================================= */}
+      <Text style={{ fontSize: 15, fontWeight: "800", color: colors.text, marginBottom: 8 }}>
+        {viewShedName}
+        {viewShed?.currentBatch ? ` — ${viewShed.currentBatch.batchNumber} ${tx("entries", "entries")}` : ` — ${tx("no active flock", "koi active flock nahi")}`}
+      </Text>
       <Card style={{ padding: 0, overflow: "hidden", borderColor: colors.border, borderWidth: 1 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={true} contentContainerStyle={{ minWidth: "100%" }}>
           <View style={{ minWidth: "100%", flex: 1 }}>
             {/* Table Header Row */}
             <View style={[styles.tableHeaderRow, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
               <Text style={[styles.headerCol, { width: 140, color: colors.textSecondary }]}>{tx("DATE & DAY", "TAREEKH AUR DIN")}</Text>
-              <Text style={[styles.headerCol, { width: 180, color: colors.textSecondary }]}>{tx("SHED / FLOCK", "SHED / FLOCK")}</Text>
               <Text style={[styles.headerCol, { width: 110, textAlign: "center", color: colors.textSecondary }]}>{tx("MORTALITY", "MORTALITY")}</Text>
               <Text style={[styles.headerCol, { width: 130, textAlign: "center", color: colors.textSecondary }]}>{tx("FEED USED", "KHORAK")}</Text>
               <Text style={[styles.headerCol, { flex: 1, minWidth: 180, color: colors.textSecondary }]}>{tx("DIAGNOSIS / NOTES", "TAFSEELAT / NOTES")}</Text>
-              <Text style={[styles.headerCol, { width: 100, textAlign: "center", color: colors.textSecondary }]}>{tx("ACT", "ACT")}</Text>
+              <Text style={[styles.headerCol, { width: 100, textAlign: "center", color: colors.textSecondary }]}>{tx("ACTIONS", "ACTIONS")}</Text>
             </View>
 
             {/* Table Data Rows */}
-            {records.length === 0 && !loading ? (
+            {tableLoading ? (
               <View style={{ padding: 30, alignItems: "center" }}>
                 <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-                  No daily records found.
+                  {tx("Loading from server…", "Server se load ho raha hai…")}
+                </Text>
+              </View>
+            ) : viewRows.length === 0 ? (
+              <View style={{ padding: 30, alignItems: "center" }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
+                  {viewShed?.currentBatch
+                    ? tx("No entries yet for this shed.", "Is shed ki abhi koi entry nahi.")
+                    : tx("No active flock in this shed.", "Is shed mein koi active flock nahi.")}
                 </Text>
               </View>
             ) : (
-              records.map((record, index) => {
+              viewRows.map((record, index) => {
                 const isEven = index % 2 === 0;
                 const mort = recordMortality(record);
                 const feed = record.feedUsedBags || 0;
@@ -385,19 +504,6 @@ export default function AdminDailyRecordsScreen() {
                         </View>
                         <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 1 }}>
                           {record.createdBy?.name ? `By: ${record.createdBy.name}` : ""}
-                        </Text>
-                      </View>
-
-                      {/* 2. Shed / Flock — which shed this row belongs to */}
-                      <View style={{ width: 180, justifyContent: "center" }}>
-                        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
-                          {record.shedName ||
-                            (record.shedNumber != null
-                              ? `Shed ${record.shedNumber}`
-                              : tx("Shed —", "Shed —"))}
-                        </Text>
-                        <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 1 }}>
-                          {record.flockNumber || record.batchNumber || ""}
                         </Text>
                       </View>
 
