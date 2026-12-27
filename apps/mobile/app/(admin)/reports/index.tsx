@@ -134,6 +134,17 @@ export default function ReportsScreen() {
       ),
   );
   const [exportingCsv, setExportingCsv] = useState(false);
+  // Measured width of the table area inside the card. The inner table
+  // View sits in a horizontal ScrollView, where width:"100%" resolves
+  // against the scroll content (its minWidth), not the card — so on a
+  // wide screen the table stopped at minWidth with dead space right.
+  // Sizing it from the measured area stretches it to the full card
+  // width; below minWidth it keeps scrolling on narrow screens.
+  const [tableAreaWidth, setTableAreaWidth] = useState(0);
+  const onTableAreaLayout = (e: any) => {
+    const w = Math.round(e?.nativeEvent?.layout?.width || 0);
+    if (w > 0 && w !== tableAreaWidth) setTableAreaWidth(w);
+  };
 
   // Chips + defaults in shedNumber/placement order, not API newest-first.
   // App-side closed-flock filter too: a stale cache holding a closed
@@ -1059,17 +1070,25 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             </Text>
           </View>
 
-          <Text
-            style={{ color: colors.textMuted, fontSize: 10, marginBottom: 4 }}
-          >
-            Table side par scroll hoti hai →
-          </Text>
+          {tableAreaWidth > 0 && tableAreaWidth < 840 ? (
+            <Text
+              style={{ color: colors.textMuted, fontSize: 10, marginBottom: 4 }}
+            >
+              Table side par scroll hoti hai →
+            </Text>
+          ) : null}
+          <View onLayout={onTableAreaLayout} style={{ width: "100%" }}>
           <ScrollView
             horizontal
-            showsHorizontalScrollIndicator={true}
+            showsHorizontalScrollIndicator={tableAreaWidth < 840}
             style={{ width: "100%" }}
           >
-            <View style={{ width: "100%", minWidth: 840 }}>
+            <View
+              style={{
+                width: Math.max(tableAreaWidth, 840),
+                minWidth: 840,
+              }}
+            >
               {/* Header Row */}
               <View
                 style={[
@@ -1083,7 +1102,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                   Week
                 </Text>
                 <Text
-                  style={[styles.colHeader, { flex: 1.75, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 2.2, color: colors.white }]}
                 >
                   Dates
                 </Text>
@@ -1164,7 +1183,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                   >
                     W{w.weekNumber}
                   </Text>
-                  <Text style={[styles.colCell, { flex: 1.75, fontSize: 10 }]}>
+                  <Text style={[styles.colCell, { flex: 2.2, fontSize: 10 }]}>
                     {w.dateRangeLabel ||
                       weekDateRange(
                         reportData.placementDate,
@@ -1237,6 +1256,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
               ))}
             </View>
           </ScrollView>
+          </View>
         </Card>
       )}
 
@@ -1255,17 +1275,25 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
             </Text>
           </View>
 
-          <Text
-            style={{ color: colors.textMuted, fontSize: 10, marginBottom: 4 }}
-          >
-            Table side par scroll hoti hai →
-          </Text>
+          {tableAreaWidth > 0 && tableAreaWidth < 1075 ? (
+            <Text
+              style={{ color: colors.textMuted, fontSize: 10, marginBottom: 4 }}
+            >
+              Table side par scroll hoti hai →
+            </Text>
+          ) : null}
+          <View onLayout={onTableAreaLayout} style={{ width: "100%" }}>
           <ScrollView
             horizontal
-            showsHorizontalScrollIndicator={true}
+            showsHorizontalScrollIndicator={tableAreaWidth < 1075}
             style={{ width: "100%" }}
           >
-            <View style={{ width: "100%", minWidth: 1075 }}>
+            <View
+              style={{
+                width: Math.max(tableAreaWidth, 1075),
+                minWidth: 1075,
+              }}
+            >
               <View
                 style={[
                   styles.gridHeaderRow,
@@ -1273,79 +1301,79 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                 ]}
               >
                 <Text
-                  style={[styles.colHeader, { width: 80, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1.231, color: colors.white }]}
                 >
                   Date
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 45, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.692, color: colors.white }]}
                 >
                   Day
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 65, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1, color: colors.white }]}
                 >
                   Op Feed
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 65, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1, color: colors.white }]}
                 >
                   Feed Day
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 65, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1, color: colors.white }]}
                 >
                   Feed Ngt
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 65, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1, color: colors.white }]}
                 >
                   24h Feed
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 70, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1.077, color: colors.white }]}
                 >
                   Cum Feed
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 65, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1, color: colors.white }]}
                 >
                   Cls Feed
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 75, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1.154, color: colors.white }]}
                 >
                   Op Birds
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 60, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.923, color: colors.white }]}
                 >
                   Mort Day
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 60, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.923, color: colors.white }]}
                 >
                   Mort Ngt
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 60, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 0.923, color: colors.white }]}
                 >
                   24h Mort
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 65, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1, color: colors.white }]}
                 >
                   Cum Mort
                 </Text>
                 <Text
-                  style={[styles.colHeader, { width: 75, color: colors.white }]}
+                  style={[styles.colHeader, { flex: 1.154, color: colors.white }]}
                 >
                   Cls Birds
                 </Text>
                 <Text
                   style={[
                     styles.colHeader,
-                    { width: 140, color: colors.white },
+                    { flex: 2.154, color: colors.white },
                   ]}
                 >
                   Feed Remarks
@@ -1363,46 +1391,46 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                     },
                   ]}
                 >
-                  <Text style={[styles.colCell, { width: 80, fontSize: 11 }]}>
+                  <Text style={[styles.colCell, { flex: 1.231, fontSize: 11 }]}>
                     {r.date}
                   </Text>
                   <Text
-                    style={[styles.colCell, { width: 45, fontWeight: "700" }]}
+                    style={[styles.colCell, { flex: 0.692, fontWeight: "700" }]}
                   >
                     {r.dayNumber}
                   </Text>
-                  <Text style={[styles.colCell, { width: 65 }]}>
+                  <Text style={[styles.colCell, { flex: 1 }]}>
                     {r.openingFeedStockBags}
                   </Text>
-                  <Text style={[styles.colCell, { width: 65 }]}>
+                  <Text style={[styles.colCell, { flex: 1 }]}>
                     {r.feedUsedDayBags}
                   </Text>
-                  <Text style={[styles.colCell, { width: 65 }]}>
+                  <Text style={[styles.colCell, { flex: 1 }]}>
                     {r.feedUsedNightBags}
                   </Text>
                   <Text
-                    style={[styles.colCell, { width: 65, fontWeight: "700" }]}
+                    style={[styles.colCell, { flex: 1, fontWeight: "700" }]}
                   >
                     {r.totalFeed24hBags}
                   </Text>
                   <Text
                     style={[
                       styles.colCell,
-                      { width: 70, fontWeight: "700", color: colors.primary },
+                      { flex: 1.077, fontWeight: "700", color: colors.primary },
                     ]}
                   >
                     {r.cumulativeFeedBags}
                   </Text>
-                  <Text style={[styles.colCell, { width: 65 }]}>
+                  <Text style={[styles.colCell, { flex: 1 }]}>
                     {r.closingFeedStockBags}
                   </Text>
-                  <Text style={[styles.colCell, { width: 75 }]}>
+                  <Text style={[styles.colCell, { flex: 1.154 }]}>
                     {r.openingBirds?.toLocaleString()}
                   </Text>
                   <Text
                     style={[
                       styles.colCell,
-                      { width: 60, color: colors.danger },
+                      { flex: 0.923, color: colors.danger },
                     ]}
                   >
                     {r.mortalityDay}
@@ -1410,7 +1438,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                   <Text
                     style={[
                       styles.colCell,
-                      { width: 60, color: colors.danger },
+                      { flex: 0.923, color: colors.danger },
                     ]}
                   >
                     {r.mortalityNight}
@@ -1418,7 +1446,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                   <Text
                     style={[
                       styles.colCell,
-                      { width: 60, color: colors.danger, fontWeight: "700" },
+                      { flex: 0.923, color: colors.danger, fontWeight: "700" },
                     ]}
                   >
                     {r.totalMortality24h}
@@ -1426,18 +1454,18 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
                   <Text
                     style={[
                       styles.colCell,
-                      { width: 65, color: colors.danger, fontWeight: "700" },
+                      { flex: 1, color: colors.danger, fontWeight: "700" },
                     ]}
                   >
                     {r.cumulativeMortality}
                   </Text>
                   <Text
-                    style={[styles.colCell, { width: 75, fontWeight: "700" }]}
+                    style={[styles.colCell, { flex: 1.154, fontWeight: "700" }]}
                   >
                     {r.closingBirds?.toLocaleString()}
                   </Text>
                   <Text
-                    style={[styles.colCell, { width: 140, fontSize: 10 }]}
+                    style={[styles.colCell, { flex: 2.154, fontSize: 10 }]}
                     numberOfLines={1}
                   >
                     {r.feedRemarks || "-"}
@@ -1446,6 +1474,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
               ))}
             </View>
           </ScrollView>
+          </View>
         </Card>
       )}
 
