@@ -1,4 +1,10 @@
-import { Pool } from "pg";
+import { Pool, types } from "pg";
+
+// Postgres `date` columns (OID 1082) must stay "YYYY-MM-DD" strings.
+// pg's default parser returns a JS Date at local midnight, which can
+// shift the calendar day across timezones (owner/ChatGPT schema fix
+// 2026-12-27: date columns are now real date type in Supabase).
+types.setTypeParser(1082, (v: string) => v);
 import bcrypt from "bcryptjs";
 import { config } from "./index";
 import {
