@@ -75,8 +75,177 @@ const ZEBRA = "0.973 0.980 0.988";   // #f8fafc
 const TOTALS = "0.886 0.910 0.941";  // #e2e8f0
 const BORDER = "0.796 0.835 0.882";  // #cbd5e1
 
-export function buildDesignedPdf(title: string, doc: PdfDoc): Buffer {
-  const sections = (doc.sections || []).filter((s) => s && Array.isArray(s.headers));
+/**
+ * Legacy plain-lines payloads (older app builds that flatten the report
+ * HTML to text lines) reconstructed into the structured document, so
+ * they render the same designed table instead of a line dump under the
+ * header band (Issue 13 follow-up: phone screenshot showed green header
+ * + plain lines, no table). Handles both legacy shapes: pipe-joined
+ * rows ("1 | 28-Dec-2026 | Day 1 | ...") and cell-per-line flattening
+ * (every header/cell on its own line, as in the screenshot).
+ */
+const KNOWN_HEADERS: string[][] = [
+  ["#", "DATE", "DAY", "TIME RANGE", "STARTING BIRDS", "DAY MORT", "NIGHT MORT", "24H MORTALITY", "CULLS / DISCARDS", "MORTALITY REASON", "SURVIVING LIVE BIRDS"],
+  ["#", "DATE", "DAY", "STARTING BIRDS", "DAY MORT", "NIGHT MORT", "24H MORTALITY", "CULLS / DISCARDS", "MORTALITY REASON", "SURVIVING LIVE BIRDS"],
+  ["#", "DATE", "DAY", "TIME RANGE", "SF OPEN (BAGS)", "STOCK IN (AAMAD)", "DAY FEED", "NIGHT FEED", "24H TOTAL USED", "SF CLOSE (BALANCE)", "FEED BRAND / REMARKS"],
+  ["#", "DATE", "DAY", "SF OPEN (BAGS)", "STOCK IN (AAMAD)", "DAY FEED", "NIGHT FEED", "24H TOTAL USED", "SF CLOSE (BALANCE)", "FEED BRAND / REMARKS"],
+  ["#", "Doctor Name", "Specialization", "Phone Number", "Available Hours"],
+  ["#", "Disease Name", "Prescribed Medicine / Solution", "Dosage & Instructions", "Consultant Doctor"],
+];
+const norm = (s: string) => clean(s).toUpperCase();
+function headerMatchAt(lines: string[], i: number): string[] | null {
+  for (const headers of KNOWN_HEADERS) {
+    if (headers.every((h, j) => norm(lines[i + j] || "") === norm(h))) return headers;
+  }
+  return null;
+}
+function parsePreamble(preamble: string[]): { farm?: string; subtitle?: string; meta?: string } {
+  const farmIdx = preamble.findIndex(
+    (l) => /[A-Z]/.test(l) && l === l.toUpperCase() && l.length > 5,
+  );
+  if (farmIdx >= 0) {
+    return {
+      farm: preamble[farmIdx],
+      subtitle: preamble[farmIdx + 1] || undefined,
+      meta: preamble.slice(farmIdx + 2).join(" ") || undefined,
+    };
+  }
+  return {
+    subtitle: preamble[0] || undefined,
+    meta: preamble.slice(1).join(" ") || undefined,
+  };
+}
+const isTotals = (s: string) => /^TOTALS?\b/i.test(s);
+function footerCells(label: string, rest: string[], cols: number): PdfCell[] {
+  const colspan = Math.max(1, cols - rest.length);
+  return [{ text: label, colspan }, ...rest.map((text) => ({ text }))];
+}
+
+export function legacyLinesToDoc(title: string, rawLines: string[]): PdfDoc {
+  const signatures: string[] = [];
+  const lines = (rawLines || [])
+    .map((l) => clean(l))
+    .filter(Boolean)
+    .filter((l) => {
+      if (/signature/i.test(l) || /^Manager \/ Admin$/i.test(l)) {
+        signatures.push(l);
+        return false;
+      }
+      return true;
+    });
+  if (!lines.length) return { subtitle: title, lines: [] };
+
+  // ---- pipe-joined rows ----
+  if (lines.some((l) => l.includes(" | "))) {
+    const preamble: string[] = [];
+    const sections: PdfSection[] = [];
+    let current: PdfSection | null = null;
+    let pendingHeading = "";
+    for (const line of lines) {
+      if (!line.includes(" | ")) {
+        if (!current && !sections.length) preamble.push(line);
+        else pendingHeading = line;
+        continue;
+      }
+      const cells = line.split(" | ").map((c) => clean(c));
+      if (!current || cells[0] === "#") {
+        current = {
+          ...(pendingHeading ? { heading: pendingHeading } : {}),
+          headers: cells,
+          rows: [],
+        };
+        sections.push(current);
+        pendingHeading = "";
+      } else if (isTotals(cells[0])) {
+        current.footer = footerCells(cells[0], cells.slice(1), current.headers.length);
+      } else {
+        const row = cells.slice(0, current.headers.length);
+        while (row.length < current.headers.length) row.push("-");
+        current.rows.push(row);
+      }
+    }
+    if (sections.length) {
+      return { ...parsePreamble(preamble), sections, signatures, lines: [] };
+    }
+  }
+
+  // ---- cell-per-line flattening (screenshot shape) ----
+  let firstHeader = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (headerMatchAt(lines, i)) { firstHeader = i; break; }
+  }
+  if (firstHeader < 0) return { subtitle: title, lines, signatures };
+
+  const preamble = lines.slice(0, firstHeader);
+  let pendingHeading = "";
+  if (preamble.length && /^\d+\.\s/.test(preamble[preamble.length - 1])) {
+    pendingHeading = preamble.pop() as string;
+  }
+  const sections: PdfSection[] = [];
+  let i = firstHeader;
+  while (i < lines.length) {
+    const headers = headerMatchAt(lines, i);
+    if (!headers) break;
+    i += headers.length;
+    const cols = headers.length;
+    const cells: string[] = [];
+    while (
+      i < lines.length &&
+      !headerMatchAt(lines, i) &&
+      !isTotals(lines[i]) &&
+      !(/^\d+\.\s/.test(lines[i]) && headerMatchAt(lines, i + 1))
+    ) {
+      cells.push(lines[i++]);
+    }
+    const rows: string[][] = [];
+    for (let r = 0; r < cells.length; r += cols) {
+      const row = cells.slice(r, r + cols);
+      while (row.length < cols) row.push("-");
+      rows.push(row);
+    }
+    const section: PdfSection = {
+      ...(pendingHeading ? { heading: pendingHeading } : {}),
+      headers,
+      rows,
+    };
+    pendingHeading = "";
+    if (i < lines.length && isTotals(lines[i])) {
+      const label = lines[i++];
+      const rest: string[] = [];
+      while (
+        i < lines.length &&
+        !headerMatchAt(lines, i) &&
+        !(/^\d+\.\s/.test(lines[i]) && headerMatchAt(lines, i + 1))
+      ) {
+        rest.push(lines[i++]);
+      }
+      section.footer = footerCells(label, rest, cols);
+    }
+    sections.push(section);
+    if (i < lines.length && /^\d+\.\s/.test(lines[i]) && headerMatchAt(lines, i + 1)) {
+      pendingHeading = lines[i++];
+    }
+  }
+  return { ...parsePreamble(preamble), sections, signatures, lines: [] };
+}
+
+export function buildDesignedPdf(title: string, inputDoc: PdfDoc): Buffer {
+  let doc = inputDoc;
+  let sections = (doc.sections || []).filter((s) => s && Array.isArray(s.headers) && s.headers.length);
+  if (!sections.length && doc.lines?.length) {
+    const parsed = legacyLinesToDoc(title, doc.lines);
+    if (parsed.sections?.length) {
+      doc = {
+        ...parsed,
+        farm: doc.farm || parsed.farm,
+        subtitle:
+          doc.subtitle && doc.subtitle !== title ? doc.subtitle : parsed.subtitle || doc.subtitle,
+        meta: doc.meta || parsed.meta,
+        signatures: doc.signatures?.length ? doc.signatures : parsed.signatures,
+      };
+      sections = parsed.sections;
+    }
+  }
   const maxCols = Math.max(1, ...sections.map((s) => s.headers.length));
   const landscape = maxCols >= 7;
   const W = landscape ? 842 : 595;
