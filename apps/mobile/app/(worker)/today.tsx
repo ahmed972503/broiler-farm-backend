@@ -659,7 +659,7 @@ export default function UserDashboardScreen() {
       showToast({
         type: "success",
         title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("Feed Calculation landscape PDF generated.", "PDF download shuru ho gaya hai."),
+        message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
       });
     } catch (e: any) {
       showDialog(
@@ -687,7 +687,7 @@ export default function UserDashboardScreen() {
       showToast({
         type: "success",
         title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("Chooza Calculation landscape PDF generated.", "PDF download shuru ho gaya hai."),
+        message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
       });
     } catch (e: any) {
       showDialog(
@@ -705,7 +705,7 @@ export default function UserDashboardScreen() {
       showToast({
         type: "success",
         title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("Doctor & Medicine PDF generated.", "PDF download shuru ho gaya hai."),
+        message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
       });
     } catch (e: any) {
       showDialog(

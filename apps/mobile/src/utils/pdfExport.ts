@@ -1,5 +1,12 @@
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import { apiFetch, API_BASE_URL } from "../api/client";
+import {
+  notifyPdfDownload,
+  dismissPdfDownloadNotification,
+} from "../services/nativeNotifications";
 
 /** Decode HTML entities (&bull; •, &mdash; —, numeric, ...) to plain text. */
 export function decodeEntities(s: string): string {
@@ -119,12 +126,56 @@ export function htmlToLines(html: string): string[] {
     .filter(Boolean);
 }
 
+const DOWNLOADS_DIR_KEY = "@broiler_farm_downloads_dir_uri_v1";
+
+/** Unique, filesystem-safe PDF filename (chooza-pdf-20261228-0648.pdf). */
+export function pdfDownloadFilename(filename: string, now = new Date()): string {
+  const base = (filename || "report.pdf").replace(/\.pdf$/i, "").replace(/[^a-zA-Z0-9-_]+/g, "-");
+  const p = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+  return `${base}-${stamp}.pdf`;
+}
+
 /**
- * Real PDF export on every platform. Web opens the print view; native
- * asks the backend for a signed PDF download URL and opens it, so the
- * phone browser downloads an actual designed PDF file (attachment
- * disposition, so Chrome shows the download notification). Throws on
- * failure — callers must not show a "ready" dialog unless this resolves.
+ * Save the downloaded PDF into the phone Downloads folder on Android via
+ * the Storage Access Framework. The folder permission is asked once and
+ * remembered; afterwards every PDF lands in Downloads directly, like an
+ * email attachment. Returns false when the user declines, so the caller
+ * can fall back to the share sheet.
+ */
+async function saveToAndroidDownloads(localUri: string, filename: string): Promise<boolean> {
+  const SAF = FileSystem.StorageAccessFramework;
+  let dirUri = await AsyncStorage.getItem(DOWNLOADS_DIR_KEY).catch(() => null);
+  if (dirUri) {
+    try {
+      await SAF.readDirectoryAsync(dirUri);
+    } catch {
+      dirUri = null;
+    }
+  }
+  if (!dirUri) {
+    const perm = await SAF.requestDirectoryPermissionsAsync();
+    if (!perm.granted) return false;
+    dirUri = perm.directoryUri;
+    await AsyncStorage.setItem(DOWNLOADS_DIR_KEY, dirUri).catch(() => {});
+  }
+  const fileUri = await SAF.createFileAsync(dirUri, filename, "application/pdf");
+  const base64 = await FileSystem.readAsStringAsync(localUri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  await FileSystem.writeAsStringAsync(fileUri, base64, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  return true;
+}
+
+/**
+ * Real PDF export on every platform (Issues 12-14). Web opens the print
+ * view. Native downloads the designed PDF inside the app — no Chrome —
+ * with progress + completion in the notification bar, saves it to the
+ * Downloads folder on Android (share sheet on iOS / when folder access is
+ * declined). Throws on failure — callers must not show a success dialog
+ * unless this resolves.
  */
 export async function exportPdf(opts: {
   title: string;
@@ -152,5 +203,71 @@ export async function exportPdf(opts: {
   if (!res.success || !path) {
     throw new Error((res as any)?.error || "PDF export failed. Please try again.");
   }
-  await Linking.openURL(`${API_BASE_URL}${path}`);
+
+  const filename = pdfDownloadFilename(opts.filename);
+  const localUri = `${FileSystem.cacheDirectory}${filename}`;
+  const notifId = `pdf-download-${filename}`;
+  await notifyPdfDownload({
+    identifier: notifId,
+    title: `${opts.title} download ho rahi hai`,
+    body: filename,
+    sticky: true,
+  });
+  let lastPct = -1;
+  try {
+    const download = FileSystem.createDownloadResumable(
+      `${API_BASE_URL}${path}`,
+      localUri,
+      {},
+      ({ totalBytesWritten, totalBytesExpectedToWrite }) => {
+        if (!totalBytesExpectedToWrite) return;
+        const pct = Math.floor((totalBytesWritten / totalBytesExpectedToWrite) * 100);
+        if (pct >= lastPct + 25 && pct < 100) {
+          lastPct = pct;
+          void notifyPdfDownload({
+            identifier: notifId,
+            title: `${opts.title} download ho rahi hai — ${pct}%`,
+            body: filename,
+            sticky: true,
+          });
+        }
+      },
+    );
+    const result = await download.downloadAsync();
+    if (!result || result.status !== 200) {
+      throw new Error(`PDF download failed (status ${result?.status ?? "unknown"}). Please try again.`);
+    }
+    const info = await FileSystem.getInfoAsync(result.uri);
+    if (!info.exists || !info.size) throw new Error("PDF file khaali download hui. Dobara try karein.");
+
+    let savedToDownloads = false;
+    if (Platform.OS === "android") {
+      savedToDownloads = await saveToAndroidDownloads(result.uri, filename).catch(() => false);
+    }
+    if (!savedToDownloads) {
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(result.uri, {
+          mimeType: "application/pdf",
+          dialogTitle: opts.title,
+          UTI: "com.adobe.pdf",
+        });
+      } else if (Platform.OS === "android") {
+        throw new Error("Downloads folder ki permission nahi mili. PDF save nahi hui, dobara try karein.");
+      }
+    }
+    await dismissPdfDownloadNotification(notifId);
+    await notifyPdfDownload({
+      identifier: `${notifId}-done`,
+      title: `${opts.title} download ho gayi`,
+      body: savedToDownloads ? `${filename} — Downloads folder mein save hai` : filename,
+    });
+  } catch (e) {
+    await dismissPdfDownloadNotification(notifId);
+    await notifyPdfDownload({
+      identifier: `${notifId}-failed`,
+      title: `${opts.title} download nahi hui`,
+      body: "Dobara try karein.",
+    });
+    throw e;
+  }
 }

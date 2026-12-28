@@ -244,3 +244,36 @@ jest.mock("expo-sqlite", () => ({
     }),
   })),
 }));
+
+// Mock expo-file-system / expo-sharing / expo-notifications (PDF download)
+jest.mock("expo-file-system", () => ({
+  cacheDirectory: "file:///cache/",
+  documentDirectory: "file:///docs/",
+  EncodingType: { Base64: "base64", UTF8: "utf8" },
+  createDownloadResumable: jest.fn(() => ({
+    downloadAsync: jest.fn(async () => ({ uri: "file:///cache/x.pdf", status: 200 })),
+  })),
+  getInfoAsync: jest.fn(async () => ({ exists: true, size: 1234 })),
+  readAsStringAsync: jest.fn(async () => "JVBERi0="),
+  writeAsStringAsync: jest.fn(async () => {}),
+  StorageAccessFramework: {
+    requestDirectoryPermissionsAsync: jest.fn(async () => ({ granted: true, directoryUri: "content://downloads" })),
+    readDirectoryAsync: jest.fn(async () => []),
+    createFileAsync: jest.fn(async () => "content://downloads/x.pdf"),
+  },
+}));
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => {}),
+}));
+jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => {}),
+  getPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  scheduleNotificationAsync: jest.fn(async () => "id"),
+  dismissNotificationAsync: jest.fn(async () => {}),
+  cancelScheduledNotificationAsync: jest.fn(async () => {}),
+  setBadgeCountAsync: jest.fn(async () => {}),
+  AndroidImportance: { HIGH: 4 },
+}));

@@ -645,7 +645,7 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
       showToast({
         type: "success",
         title: "PDF Ready",
-        message: "PDF download / print view khul gaya hai.",
+        message: "PDF download ho gayi hai.",
       });
     } catch (e: any) {
       showToast({ type: "error", title: "PDF Export Failed", message: e?.message || "PDF export nahi hua." });

@@ -220,6 +220,47 @@ export async function scheduleVaccinationReminders(shedId?: string | null): Prom
 }
 
 /**
+ * Download progress/completion in the notification bar (Issue 14), like an
+ * email attachment download. Same identifier replaces the previous one, so
+ * progress updates do not stack. Best-effort: never blocks the download.
+ */
+export async function notifyPdfDownload(opts: {
+  identifier: string;
+  title: string;
+  body: string;
+  sticky?: boolean;
+}): Promise<void> {
+  if (!isNative) return;
+  try {
+    const granted = await initNativeNotifications();
+    if (!granted) return;
+    await Notifications.dismissNotificationAsync(opts.identifier).catch(() => {});
+    await Notifications.scheduleNotificationAsync({
+      identifier: opts.identifier,
+      content: {
+        title: opts.title,
+        body: opts.body,
+        sound: !opts.sticky,
+        sticky: !!opts.sticky,
+        data: { kind: "pdf-download" },
+      },
+      trigger: { channelId: CHANNEL_ID },
+    });
+  } catch (e) {
+    console.warn("[Notifications] pdf download notify failed", e);
+  }
+}
+
+export async function dismissPdfDownloadNotification(identifier: string): Promise<void> {
+  if (!isNative) return;
+  try {
+    await Notifications.dismissNotificationAsync(identifier);
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * One entry point called on app open (after auth restore in the hook):
  * permission/channel, badge clear, entry reminder (workers), missed-shift
  * and vaccination checks.
