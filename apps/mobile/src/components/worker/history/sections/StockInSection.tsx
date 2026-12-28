@@ -53,6 +53,7 @@ export default function StockInSection({
           </View>
           <View style={[styles.tCol, { flex: 1, alignItems: "flex-start" }]}>
             <Text style={[styles.tCellText, { color: colors.textSecondary }]}>{item.millParty}</Text>
+        {item.syncLabel ? <Text style={{ color: "#D97706", fontSize: 11, fontWeight: "700" }}>{item.syncLabel}</Text> : null}
           </View>
           <View style={[styles.tCol, { width: 75 }]}>
             <Text

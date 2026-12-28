@@ -98,7 +98,7 @@ jest.mock("../models", () => {
 });
 
 import * as models from "../models";
-import { SyncService } from "../services/syncService";
+import { SyncService, sanitizeCreatePayload } from "../services/syncService";
 import { DailyRecordController } from "../controllers/dailyRecordController";
 import { summarizeFlock } from "@broiler/shared";
 
@@ -318,5 +318,23 @@ describe("sync guardrails", () => {
     }).totalMortality;
     expect(body.totalMortality).toBe(dashboardTotal);
     expect(body.totalMortality).toBe(0);
+  });
+
+  it("RECORD_GONE: serverId deleted feed/expense/kharcha/daily never resurrects", async () => {
+    const cases=[
+      item({clientMutationId:"gone-feed",entityType:"FEED_ISSUE",payload:{serverId:"feed_issue_deleted",shedId:"shedA",batchId:"batchNew",bags:2,date:"2026-12-25"}}),
+      item({clientMutationId:"gone-exp",entityType:"EXPENSE",payload:{serverId:"expense_deleted",amount:100,category:"food_tea",date:"2026-12-25",description:"Tea"}}),
+      item({clientMutationId:"gone-kh",entityType:"KHARCHA",payload:{serverId:"kharcha_deleted",shedId:"shedA",batchId:"batchNew",amount:100,date:"2026-12-25",description:"Tea"}}),
+      item({clientMutationId:"gone-daily",entityType:"DAILY_RECORD",payload:{serverId:"daily_deleted",shedId:"shedA",batchId:"batchNew",date:"2026-12-25",mortalityCount:1}}),
+    ];
+    const r=await sync(cases);
+    expect(r.every((x:any)=>x.status==="error"&&x.code==="RECORD_GONE")).toBe(true);
+    expect(store("FeedIssue")).toHaveLength(0); expect(store("Expense")).toHaveLength(0);
+    expect(store("DailyKharchaEntry")).toHaveLength(0); expect(store("DailyRecord")).toHaveLength(0);
+  });
+  it("new local entry without serverId creates; client id stripped", async () => {
+    expect(sanitizeCreatePayload({id:"daily_x",_id:"x",serverId:"y",bags:1})).toEqual({bags:1});
+    const r=await sync([item({clientMutationId:"new-exp",entityType:"EXPENSE",payload:{id:"exp-1",amount:100,category:"food_tea",date:"2026-12-25",description:"Tea"}})]);
+    expect(r[0].status).toBe("synced"); expect(store("Expense")).toHaveLength(1);
   });
 });

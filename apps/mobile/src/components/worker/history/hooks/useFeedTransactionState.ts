@@ -3,6 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../../../../api/client";
 import { getTodayISO } from "../../today/helpers";
 import { summarizeFlock, summarizeShedFeed } from "@broiler/shared";
+import { OfflineStore } from "../../../../db/offlineStore";
+import { annotateRow, classifyLegacyRow, envelopeRows, offlineWarning, unpackRows } from "../../../../db/cacheReconciliation";
 
 export const INITIAL_REAL_FEED_IN = [
   {
@@ -94,6 +96,7 @@ export function useFeedTransactionState({
   const [availableStockBags, setAvailableStockBags] = useState<number | null>(null);
   // Ledger card totals from shared summarizeShedFeed (flock-scoped):
   // Available = IN - OUT = Today remaining. Null until server load.
+  const [offlineCacheWarning, setOfflineCacheWarning] = useState<string | null>(null);
   const [ledgerTotals, setLedgerTotals] = useState<{
     totalIn: number; available: number;
   } | null>(null);
@@ -139,20 +142,14 @@ export function useFeedTransactionState({
       let localOut: any[] = [];
 
       const storedIn = await AsyncStorage.getItem(STORAGE_KEY_FEED_IN);
-      if (storedIn) {
-        const parsed = JSON.parse(storedIn);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          localIn = parsed;
-        }
-      }
+      let savedAt: string | undefined;
+      if (storedIn) { const u=unpackRows(JSON.parse(storedIn)); localIn=u.rows; savedAt=u.savedAt; }
 
       const storedOut = await AsyncStorage.getItem(STORAGE_KEY_FEED_OUT);
-      if (storedOut) {
-        const parsed = JSON.parse(storedOut);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          localOut = parsed;
-        }
-      }
+      if (storedOut) { const u=unpackRows(JSON.parse(storedOut)); localOut=u.rows; savedAt=savedAt||u.savedAt; }
+      const queue = await OfflineStore.getQueue().catch(()=>null);
+      if(queue){ localIn=localIn.map((r:any)=>annotateRow(r,classifyLegacyRow(r,queue),r?._cache?.savedAt)); localOut=localOut.map((r:any)=>annotateRow(r,classifyLegacyRow(r,queue),r?._cache?.savedAt)); }
+      setOfflineCacheWarning(offlineWarning(savedAt));
 
       // 2. If authenticated, fetch authoritative server feed issues, transfers & daily usage
       if (token) {
@@ -180,7 +177,7 @@ export function useFeedTransactionState({
             ? placeRaw
             : null;
 
-          const hasServerFeed = Boolean(issuesRes?.success || transfersRes?.success);
+          const hasServerFeed = Boolean(issuesRes?.success && transfersRes?.success); // cleanup only on complete IN+OUT fetch
           if (hasServerFeed) {
             const rawIssues = Array.isArray(issuesRes?.data) ? issuesRes.data : [];
             const rawTransfers = Array.isArray(transfersRes?.data) ? transfersRes.data : [];
@@ -277,8 +274,8 @@ export function useFeedTransactionState({
 
             setFeedInList(mergedIn);
             setFeedOutList(mergedOut);
-            await AsyncStorage.setItem(STORAGE_KEY_FEED_IN, JSON.stringify(mergedIn));
-            await AsyncStorage.setItem(STORAGE_KEY_FEED_OUT, JSON.stringify(mergedOut));
+            await AsyncStorage.setItem(STORAGE_KEY_FEED_IN, JSON.stringify(envelopeRows(mergedIn,{shedId:assignedShedId,batchId:activeBatchId})));
+            await AsyncStorage.setItem(STORAGE_KEY_FEED_OUT, JSON.stringify(envelopeRows(mergedOut,{shedId:assignedShedId,batchId:activeBatchId}))); setOfflineCacheWarning(null);
 
             // ONE shared formula: Available = IN - OUT = remaining,
             // same number Today/admin show. Stored daily closing
@@ -352,10 +349,7 @@ export function useFeedTransactionState({
             const transferOut = shedTransfers
               .filter((t: any) => t.type === "transfer_out")
               .reduce((sum: number, t: any) => sum + (Number(t.bags) || 0), 0);
-            const unsyncedOutBags = unsyncedOut.reduce(
-              (sum: number, item: any) => sum + (Number(item.bags) || 0),
-              0,
-            );
+            const unsyncedOutBags = unsyncedOut.filter((i:any)=>i.syncState==="pending").reduce((sum:number,item:any)=>sum+(Number(item.bags)||0),0);
             const totalIn = feedSummary.totalInBags;
             // Header OUT = used + daily transfer-out + feed transfers
             // (+ local unsynced transfers, already listed). Available
@@ -423,5 +417,6 @@ export function useFeedTransactionState({
     STORAGE_KEY_FEED_OUT,
     STORAGE_KEY_CLOSING_STOCK,
     loadFeedData,
+    offlineCacheWarning,
   };
 }

@@ -3,6 +3,7 @@ import { OfflineStore } from "../db/offlineStore";
 import { SyncPacket, SyncResponse, SyncItemResult } from "@broiler/shared";
 import { useAuthStore } from "./useAuthStore";
 import { refreshSession } from "../api/client";
+import { isPermanentSyncError } from "../db/cacheReconciliation";
 
 interface SyncState {
   isSyncing: boolean;
@@ -86,8 +87,9 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     try {
       let accessToken = token;
       for (let round = 0; round < MAX_SYNC_ROUNDS; round++) {
-        const queue = await OfflineStore.getQueue();
-        set({ pendingCount: queue.length, queueError: null, queueChecked: true });
+        const allQueue:any[] = await OfflineStore.getQueue();
+        const queue:any[] = allQueue.filter((i:any)=>!i.needsAttention);
+        set({ pendingCount: allQueue.length, queueError: null, queueChecked: true });
         if (queue.length === 0) {
           // No server contact happened: do not claim server-confirmed.
           set({ isSyncing: false, pendingCount: 0, syncError: null });
@@ -138,6 +140,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           .filter((r) => r.status === "synced")
           .map((r) => r.clientMutationId);
         await OfflineStore.removeProcessedMutations(processedIds);
+        const permanent = data.results.filter((r:any)=>r.status!=="synced" && isPermanentSyncError(r));
+        if (permanent.length) await OfflineStore.markRejectedMutations(permanent);
 
         const remainingQueue = await OfflineStore.getQueue();
         const failed = data.results.filter((r) => r.status !== "synced");

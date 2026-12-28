@@ -2,6 +2,7 @@ import type { FlockRecordWindow } from "@broiler/shared";
 import { apiFetch } from "../api/client";
 import { OfflineStore } from "../db/offlineStore";
 import { mergeDailyRecordSources } from "./dailyRecordMerge";
+import { annotateRow, classifyLegacyRow, offlineWarning } from "../db/cacheReconciliation";
 
 /**
  * Load THE flock daily records for a shed: server rows for the shed
@@ -13,7 +14,7 @@ import { mergeDailyRecordSources } from "./dailyRecordMerge";
 export async function loadFlockDailyRecords(
   shedId: string,
   window: FlockRecordWindow,
-): Promise<{ records: any[]; fromServer: boolean }> {
+): Promise<{ records: any[]; fromServer: boolean; offlineWarning?: string | null; cacheRemoved?: number }> {
   const pending = await OfflineStore.getQueue().catch((err: any) => {
     // Queue read error != empty: surface it on the sync banner
     // instead of silently showing server-only rows as complete.
@@ -26,6 +27,7 @@ export async function loadFlockDailyRecords(
     } catch {}
     return [];
   });
+  const fetchStartedAt = Date.now();
   try {
     const res = await apiFetch(
       `/api/daily-records?shedId=${encodeURIComponent(shedId)}`,
@@ -37,9 +39,13 @@ export async function loadFlockDailyRecords(
         ? res.data.records
         : null;
     if (res?.success && rows) {
+      const dateFrom = String(window.placementDate || "0000-01-01").slice(0,10);
+      const dateTo = String(window.todayStr || new Date().toISOString()).slice(0,10);
+      const rec = await OfflineStore.reconcileEntityCache("DAILY_RECORD", rows, { shedId, batchId: window.batchId || undefined, dateFrom, dateTo, startedAt: fetchStartedAt, complete: true }).catch(() => ({ removed: 0, rows: [] as any[] }));
       return {
         records: mergeDailyRecordSources(rows, pending, window),
         fromServer: true,
+        cacheRemoved: rec.removed,
       };
     }
   } catch {
@@ -48,12 +54,11 @@ export async function loadFlockDailyRecords(
   const cached = await OfflineStore.getLocalCache("DAILY_RECORD").catch(
     () => [],
   );
+  const cachedRows = Array.isArray(cached) ? cached : [];
+  const savedAt = cachedRows.map((r:any)=>r?._cache?.savedAt).filter(Boolean).sort().pop();
   return {
-    records: mergeDailyRecordSources(
-      Array.isArray(cached) ? cached : [],
-      pending,
-      window,
-    ),
+    records: mergeDailyRecordSources(cachedRows, pending, window).map((r:any)=>annotateRow(r, classifyLegacyRow(r, pending), r?._cache?.savedAt)),
     fromServer: false,
+    offlineWarning: offlineWarning(savedAt),
   };
 }

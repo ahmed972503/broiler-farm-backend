@@ -93,10 +93,10 @@ export const useAuthStore = create<AuthState>((set) => ({
       // Server-deleted / previous-account data must not seed the
       // next login: drop every SWR cache payload on logout.
       const allKeys = await AsyncStorage.getAllKeys();
-      const cacheKeys = allKeys.filter((k) =>
-        k.startsWith("@broiler_cache_swr_"),
-      );
+      const cacheKeys = allKeys.filter((k) => k.startsWith("@broiler_cache_swr_"));
       if (cacheKeys.length) await AsyncStorage.multiRemove(cacheKeys);
+      try { const { clearApiCache } = require("../api/client"); await clearApiCache(); } catch {}
+      try { const { OfflineStore } = require("../db/offlineStore"); await OfflineStore.clearSyncedCachePreservingPending(); } catch {}
       set({
         user: null,
         token: null,

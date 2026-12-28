@@ -28,6 +28,7 @@ import {
   calculateBirdsRemaining,
   summarizeFlock,
 } from "@broiler/shared";
+import { envelopeRows, unpackRows } from "../../../../db/cacheReconciliation";
 import { loadFlockDailyRecords } from "../../../../utils/dailyRecordSource";
 
 export interface UsePersistenceParams {
@@ -72,7 +73,8 @@ export function usePersistence({
   const STORAGE_KEY_FEED = `@broiler_farm_feed_log_${assignedShedId}`;
   const STORAGE_KEY_CHOOZA = `@broiler_farm_chooza_log_${assignedShedId}`;
   const STORAGE_KEY_DOCTORS = "@broiler_farm_doctors_list_v2";
-  const STORAGE_KEY_MEDICAL = "@broiler_farm_medical_list_v2";
+  const STORAGE_KEY_MEDICAL = `@broiler_farm_medical_list_v2_${assignedShedId}`;
+  const LEGACY_MEDICAL_KEY = "@broiler_farm_medical_list_v2";
   const STORAGE_KEY_ACTIVE_TAB = `@broiler_farm_today_active_tab_${assignedShedId}`;
 
   // Server truth state for this shed. "loading" until the shed payload
@@ -87,7 +89,7 @@ export function usePersistence({
   const saveAndPersistFeedLog = async (updated: FeedEntry[]) => {
     setFeedLog(updated);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify(updated));
+      await AsyncStorage.setItem(STORAGE_KEY_FEED, JSON.stringify(envelopeRows(updated as any[],{shedId:assignedShedId})));
       if (updated[0]?.remainingBags !== undefined) {
         // Daily Entry reads the shed-scoped key; keep the legacy
         // unscoped key too for the admin shed screen.
@@ -122,7 +124,7 @@ export function usePersistence({
   const saveAndPersistMedicalList = async (updated: MedicalGuideItem[]) => {
     setMedicalList(updated);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_MEDICAL, JSON.stringify(updated));
+      await AsyncStorage.setItem(STORAGE_KEY_MEDICAL, JSON.stringify(envelopeRows(updated as any[],{shedId:assignedShedId})));
     } catch (e) {
       console.warn("AsyncStorage save error for medicalList", e);
     }
@@ -139,7 +141,7 @@ export function usePersistence({
     try {
       const storedFeed = await AsyncStorage.getItem(STORAGE_KEY_FEED);
       if (storedFeed) {
-        const parsed = JSON.parse(storedFeed);
+        const parsed = unpackRows(JSON.parse(storedFeed)).rows;
         // Drop notebook mock rows (id f-1…f-4 → remainingBags 356 demo)
         const realFeed = Array.isArray(parsed)
           ? parsed.filter((r: any) => !String(r?.id || "").match(/^f-\d$/))
@@ -192,13 +194,9 @@ export function usePersistence({
         }
       }
 
-      const storedMeds = await AsyncStorage.getItem(STORAGE_KEY_MEDICAL);
-      if (storedMeds) {
-        const parsed = JSON.parse(storedMeds);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMedicalList(parsed);
-        }
-      }
+      let storedMeds = await AsyncStorage.getItem(STORAGE_KEY_MEDICAL);
+      if (!storedMeds) { const legacy=await AsyncStorage.getItem(LEGACY_MEDICAL_KEY); if(legacy){await AsyncStorage.setItem(STORAGE_KEY_MEDICAL,legacy); await AsyncStorage.removeItem(LEGACY_MEDICAL_KEY); storedMeds=legacy;} }
+      if (storedMeds) { const parsed=unpackRows(JSON.parse(storedMeds)).rows; if(parsed.length>0)setMedicalList(parsed as any); }
 
       const storedBrands = await getFeedBrands();
       if (storedBrands && storedBrands.length > 0) {

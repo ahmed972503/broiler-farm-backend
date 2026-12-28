@@ -413,10 +413,7 @@ export default function WorkerHistoryScreen() {
     >
       {ledgerState === "offline" && (
         <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginBottom: 8 }}>
-          {tx(
-            "Offline — showing data saved on phone, it may be old.",
-            "Offline — phone par saved data dikh raha hai, purana ho sakta hai.",
-          )}
+          {feedState.offlineCacheWarning || tx("Offline — showing data saved on phone, it may be old.", "Offline — phone par saved data dikh raha hai, purana ho sakta hai.")}
         </Text>
       )}
       {/* Screen Title */}

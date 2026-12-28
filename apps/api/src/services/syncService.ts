@@ -176,6 +176,18 @@ export async function authorizeSyncItem(
   }
 }
 
+export class RecordGoneError extends Error { code = "RECORD_GONE"; constructor(){super("Record server par nahi raha. Entry mehfooz hai, dobara check karein.");} }
+/** Client IDs must never become server IDs on create. */
+export function sanitizeCreatePayload(payload:any){const {id:_id,_id:__id,serverId:_serverId,taskId:_taskId,...rest}=payload||{};return rest;}
+const RECORD_GONE_MODELS:Record<string,any>={};
+async function assertServerRecordStillExists(item:any){
+ if(item.action==="DELETE"||item.entityType==="VACCINATION_TASK")return;
+ const serverId=item.payload?.serverId; if(!serverId)return;
+ if(!Object.keys(RECORD_GONE_MODELS).length)Object.assign(RECORD_GONE_MODELS,{DAILY_RECORD:DailyRecord,WEIGHT_RECORD:WeightRecord,MEDICINE_RECORD:MedicineRecord,DAILY_MEDICINE:DailyMedicineSheet,FEED_ISSUE:FeedIssue,FEED_TRANSFER:FeedTransfer,EXPENSE:Expense,KHARCHA:DailyKharchaEntry,DAILY_KHARCHA:DailyKharchaEntry,SALE:Sale,ATTENDANCE:Attendance});
+ const model=RECORD_GONE_MODELS[item.entityType]; if(!model)return;
+ const existing=await model.findById(String(serverId)).catch(()=>null);
+ if(!existing)throw new RecordGoneError();
+}
 export class SyncService {
   static async processSyncPacket(
     packet: SyncPacketInput,
@@ -260,6 +272,7 @@ export class SyncService {
           }
         }
 
+        await assertServerRecordStillExists(item);
         let serverId: string | undefined;
 
         // DELETE for every entity except DAILY_RECORD (which has
@@ -379,6 +392,7 @@ export class SyncService {
         results.push({
           clientMutationId: item.clientMutationId,
           status: "error",
+          code: err.code,
           message: err.message || "Failed to process sync mutation",
         });
       }
@@ -772,7 +786,7 @@ export class SyncService {
         ...dailyPayload
       } = payload;
       record = await DailyRecord.create({
-        ...dailyPayload,
+        ...sanitizeCreatePayload(dailyPayload),
         ageInDays,
         dayNumber: ageInDays,
         feedType: "feed",
@@ -1008,7 +1022,7 @@ export class SyncService {
     let record = payload.id ? await WeightRecord.findById(payload.id) : null;
     if (!record) {
       record = await WeightRecord.create({
-        ...payload,
+        ...sanitizeCreatePayload(payload),
         ageInDays,
         targetWeightGrams: target,
         deviationGrams: deviation,
@@ -1123,7 +1137,7 @@ export class SyncService {
       await existing.save();
       return existing._id.toString();
     }
-    const record = await MedicineRecord.create(fields);
+    const record = await MedicineRecord.create(sanitizeCreatePayload(fields));
     return record._id.toString();
   }
 
@@ -1139,7 +1153,7 @@ export class SyncService {
 
     if (!sheet) {
       sheet = await DailyMedicineSheet.create({
-        ...payload,
+        ...sanitizeCreatePayload(payload),
         recordedBy: userId,
         clientUpdatedAt: item.clientTimestamp,
       });
@@ -1178,7 +1192,7 @@ export class SyncService {
     }
 
     const issue = await FeedIssue.create({
-      ...payload,
+      ...sanitizeCreatePayload(payload),
       feedType: "feed",
       issuedBy: userId,
       clientUpdatedAt: item.clientTimestamp,
@@ -1237,7 +1251,7 @@ export class SyncService {
     }
 
     const transfer = await FeedTransfer.create({
-      ...payload,
+      ...sanitizeCreatePayload(payload),
       type: normalizedType,
       partyName,
       feedType,
@@ -1388,7 +1402,7 @@ export class SyncService {
     });
     if (!record) {
       record = await Attendance.create({
-        ...payload,
+        ...sanitizeCreatePayload(payload),
         recordedBy: userId,
         clientUpdatedAt: item.clientTimestamp,
       });
@@ -1469,7 +1483,7 @@ export class SyncService {
     }
 
     const sale = await Sale.create({
-      ...payload,
+      ...sanitizeCreatePayload(payload),
       ...computed,
       createdBy: userId,
     });

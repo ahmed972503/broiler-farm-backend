@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { reconcileCacheRows, classifyLegacyRow, annotateRow, type FetchScope } from "./cacheReconciliation";
 import {
   SyncItem,
   SyncEntity,
@@ -50,7 +51,7 @@ export function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-type QueueItem = SyncItem & { createdAt: number };
+type QueueItem = SyncItem & { createdAt: number; needsAttention?: boolean; syncError?: string; syncErrorCode?: string; attempts?: number };
 
 function dateKeyOf(payload: any): string {
   return String(payload?.date || "").slice(0, 10);
@@ -503,6 +504,10 @@ export class OfflineStore {
     payload: any,
     customMutationId?: string,
   ): Promise<SyncItem> {
+    // Explicit server identity: edits of a server row carry serverId;
+    // brand-new local entries do not. Backend uses this to reject a
+    // SQL-deleted record instead of resurrecting it.
+    if (payload && !payload.serverId && payload.fromServer && (payload.id || payload._id)) payload = { ...payload, serverId: payload.id || payload._id };
     const clientMutationId = customMutationId || generateUUID();
     const item: QueueItem = {
       clientMutationId,
@@ -694,7 +699,7 @@ export class OfflineStore {
         payload.taskId ||
         generateUUID();
       const key = `${entityType}_${entityId}`;
-      const dataJson = JSON.stringify({ ...payload, isOffline });
+      const dataJson = JSON.stringify({ ...payload, isOffline, _cache: { ...(payload._cache||{}), savedAt: payload._cache?.savedAt || new Date().toISOString(), shedId: payload.shedId, batchId: payload.batchId, syncState: payload._cache?.syncState || (isOffline ? "pending" : "synced") } });
       const clientUpdatedAt =
         payload.clientUpdatedAt || new Date().toISOString();
 
@@ -706,10 +711,12 @@ export class OfflineStore {
         let mergedData = dataJson;
         if (prior) {
           try {
+            const priorData = JSON.parse(prior.data);
             mergedData = JSON.stringify({
-              ...JSON.parse(prior.data),
+              ...priorData,
               ...payload,
               isOffline,
+              _cache: { ...(priorData._cache||{}), ...(payload._cache||{}), savedAt: payload._cache?.savedAt || priorData._cache?.savedAt || new Date().toISOString(), syncState: payload._cache?.syncState || priorData._cache?.syncState || (isOffline ? "pending" : "synced") },
             });
           } catch {
             mergedData = dataJson;
@@ -736,10 +743,12 @@ export class OfflineStore {
           key,
         );
         if (prior?.data) {
+          const priorData = JSON.parse(prior.data);
           mergedData = JSON.stringify({
-            ...JSON.parse(prior.data),
+            ...priorData,
             ...payload,
             isOffline,
+            _cache: { ...(priorData._cache||{}), ...(payload._cache||{}), savedAt: payload._cache?.savedAt || priorData._cache?.savedAt || new Date().toISOString(), syncState: payload._cache?.syncState || priorData._cache?.syncState || (isOffline ? "pending" : "synced") },
           });
         }
       } catch {
@@ -782,6 +791,60 @@ export class OfflineStore {
     } catch {
       return [];
     }
+  }
+
+
+  static async getSyncableQueue(): Promise<SyncItem[]> {
+    const q:any[] = await this.getQueue();
+    return q.filter((i:any)=>!i.needsAttention);
+  }
+  /** Permanent rejects stay preserved + visible; never auto-retried. */
+  static async markRejectedMutations(results:any[]): Promise<void> {
+    if(!results?.length)return;
+    await withQueueLock(async()=>{
+      const queue:any[]=await this.readQueueRaw();
+      const byId=new Map(results.map(r=>[r.clientMutationId,r]));
+      let changed=false;
+      const next=queue.map(q=>{const r=byId.get(q.clientMutationId);if(!r)return q;changed=true;return {...q,needsAttention:true,syncError:r.message||"Server ne entry accept nahi ki",syncErrorCode:r.code,attempts:(q.attempts||0)+1}});
+      if(changed)await this.writeQueueRaw(next as QueueItem[]);
+    }); this.bumpPendingCount();
+  }
+  static async retryRejectedMutation(clientMutationId:string):Promise<void>{
+    await withQueueLock(async()=>{const q:any[]=await this.readQueueRaw();await this.writeQueueRaw(q.map(i=>i.clientMutationId===clientMutationId?{...i,needsAttention:false,syncError:undefined}:i) as QueueItem[])});
+    this.bumpPendingCount();
+  }
+  /**
+   * Reconcile one entity cache against a COMPLETE server list for an
+   * exact shed/date range. Queue read failure aborts cleanup (fail
+   * closed): pending/rejected/orphan rows are never removed here.
+   */
+  static async reconcileEntityCache(entityType:string,serverRows:any[],scope:FetchScope):Promise<{removed:number;orphans:number;rows:any[]}>{
+    const queue=await this.getQueue(); // throws => no cleanup
+    const cached=await this.getLocalCache(entityType);
+    const result=reconcileCacheRows(cached,serverRows,queue,scope);
+    // Replace only this entity's synced cache; protected rows in
+    // result are rewritten, queue itself is untouched.
+    if(shouldUseWebStore()){
+      const all=await readWebCache(); const others=all.filter(r=>r.entityType!==entityType);
+      const rows=result.rows.map((row:any)=>({key:`${entityType}_${row.id||row._id||row.serverId||row.date}`,entityType,entityId:String(row.id||row._id||row.serverId||row.date),data:JSON.stringify(row),clientUpdatedAt:row._cache?.savedAt||new Date().toISOString(),isOffline:row.syncState==="synced"?0:1}));
+      await writeWebCache([...rows,...others].slice(0,500));
+    }else{
+      try{const db=await this.getDb();await db.runAsync("DELETE FROM entity_cache WHERE entityType = ?",entityType);
+      for(const row of result.rows){const id=String(row.id||row._id||row.serverId||row.date);await db.runAsync("INSERT OR REPLACE INTO entity_cache (key, entityType, entityId, data, clientUpdatedAt, isOffline) VALUES (?, ?, ?, ?, ?, ?)",`${entityType}_${id}`,entityType,id,JSON.stringify(row),row._cache?.savedAt||new Date().toISOString(),row.syncState==="synced"?0:1)}}
+      catch(err:any){if(String(err?.message||err).includes("WEB_OFFLINE_STORE")){useWebStore=true;return this.reconcileEntityCache(entityType,serverRows,scope)}throw err}
+    }
+    return result;
+  }
+  /** Logout: clear synced entity cache only; queue/rejected/orphan stay. */
+  static async clearSyncedCachePreservingPending():Promise<void>{
+    const queue=await this.getQueue().catch(()=>null); if(!queue)return; // fail closed
+    if(shouldUseWebStore()){
+      const rows=await readWebCache(); const kept=rows.filter(r=>{try{return classifyLegacyRow(JSON.parse(r.data),queue)!=="synced"}catch{return true}});
+      await writeWebCache(kept); return;
+    }
+    try{const db=await this.getDb();const rows=await db.getAllAsync("SELECT key,data FROM entity_cache");
+      for(const r of rows){let keep=true;try{keep=classifyLegacyRow(JSON.parse(r.data),queue)!=="synced"}catch{} if(!keep)await db.runAsync("DELETE FROM entity_cache WHERE key = ?",r.key)}
+    }catch(err:any){if(String(err?.message||err).includes("WEB_OFFLINE_STORE")){useWebStore=true;return this.clearSyncedCachePreservingPending()}}
   }
 
   /**

@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../../../../api/client";
+import { envelopeRows, unpackRows } from "../../../../db/cacheReconciliation";
 import { expenseItemId, isLocalExpenseId } from "../../../../utils/expenseIds";
 import {
   currentYearMonth,
@@ -332,8 +333,7 @@ export function useExpenseState({
     setExpensesList(updated);
     setHiddenExpenseIds(updatedHidden);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(updated));
-      await AsyncStorage.setItem(STORAGE_KEY_HIDDEN_EXPENSES, JSON.stringify(updatedHidden));
+      await AsyncStorage.setItem(STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(envelopeRows(updated))); await AsyncStorage.setItem(STORAGE_KEY_HIDDEN_EXPENSES, JSON.stringify(updatedHidden));
     } catch (e) {
       console.warn("Could not persist server expense ID", e);
     }
@@ -348,7 +348,7 @@ export function useExpenseState({
     try {
       const storedExp = await AsyncStorage.getItem(STORAGE_KEY_OFFLINE_EXPENSES);
       const parsed = storedExp ? JSON.parse(storedExp) : null;
-      localList = Array.isArray(parsed) ? parsed : [];
+      localList = unpackRows(parsed).rows;
       setExpensesList(localList);
     } catch (e) {
       console.warn("Could not load offline expenses", e);
@@ -392,7 +392,7 @@ export function useExpenseState({
         });
         const merged = [...pendingLocal, ...serverItems];
         setExpensesList(merged);
-        await AsyncStorage.setItem(STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(merged));
+        await AsyncStorage.setItem(STORAGE_KEY_OFFLINE_EXPENSES, JSON.stringify(envelopeRows(merged)));
       }
     } catch (e) {
       console.warn("Could not sync expenses from API", e);

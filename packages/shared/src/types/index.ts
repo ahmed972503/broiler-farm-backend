@@ -617,6 +617,7 @@ export interface SyncItemResult {
   serverId?: string;
   status: "synced" | "conflict" | "error" | "duplicate";
   message?: string;
+  code?: string;
 }
 
 export interface SyncResponse {
