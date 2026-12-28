@@ -1,4 +1,38 @@
 import { getPostgresPool } from "./postgres";
+import {
+  deleteDailyRecordMirror,
+  isDailyDualWriteEnabled,
+  upsertDailyRecordMirror,
+} from "../services/dailyRecordSyncMirror";
+
+/**
+ * PowerSync pilot: daily_records writes dual-write the
+ * daily_records_sync mirror in the same transaction (see
+ * services/dailyRecordSyncMirror.ts). Every daily write path in the
+ * app funnels through this model layer (create / doc.save /
+ * findByIdAndDelete / deleteMany), so hooking here means no path
+ * can bypass the mirror.
+ */
+function isDailyDualWrite(tableName: string): boolean {
+  return tableName === "daily_records" && isDailyDualWriteEnabled();
+}
+
+async function runInTransaction(
+  pool: any,
+  work: (client: any) => Promise<void>,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await work(client);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 export interface DocumentLike {
   id: string;
@@ -775,6 +809,15 @@ function wrapDocument(tableName: string, data: any): DocumentLike {
           this.id,
         ],
       );
+    } else if (isDailyDualWrite(tableName)) {
+      await ensureJsonbTable(tableName);
+      await runInTransaction(pool, async (client) => {
+        await client.query(
+          `UPDATE daily_records SET data = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+          [JSON.stringify(clean), this.id],
+        );
+        await upsertDailyRecordMirror(client, { ...clean, id: this.id });
+      });
     } else {
       await ensureJsonbTable(tableName);
       await pool.query(
@@ -910,6 +953,16 @@ export class NeonModel<T = any> {
         ],
       );
       return wrapDocument("sheds", { ...docData, id: res.rows[0].id });
+    } else if (isDailyDualWrite(this.tableName)) {
+      await ensureJsonbTable(this.tableName);
+      await runInTransaction(p, async (client) => {
+        await client.query(
+          `INSERT INTO daily_records (id, data, created_at, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [id, JSON.stringify(docData)],
+        );
+        await upsertDailyRecordMirror(client, docData);
+      });
+      return wrapDocument(this.tableName, docData);
     } else {
       await ensureJsonbTable(this.tableName);
       await p.query(
@@ -1018,9 +1071,20 @@ export class NeonModel<T = any> {
       if (this.tableName !== "users" && this.tableName !== "sheds") {
         await ensureJsonbTable(this.tableName);
       }
-      await p.query(`DELETE FROM ${assertSafeIdent(this.tableName)} WHERE id = $1`, [
-        doc.id,
-      ]);
+      if (isDailyDualWrite(this.tableName)) {
+        // Delete from both tables in one transaction so PowerSync
+        // replication removes the row from phones too.
+        await runInTransaction(p, async (client) => {
+          await client.query(`DELETE FROM daily_records WHERE id = $1`, [
+            doc.id,
+          ]);
+          await deleteDailyRecordMirror(client, doc.id, doc.batchId);
+        });
+      } else {
+        await p.query(`DELETE FROM ${assertSafeIdent(this.tableName)} WHERE id = $1`, [
+          doc.id,
+        ]);
+      }
     }
     return doc;
   }
@@ -1028,6 +1092,21 @@ export class NeonModel<T = any> {
   async deleteMany(filter: any = {}): Promise<{ deletedCount: number }> {
     const p = getPostgresPool();
     if (!p) return { deletedCount: 0 };
+
+    if (isDailyDualWrite(this.tableName)) {
+      await ensureJsonbTable(this.tableName);
+      const docs: any[] = (await this.find(filter)) as any[];
+      if (docs.length === 0) return { deletedCount: 0 };
+      await runInTransaction(p, async (client) => {
+        for (const d of docs) {
+          await client.query(`DELETE FROM daily_records WHERE id = $1`, [
+            d.id,
+          ]);
+          await deleteDailyRecordMirror(client, d.id, d.batchId);
+        }
+      });
+      return { deletedCount: docs.length };
+    }
 
     const mode: "jsonb" | "users" | "sheds" =
       this.tableName === "users"
