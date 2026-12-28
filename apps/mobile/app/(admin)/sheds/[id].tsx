@@ -462,13 +462,17 @@ export default function ShedDetailScreen() {
       {/* ========================================================================= */}
       {activeBatch && (
         <View style={styles.actionStrip}>
+          {/* TEMPORARILY COMMENTED OUT 2026-12-28: Reports & Export
+              page disabled for now (owner request). Restore by
+              uncommenting this Full Report button together with the
+              nav item in (admin)/_layout.tsx and reports/index.tsx.
           <TouchableOpacity
             onPress={() => router.push(`/(admin)/reports?batchId=${activeBatch.id || activeBatch._id}` as any)}
             style={[styles.actionBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
           >
             <Ionicons name="bar-chart-outline" size={16} color={colors.primary} />
             <Text style={[styles.actionBtnText, { color: colors.text }]}>Full Report</Text>
-          </TouchableOpacity>
+          </TouchableOpacity> */}
 
           <TouchableOpacity
             onPress={() => router.push("/(admin)/feed" as any)}

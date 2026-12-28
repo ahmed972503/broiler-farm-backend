@@ -320,13 +320,17 @@ export default function AdminDashboardScreen() {
             onPress={() => router.push("/(admin)/sales" as any)}
             style={{ flex: isMobile ? 1 : undefined }}
           />
+          {/* TEMPORARILY COMMENTED OUT 2026-12-28: Reports & Export
+              page disabled for now (owner request). Restore by
+              uncommenting this button together with the nav item in
+              (admin)/_layout.tsx and reports/index.tsx.
           <Button
             title="Reports"
             variant="outline"
             size="sm"
             onPress={() => router.push("/(admin)/reports" as any)}
             style={{ flex: isMobile ? 1 : undefined }}
-          />
+          /> */}
         </View>
       </View>
 

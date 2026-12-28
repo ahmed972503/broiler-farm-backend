@@ -131,15 +131,19 @@ const NAV_ITEMS: NavItem[] = [
     ),
     path: "/(admin)/staff",
   },
-  {
-    name: "reports",
-    labelKey: "nav.reports",
-    fallbackLabel: "Reports",
-    renderIcon: (color) => (
-      <Ionicons name="document-text-outline" size={18} color={color} />
-    ),
-    path: "/(admin)/reports",
-  },
+  // TEMPORARILY COMMENTED OUT 2026-12-28 (owner: "reports and
+  // exports walay page ko comment out kar do"). Restore: uncomment
+  // this nav item, the Dashboard "Reports" button, the shed "Full
+  // Report" button, and reports/index.tsx (see header comment there).
+  // {
+  //   name: "reports",
+  //   labelKey: "nav.reports",
+  //   fallbackLabel: "Reports",
+  //   renderIcon: (color) => (
+  //     <Ionicons name="document-text-outline" size={18} color={color} />
+  //   ),
+  //   path: "/(admin)/reports",
+  // },
   // TEMPORARILY COMMENTED OUT 2026-12-27 (owner: "alerts walay page
   // ko hi comment out kar do"). Restore: uncomment this nav item,
   // restore alerts/index.tsx and the dashboard alerts section

@@ -245,7 +245,10 @@ describe("Admin Dashboard & Paper Register Screens Component Tests", () => {
     });
   });
 
-  describe("Admin Paper Register & Reports Screen", () => {
+  // TEMPORARILY SKIPPED 2026-12-28: Reports & Export page commented
+  // out (owner request); route now redirects to Dashboard. Restore
+  // by removing ".skip" together with reports/index.tsx.
+  describe.skip("Admin Paper Register & Reports Screen", () => {
     it("renders Weekly Flock Summary displaying TRUE FCR and Farm method separately", async () => {
       const { getByText, getByTestId } = render(<ReportsScreen />);
 
