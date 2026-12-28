@@ -9,6 +9,10 @@ import { apiFetch } from "../api/client";
  */
 
 const CHANNEL_ID = "default";
+// Dedicated high-importance channel for PDF downloads. A fresh channel id
+// matters: Android never raises the importance of an existing channel, so
+// downloads on the old "default" channel could stay silent in the bar.
+const PDF_CHANNEL_ID = "pdf-downloads";
 const ENTRY_REMINDER_ID = "daily-entry-reminder-20";
 const MISSED_SHIFT_DEDUPE_KEY = "@broiler_farm_missed_shift_notified_v1";
 const VACCINE_DEDUPE_KEY = "@broiler_farm_vaccine_notified_v1";
@@ -48,9 +52,12 @@ export async function initNativeNotifications(): Promise<boolean> {
       Notifications.setNotificationHandler({
         handleNotification: async () => ({
           shouldShowAlert: true,
+          // Newer expo-notifications names for foreground presentation.
+          shouldShowBanner: true,
+          shouldShowList: true,
           shouldPlaySound: true,
           shouldSetBadge: true,
-        }),
+        } as any),
       });
       handlerSet = true;
     }
@@ -61,6 +68,13 @@ export async function initNativeNotifications(): Promise<boolean> {
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: "#0F172A",
+      });
+      await Notifications.setNotificationChannelAsync(PDF_CHANNEL_ID, {
+        name: "PDF Downloads",
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: "#0F172A",
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       });
     }
 
@@ -224,16 +238,40 @@ export async function scheduleVaccinationReminders(shedId?: string | null): Prom
  * email attachment download. Same identifier replaces the previous one, so
  * progress updates do not stack. Best-effort: never blocks the download.
  */
+/**
+ * Explicitly ask for notification permission before a PDF download so the
+ * progress/completion alerts can appear in the notification bar. Returns
+ * the real status — callers must tell the user when it is denied instead
+ * of silently skipping the notification.
+ */
+export async function ensurePdfNotificationPermission(): Promise<{
+  granted: boolean;
+  canAskAgain: boolean;
+}> {
+  if (!isNative) return { granted: false, canAskAgain: false };
+  try {
+    await initNativeNotifications();
+    let perm = await Notifications.getPermissionsAsync();
+    if (!perm.granted && perm.canAskAgain) {
+      perm = await Notifications.requestPermissionsAsync();
+    }
+    return { granted: perm.granted, canAskAgain: perm.canAskAgain };
+  } catch (e) {
+    console.warn("[Notifications] pdf permission check failed", e);
+    return { granted: false, canAskAgain: false };
+  }
+}
+
 export async function notifyPdfDownload(opts: {
   identifier: string;
   title: string;
   body: string;
   sticky?: boolean;
-}): Promise<void> {
-  if (!isNative) return;
+}): Promise<boolean> {
+  if (!isNative) return false;
   try {
     const granted = await initNativeNotifications();
-    if (!granted) return;
+    if (!granted) return false;
     await Notifications.dismissNotificationAsync(opts.identifier).catch(() => {});
     await Notifications.scheduleNotificationAsync({
       identifier: opts.identifier,
@@ -242,12 +280,15 @@ export async function notifyPdfDownload(opts: {
         body: opts.body,
         sound: !opts.sticky,
         sticky: !!opts.sticky,
+        priority: Notifications.AndroidNotificationPriority.MAX,
         data: { kind: "pdf-download" },
       },
-      trigger: { channelId: CHANNEL_ID },
+      trigger: { channelId: PDF_CHANNEL_ID },
     });
+    return true;
   } catch (e) {
     console.warn("[Notifications] pdf download notify failed", e);
+    return false;
   }
 }
 

@@ -7,3 +7,20 @@ describe("Issue 14 native PDF download filename", () => {
     expect(pdfDownloadFilename("My Report!.pdf", d)).toBe("My-Report--20261228-064805.pdf");
   });
 });
+
+import { folderLabelFromSafUri } from "../utils/pdfExport";
+
+describe("PDF saved-location label", () => {
+  it("names the exact SAF folder the user picked", () => {
+    expect(
+      folderLabelFromSafUri(
+        "content://com.android.externalstorage.documents/tree/primary%3ADownload",
+      ),
+    ).toBe("Phone storage / Download");
+    expect(
+      folderLabelFromSafUri(
+        "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FFarm",
+      ),
+    ).toBe("Phone storage / Documents/Farm");
+  });
+});

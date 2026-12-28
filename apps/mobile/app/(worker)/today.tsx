@@ -655,12 +655,14 @@ export default function UserDashboardScreen() {
     );
 
     try {
-      await exportPdf({ title: tx("Feed PDF", "Feed PDF"), filename: "feed-pdf.pdf", html: fullHtml });
-      showToast({
-        type: "success",
-        title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
-      });
+      const pdfResult = await exportPdf({ title: tx("Feed PDF", "Feed PDF"), filename: "feed-pdf.pdf", html: fullHtml });
+      if (pdfResult.web) {
+        showToast({
+          type: "success",
+          title: tx("PDF Ready", "PDF Report Tayyar Hai"),
+          message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
+        });
+      }
     } catch (e: any) {
       showDialog(
         tx("PDF Export Failed", "PDF Export Nahi Hua"),
@@ -683,12 +685,14 @@ export default function UserDashboardScreen() {
     );
 
     try {
-      await exportPdf({ title: tx("Chooza PDF", "Chooza PDF"), filename: "chooza-pdf.pdf", html: fullHtml });
-      showToast({
-        type: "success",
-        title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
-      });
+      const pdfResult = await exportPdf({ title: tx("Chooza PDF", "Chooza PDF"), filename: "chooza-pdf.pdf", html: fullHtml });
+      if (pdfResult.web) {
+        showToast({
+          type: "success",
+          title: tx("PDF Ready", "PDF Report Tayyar Hai"),
+          message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
+        });
+      }
     } catch (e: any) {
       showDialog(
         tx("PDF Export Failed", "PDF Export Nahi Hua"),
@@ -701,12 +705,14 @@ export default function UserDashboardScreen() {
     const fullHtml = exportMedicalPdfHtml(doctorsList, medicalList, user);
 
     try {
-      await exportPdf({ title: tx("Medical PDF", "Medical PDF"), filename: "medical-pdf.pdf", html: fullHtml });
-      showToast({
-        type: "success",
-        title: tx("PDF Ready", "PDF Report Tayyar Hai"),
-        message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
-      });
+      const pdfResult = await exportPdf({ title: tx("Medical PDF", "Medical PDF"), filename: "medical-pdf.pdf", html: fullHtml });
+      if (pdfResult.web) {
+        showToast({
+          type: "success",
+          title: tx("PDF Ready", "PDF Report Tayyar Hai"),
+          message: tx("PDF downloaded to Downloads folder.", "PDF Downloads folder mein download ho gayi hai."),
+        });
+      }
     } catch (e: any) {
       showDialog(
         tx("PDF Export Failed", "PDF Export Nahi Hua"),

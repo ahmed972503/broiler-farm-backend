@@ -641,12 +641,14 @@ ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
 </body></html>`;
 
     try {
-      await exportPdf({ title, filename: "report.pdf", html: fullHtml });
-      showToast({
-        type: "success",
-        title: "PDF Ready",
-        message: "PDF download ho gayi hai.",
-      });
+      const pdfResult = await exportPdf({ title, filename: "report.pdf", html: fullHtml });
+      if (pdfResult.web) {
+        showToast({
+          type: "success",
+          title: "PDF Ready",
+          message: "PDF download ho gayi hai.",
+        });
+      }
     } catch (e: any) {
       showToast({ type: "error", title: "PDF Export Failed", message: e?.message || "PDF export nahi hua." });
       showDialog("PDF Export Failed", e?.message || "PDF export nahi hua, dobara try karein.");
