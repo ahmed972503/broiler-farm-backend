@@ -388,7 +388,6 @@ export default function LoginScreen() {
 
           <Input
             label={t("auth.username")}
-            placeholder="e.g. admin or worker1"
             value={username}
             onChangeText={setUsername}
             autoCapitalize="none"
@@ -613,7 +612,6 @@ export default function LoginScreen() {
 
             <Input
               label="Backend Server URL"
-              placeholder="http://192.168.100.19:5000"
               value={serverUrlInput}
               onChangeText={setServerUrlInput}
               autoCapitalize="none"

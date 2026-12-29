@@ -1103,7 +1103,6 @@ export default function DailyEntryScreen() {
                   </Text>
                   <Input
                     testID="feed-day-input"
-                    placeholder="0"
                     value={feedDayBags}
                     onChangeText={setFeedDayBags}
                     keyboardType="numeric"
@@ -1120,7 +1119,6 @@ export default function DailyEntryScreen() {
                   </Text>
                   <Input
                     testID="feed-night-input"
-                    placeholder="0"
                     value={feedNightBags}
                     onChangeText={setFeedNightBags}
                     keyboardType="numeric"
@@ -1172,7 +1170,6 @@ export default function DailyEntryScreen() {
                   </Text>
                   <Input
                     testID="mort-day-input"
-                    placeholder="0"
                     value={mortDay}
                     onChangeText={setMortDay}
                     keyboardType="number-pad"
@@ -1230,7 +1227,6 @@ export default function DailyEntryScreen() {
                   </Text>
                   <Input
                     testID="mort-night-input"
-                    placeholder="0"
                     value={mortNight}
                     onChangeText={setMortNight}
                     keyboardType="number-pad"
@@ -1284,7 +1280,6 @@ export default function DailyEntryScreen() {
               <Input
                 testID="culls-input"
                 label={tx("Culls & Weak Birds", "Zaya / Kamzor Choozay")}
-                placeholder="0"
                 value={culls}
                 onChangeText={setCulls}
                 keyboardType="number-pad"
@@ -1359,7 +1354,6 @@ export default function DailyEntryScreen() {
                     <Input
                       testID="feed-received-input"
                       label={tx("+ Stock IN", "+ Feed Aayi")}
-                      placeholder="0"
                       value={receivedBags}
                       onChangeText={setReceivedBags}
                       keyboardType="numeric"
@@ -1369,7 +1363,6 @@ export default function DailyEntryScreen() {
                     <Input
                       testID="feed-transfer-out-input"
                       label={tx("- Stock OUT", "- Feed Bheji")}
-                      placeholder="0"
                       value={transferredOutBags}
                       onChangeText={setTransferredOutBags}
                       keyboardType="numeric"
@@ -1382,7 +1375,6 @@ export default function DailyEntryScreen() {
             <Input
               testID="feed-closing-input"
               label={tx("Reported Closing Stock", "Baqi Bachi Hui Feed")}
-              placeholder={openingKnown ? expectedClosing.toString() : "—"}
               value={reportedClosingBags}
               onChangeText={setReportedClosingBags}
               keyboardType="numeric"
@@ -1404,7 +1396,6 @@ export default function DailyEntryScreen() {
             <Input
               testID="feed-remarks-input"
               label={tx("Feed Remarks", "Feed Ke Remarks")}
-              placeholder={tx("e.g. +200 bags Star Feed", "e.g. +200 borian Star Feed")}
               value={feedRemarks}
               onChangeText={setFeedRemarks}
             />
@@ -1757,7 +1748,6 @@ export default function DailyEntryScreen() {
                 {tx("Total Weight (kg):", "Kul Wazan (kg):")}
               </Text>
               <Input
-                placeholder="3475"
                 value={catchingTotalKg}
                 onChangeText={setCatchingTotalKg}
                 keyboardType="numeric"
@@ -1769,7 +1759,6 @@ export default function DailyEntryScreen() {
                 {tx("Average Weight (kg):", "Ausat Wazan (kg):")}
               </Text>
               <Input
-                placeholder="2.25"
                 value={catchingAvgWeightKg}
                 onChangeText={setCatchingAvgWeightKg}
                 keyboardType="numeric"

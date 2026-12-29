@@ -330,7 +330,6 @@ export default function MedicineSheetsScreen() {
                   value={qty}
                   onChangeText={setQty}
                   keyboardType="numeric"
-                  placeholder="10"
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -347,7 +346,6 @@ export default function MedicineSheetsScreen() {
               value={amount}
               onChangeText={setAmount}
               keyboardType="numeric"
-              placeholder="0"
             />
             <Input
               label={tx("Received By", "Kis ne li")}
@@ -433,7 +431,6 @@ export default function MedicineSheetsScreen() {
                   value={oQty}
                   onChangeText={setOQty}
                   keyboardType="numeric"
-                  placeholder="2"
                 />
               </View>
               <View style={{ flex: 1 }}>

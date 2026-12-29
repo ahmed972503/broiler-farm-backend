@@ -811,7 +811,6 @@ export default function AdminDashboardScreen() {
               <View style={{ flex: 1.6 }}>
                 <Input
                   label={tx("Brand Name & Variant", "Brand Ka Naam Aur Variant")}
-                  placeholder="e.g. Sadiq Broiler Grower, Supreme 14"
                   value={newBrandName}
                   onChangeText={setNewBrandName}
                   containerStyle={{ marginBottom: 0 }}
@@ -996,7 +995,6 @@ export default function AdminDashboardScreen() {
                   <View style={{ flex: 1 }}>
                     <Input
                       label={tx("Contact Phone (Optional)", "Rabta Phone (Ikhtiyari)")}
-                      placeholder="e.g. 0300-1234567"
                       value={newSupplierPhone}
                       onChangeText={setNewSupplierPhone}
                       containerStyle={{ marginBottom: 0 }}
@@ -1099,7 +1097,6 @@ export default function AdminDashboardScreen() {
                   <View style={{ flex: 1.5 }}>
                     <Input
                       label={tx("Breed Name", "Breed Ka Naam")}
-                      placeholder="e.g. Cobb 500, Ross 308, Hubbard"
                       value={newBreedName}
                       onChangeText={setNewBreedName}
                       containerStyle={{ marginBottom: 0 }}
@@ -1108,7 +1105,6 @@ export default function AdminDashboardScreen() {
                   <View style={{ flex: 1 }}>
                     <Input
                       label={tx("Std. Growth Days", "Standard Din")}
-                      placeholder="42"
                       value={newBreedDays}
                       onChangeText={setNewBreedDays}
                       containerStyle={{ marginBottom: 0 }}

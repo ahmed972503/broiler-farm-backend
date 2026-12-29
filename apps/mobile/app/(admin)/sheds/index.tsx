@@ -609,7 +609,6 @@ export default function ShedsListScreen() {
 
               <Input
                 label={tx("Shed Name", "Shed Ka Naam")}
-                placeholder="e.g. Shed 6"
                 value={newShedName}
                 onChangeText={setNewShedName}
               />

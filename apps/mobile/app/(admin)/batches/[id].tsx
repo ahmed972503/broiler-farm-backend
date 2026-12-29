@@ -684,7 +684,6 @@ export default function BatchDetailScreen() {
                 label={tx("Flock Number / Code", "Flock Number / Code")}
                 value={editBatchNumber}
                 onChangeText={setEditBatchNumber}
-                placeholder="e.g. Flock #14"
               />
 
               <View style={styles.gridRow}>
@@ -694,7 +693,6 @@ export default function BatchDetailScreen() {
                     value={editChicksPlaced}
                     onChangeText={setEditChicksPlaced}
                     keyboardType="numeric"
-                    placeholder="e.g. 20000"
                   />
                 </View>
                 <View style={styles.gridCol2}>
@@ -703,7 +701,6 @@ export default function BatchDetailScreen() {
                     value={editChickRate}
                     onChangeText={setEditChickRate}
                     keyboardType="numeric"
-                    placeholder="e.g. 75"
                   />
                 </View>
               </View>
@@ -772,7 +769,6 @@ export default function BatchDetailScreen() {
                 label={tx("Breed", "Nasal / Breed")}
                 value={editBreed}
                 onChangeText={setEditBreed}
-                placeholder="e.g. Cobb 500 / Ross 308"
               />
             </ScrollView>
 

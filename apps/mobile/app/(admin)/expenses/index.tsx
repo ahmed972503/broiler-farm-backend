@@ -476,7 +476,6 @@ export default function ExpensesScreen() {
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="decimal-pad"
-                placeholder="e.g. 5000"
                 suffix="Rs."
               />
             </View>

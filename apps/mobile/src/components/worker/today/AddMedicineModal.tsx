@@ -91,7 +91,6 @@ export function AddMedicineModal({
               label={tx("Dosage & Usage Instructions", "Dene Ka Tareeqa / Miqdar")}
               value={dosage}
               onChangeText={onChangeDosage}
-              placeholder="Subah ke 200L taza paani mein 3 din musalsal"
             />
 
             <View style={styles.formRow}>
@@ -106,7 +105,6 @@ export function AddMedicineModal({
                 label={tx("Doctor Phone", "Doctor Phone")}
                 value={doctorPhone}
                 onChangeText={onChangeDoctorPhone}
-                placeholder="0300-5551234"
                 keyboardType="phone-pad"
                 containerStyle={{ flex: 1, marginBottom: 0 }}
               />
@@ -116,7 +114,6 @@ export function AddMedicineModal({
               label={tx("Medicine / Treatment Cost (Rs.) - Optional", "Dawai / Ilaj Ka Kharcha - Rs. (Ikhtiyari)")}
               value={cost}
               onChangeText={onChangeCost}
-              placeholder="e.g. 3500"
               keyboardType="numeric"
             />
 

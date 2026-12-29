@@ -105,7 +105,6 @@ export default function NewExpenseFormCard({
       {/* Amount Input */}
       <Input
         label={tx("Amount (Rs.) *", "Raqam (Rs.) *")}
-        placeholder="e.g. 250"
         keyboardType="numeric"
         value={expAmount}
         onChangeText={setExpAmount}

@@ -103,7 +103,6 @@ export function FeedFormCard({
                 label={tx("FLOCK DAY", "CHOOZAY KA DIN")}
                 value={day}
                 onChangeText={onChangeDay}
-                placeholder="29"
                 keyboardType="number-pad"
                 containerStyle={{ marginBottom: 0 }}
               />
@@ -228,7 +227,6 @@ export function FeedFormCard({
                     label={inOutType === "IN" ? tx("INCOMING BAGS", "AAYI HUI BORIAN") : tx("OUTGOING BAGS", "GAYI HUI BORIAN")}
                     value={inOutBags}
                     onChangeText={onChangeInOutBags}
-                    placeholder="100"
                     keyboardType="numeric"
                     containerStyle={{ marginBottom: 0 }}
                   />
@@ -383,7 +381,6 @@ export function FeedFormCard({
                         label={tx("TYPE CUSTOM BRAND:", "APNA BRAND LIKHEIN:")}
                         value={inOutBrand}
                         onChangeText={onChangeInOutBrand}
-                        placeholder="e.g. Master Feeds, Supreme 14"
                         containerStyle={{ marginBottom: 0 }}
                       />
                     </View>
@@ -403,7 +400,6 @@ export function FeedFormCard({
                 onChangeText={(t) =>
                   onChangeDayUsed(t.replace(/[^0-9.]/g, "").replace(/^-/, ""))
                 }
-                placeholder="25"
                 keyboardType="numeric"
                 textColor="#2563EB"
                 containerStyle={{ marginBottom: 0 }}
@@ -416,7 +412,6 @@ export function FeedFormCard({
                 onChangeText={(t) =>
                   onChangeNightUsed(t.replace(/[^0-9.]/g, "").replace(/^-/, ""))
                 }
-                placeholder="30"
                 keyboardType="numeric"
                 textColor="#2563EB"
                 containerStyle={{ marginBottom: 0 }}

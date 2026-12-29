@@ -809,21 +809,18 @@ export default function BuyerKhataSheetScreen() {
             value={weight}
             onChangeText={setWeight}
             keyboardType="numeric"
-            placeholder="21485"
           />
           <Input
             label={tx("Rate (Rs / kg)", "Rate (Rs / kg)")}
             value={rate}
             onChangeText={setRate}
             keyboardType="numeric"
-            placeholder="363"
           />
           <Input
             label={tx("Birds Sold", "Birds Sold (tadaad)")}
             value={birdsSold}
             onChangeText={setBirdsSold}
             keyboardType="numeric"
-            placeholder="e.g. 1000"
           />
           <Input
             label={tx(
@@ -833,7 +830,6 @@ export default function BuyerKhataSheetScreen() {
             value={extraAmount}
             onChangeText={setExtraAmount}
             keyboardType="numeric"
-            placeholder="0"
           />
           <Input
             label={tx(
@@ -885,7 +881,6 @@ export default function BuyerKhataSheetScreen() {
             value={payAmount}
             onChangeText={setPayAmount}
             keyboardType="numeric"
-            placeholder="5500000"
           />
           <Input
             label={tx("Description", "Tafseel")}
@@ -1071,7 +1066,6 @@ export default function BuyerKhataSheetScreen() {
             label={tx("Buyer phone (optional)", "Buyer phone (optional)")}
             value={newBuyerPhone}
             onChangeText={setNewBuyerPhone}
-            placeholder="0300-1234567"
             keyboardType="phone-pad"
           />
           <View style={{ marginTop: 10, gap: 10 }}>
@@ -1148,7 +1142,6 @@ export default function BuyerKhataSheetScreen() {
                   value={openingBalance}
                   onChangeText={setOpeningBalance}
                   keyboardType="numeric"
-                  placeholder="0"
                 />
                 <Button
                   title={tx("Apply opening → reload", "Opening apply / reload")}
