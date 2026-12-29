@@ -307,6 +307,9 @@ export default function AdminDashboardScreen() {
         </View>
 
         <View style={[styles.topActionButtons, { width: isMobile ? "100%" : "auto" }]}>
+          {/* TEMPORARILY COMMENTED OUT 2026-12-29: + New Batch and
+              + Record Sale dashboard buttons (owner request). Restore
+              by uncommenting; handlers/routes unchanged.
           <Button
             title="+ New Batch"
             size="sm"
@@ -319,7 +322,7 @@ export default function AdminDashboardScreen() {
             size="sm"
             onPress={() => router.push("/(admin)/sales" as any)}
             style={{ flex: isMobile ? 1 : undefined }}
-          />
+          /> */}
           {/* TEMPORARILY COMMENTED OUT 2026-12-28: Reports & Export
               page disabled for now (owner request). Restore by
               uncommenting this button together with the nav item in
