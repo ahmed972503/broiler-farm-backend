@@ -48,7 +48,9 @@ async function writeDedupe(key: string, value: Record<string, string>): Promise<
 export async function initNativeNotifications(): Promise<boolean> {
   if (!isNative) return false;
   try {
-    if (!handlerSet) {
+    {
+      // Re-assert on every init: foreground PDF completion must show
+      // banner + list even if another module touched the handler.
       Notifications.setNotificationHandler({
         handleNotification: async () => ({
           shouldShowAlert: true,
@@ -271,20 +273,47 @@ export async function notifyPdfDownload(opts: {
   if (!isNative) return false;
   try {
     const granted = await initNativeNotifications();
-    if (!granted) return false;
-    await Notifications.dismissNotificationAsync(opts.identifier).catch(() => {});
+    if (!granted) {
+      console.warn("[Notifications] pdf notify skipped: permission not granted");
+      return false;
+    }
+    const content = {
+      title: opts.title,
+      body: opts.body,
+      sound: !opts.sticky,
+      sticky: !!opts.sticky,
+      autoDismiss: false,
+      priority: Notifications.AndroidNotificationPriority.MAX,
+      data: { kind: "pdf-download" },
+    };
+    // No dismiss-before-schedule: dismissing the same identifier right
+    // before scheduling raced on Android and could remove the new
+    // notification (owner: permissions/channels ON, nothing in bar).
+    // Same identifier alone replaces the previous progress update.
     await Notifications.scheduleNotificationAsync({
       identifier: opts.identifier,
-      content: {
-        title: opts.title,
-        body: opts.body,
-        sound: !opts.sticky,
-        sticky: !!opts.sticky,
-        priority: Notifications.AndroidNotificationPriority.MAX,
-        data: { kind: "pdf-download" },
-      },
+      content,
       trigger: { channelId: PDF_CHANNEL_ID },
     });
+    // Verify it actually presented; if not, retry once on the default
+    // immediate trigger so completion is never silently lost.
+    const presented = await Notifications.getPresentedNotificationsAsync().catch(
+      () => [],
+    );
+    const shown = presented.some(
+      (n: any) => n?.request?.identifier === opts.identifier,
+    );
+    if (!shown) {
+      console.warn(
+        "[Notifications] pdf notify not presented, retrying immediate",
+        opts.identifier,
+      );
+      await Notifications.scheduleNotificationAsync({
+        identifier: `${opts.identifier}-retry-${Date.now()}`,
+        content,
+        trigger: null,
+      });
+    }
     return true;
   } catch (e) {
     console.warn("[Notifications] pdf download notify failed", e);

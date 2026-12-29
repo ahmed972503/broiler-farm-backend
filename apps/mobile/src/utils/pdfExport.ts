@@ -309,8 +309,8 @@ export async function exportPdf(opts: {
         ? "Share sheet se save ki gayi jagah"
         : "App storage";
     await dismissPdfDownloadNotification(notifId);
-    await notifyPdfDownload({
-      identifier: `${notifId}-done`,
+    const doneNotified = await notifyPdfDownload({
+      identifier: `${notifId}-done-${Date.now()}`,
       title: `${opts.title} download ho gayi`,
       body: `${filename} — ${locationLabel} mein save hai`,
     });
@@ -320,9 +320,11 @@ export async function exportPdf(opts: {
     showDialog(
       `${opts.title} download ho gayi`,
       `File: ${filename}\nJagah: ${locationLabel}` +
-        (notifPerm.granted
-          ? ""
-          : "\n\nNotification permission band hai, is liye notification bar mein download nahi dikha. Phone Settings > Apps > Broiler Farm > Notifications on kar dein."),
+        (!notifPerm.granted
+          ? "\n\nNotification permission band hai, is liye notification bar mein download nahi dikha. Phone Settings > Apps > Broiler Farm > Notifications on kar dein."
+          : doneNotified
+            ? ""
+            : "\n\nNotification bar mein alert nahi bhej saka, lekin PDF save ho gayi hai."),
       [
         {
           text: "PDF Open / Share karein",
