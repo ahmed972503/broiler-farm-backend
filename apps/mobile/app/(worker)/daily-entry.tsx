@@ -1449,9 +1449,10 @@ export default function DailyEntryScreen() {
                 {tx("16-Column Daily Register", "Rozana 16-Column Register")}
               </Text>
             </View>
+            {/* Subtitle removed (owner 2026-12-29): "Farm notebook ledger • Daily flock intake & consumption" EN/UR preserved commented.
             <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 2 }}>
               {tx("Farm notebook ledger • Daily flock intake & consumption", "Notebook khata • Choozay ki rozana aamad aur kharch")}
-            </Text>
+            </Text> */}
           </View>
           <Badge
             label={
