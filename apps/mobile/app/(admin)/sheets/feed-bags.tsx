@@ -480,6 +480,7 @@ export default function FeedBagsSheetsScreen() {
             onPress={() => setShowOutForm(true)}
             style={{ marginBottom: 6 }}
           />
+          {/* Line removed (owner 2026-12-29): Shed dispatch auto show hota hai line EN/UR preserved commented; button/cards/totals unchanged.
           <Text
             style={{
               color: colors.textSecondary,
@@ -491,7 +492,7 @@ export default function FeedBagsSheetsScreen() {
               "Shed dispatch auto show hota hai — dobara add na karein.",
               "Shed dispatch auto show hota hai — dobara add na karein.",
             )}
-          </Text>
+          </Text> */}
           <FormModal
             visible={showOutForm}
             title={tx("Add Out — doosra farm", "Add Out — doosra farm")}
