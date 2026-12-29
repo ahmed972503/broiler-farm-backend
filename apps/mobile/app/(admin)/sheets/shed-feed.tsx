@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   RefreshControl,
-  StyleSheet,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, LoadingScreen } from "../../../src/components/ui";
@@ -13,6 +12,15 @@ import { useTranslation } from "react-i18next";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
+}
+
+// "2026-12-28" -> "28 Dec 2026" (easy to read, no arrow glyphs)
+function fmtDate(d?: string | null) {
+  if (!d) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d));
+  if (!m) return String(d);
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
 }
 
 export default function ShedFeedStockScreen() {
@@ -77,8 +85,8 @@ export default function ShedFeedStockScreen() {
         }}
       >
         {tx(
-          "Current flock (placement to today): Opening + Received - Used - Out = Remaining",
-          "Current flock (placement to today): Opening + Received - Used - Out = Remaining",
+          "Current flock: Opening + Received - Used - Transferred Out = Remaining",
+          "Current flock: Opening + Received - Used - Transfer Out = Baqi",
         )}
       </Text>
 
@@ -120,20 +128,36 @@ export default function ShedFeedStockScreen() {
                   style={{
                     color: colors.text,
                     fontWeight: "800",
-                    fontSize: 16,
+                    fontSize: 19,
                   }}
                 >
                   {s.shedName}
                 </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                  #{s.shedNumber} · {s.status}
+                <Text
+                  style={{
+                    color: colors.textSecondary,
+                    fontSize: 13,
+                    marginTop: 2,
+                  }}
+                >
                   {hasFlock
-                    ? " · active flock"
-                    : tx(" · no flock — 0 bags", " · flock nahi — 0 bags")}
-                  {s.period?.from
-                    ? `\n${s.period.from} → ${s.period.to || tx("today", "aaj")}`
-                    : ""}
+                    ? tx("Active flock", "Active flock")
+                    : tx("No flock", "Flock nahi")}
                 </Text>
+                {s.period?.from ? (
+                  <Text
+                    style={{
+                      color: colors.textMuted,
+                      fontSize: 12,
+                      marginTop: 1,
+                    }}
+                  >
+                    {fmtDate(s.period.from)}{" "}
+                    {tx("to", "se")}{" "}
+                    {s.period.to ? fmtDate(s.period.to) : tx("today", "aaj")}
+                    {tx("", " tak")}
+                  </Text>
+                ) : null}
               </View>
               <View
                 style={{
@@ -149,7 +173,7 @@ export default function ShedFeedStockScreen() {
                   {tx("Remaining", "Baqi")}
                 </Text>
                 <Text
-                  style={{ color: "#fff", fontSize: 20, fontWeight: "800" }}
+                  style={{ color: "#fff", fontSize: 24, fontWeight: "800" }}
                 >
                   {fmt(remaining)}
                 </Text>
@@ -157,55 +181,80 @@ export default function ShedFeedStockScreen() {
               </View>
             </View>
 
-            <View style={styles.grid}>
-              <Metric
-                label={tx("Opening (flock start)", "Opening (flock start)")}
-                value={fmt(opening)}
+            <View
+              style={{
+                borderTopWidth: 1,
+                borderTopColor: colors.border,
+                paddingTop: 6,
+              }}
+            >
+              <Row
+                label={tx("Opening", "Opening")}
+                value={`${fmt(opening)} bags`}
                 colors={colors}
               />
-              <Metric
-                label={tx(
-                  "Received (dispatch/stock-in)",
-                  "Received (dispatch/stock-in)",
-                )}
-                value={fmt(received)}
+              <Row
+                label={tx("Received", "Received")}
+                value={`${fmt(received)} bags`}
                 colors={colors}
               />
-              <Metric
+              <Row
                 label={tx("Used", "Use")}
-                value={fmt(used)}
+                value={`${fmt(used)} bags`}
                 colors={colors}
               />
-              <Metric
-                label={tx("Out", "Transfer out")}
-                value={fmt(out)}
+              <Row
+                label={tx("Transferred Out", "Transfer Out")}
+                value={`${fmt(out)} bags`}
                 colors={colors}
+              />
+              <Row
+                label={tx("Remaining", "Baqi")}
+                value={`${fmt(remaining)} bags`}
+                colors={colors}
+                bold
+                last
               />
             </View>
 
-            {s.issuedBags != null || s.workerReceivedBags != null ? (
-              <Text
-                style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
-              >
-                Dispatch {fmt(s.issuedBags ?? 0)} · Worker Stock IN{" "}
-                {fmt(s.workerReceivedBags ?? 0)}{" "}
-                {tx(
-                  "(same bags counted once)",
-                  "(wohii bags, ek dafa count)",
-                )}
-              </Text>
-            ) : null}
+            {/* Commented out 2026-12-29 (owner: cards easy to readable):
+                Dispatch/Worker Stock IN line removed from display;
+                Received row above already covers these bags.
+                            {s.issuedBags != null || s.workerReceivedBags != null ? (
+                              <Text
+                                style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
+                              >
+                                Dispatch {fmt(s.issuedBags ?? 0)} · Worker Stock IN{" "}
+                                {fmt(s.workerReceivedBags ?? 0)}{" "}
+                                {tx(
+                                  "(same bags counted once)",
+                                  "(wohii bags, ek dafa count)",
+                                )}
+                              </Text>
+                            ) : null}
+            */}
 
             {s.today ? (
-              <Text
-                style={{ color: colors.textSecondary, fontSize: 12, marginTop: 4 }}
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderRadius: borderRadius.md,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  marginTop: 8,
+                }}
               >
-                {tx("Today", "Aaj")}: SF Open {fmt(s.today.sfOpen ?? 0)} ·
-                Stock IN {fmt(s.today.stockInBags ?? 0)} · Used{" "}
-                {fmt(s.today.usedBags ?? 0)} · Out{" "}
-                {fmt(s.today.transferredOutBags ?? 0)} · SF Close{" "}
-                {fmt(s.today.sfClose ?? 0)}
-              </Text>
+                <Text
+                  style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}
+                >
+                  {tx("Today", "Aaj")}: {tx("Open", "Open")}{" "}
+                  {fmt(s.today.sfOpen ?? 0)} · {tx("In", "In")}{" "}
+                  {fmt(s.today.stockInBags ?? 0)} · {tx("Used", "Use")}{" "}
+                  {fmt(s.today.usedBags ?? 0)} · {tx("Out", "Out")}{" "}
+                  {fmt(s.today.transferredOutBags ?? 0)} ·{" "}
+                  {tx("Close", "Close")} {fmt(s.today.sfClose ?? 0)} bags
+                </Text>
+              </View>
             ) : null}
 
             {s.latestRecordDate ? (
@@ -216,7 +265,7 @@ export default function ShedFeedStockScreen() {
                   marginTop: 8,
                 }}
               >
-                {tx("Latest daily", "Aakhri daily")}: {s.latestRecordDate}
+                {tx("Latest daily", "Aakhri daily")}: {fmtDate(s.latestRecordDate)}
                 {s.latestClosingFeedStockBags != null
                   ? ` · closing ${fmt(s.latestClosingFeedStockBags)} bags`
                   : ""}
@@ -229,29 +278,48 @@ export default function ShedFeedStockScreen() {
   );
 }
 
-function Metric({
+function Row({
   label,
   value,
   colors,
+  bold,
+  last,
 }: {
   label: string;
   value: string;
   colors: any;
+  bold?: boolean;
+  last?: boolean;
 }) {
   return (
-    <View style={{ width: "48%", marginBottom: 8 }}>
-      <Text style={{ color: colors.textMuted, fontSize: 11 }}>{label}</Text>
-      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
+    <View
+      style={{
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        paddingVertical: 7,
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: colors.border,
+      }}
+    >
+      <Text
+        style={{
+          color: bold ? colors.text : colors.textSecondary,
+          fontSize: 14,
+          fontWeight: bold ? "700" : "500",
+        }}
+      >
+        {label}
+      </Text>
+      <Text
+        style={{
+          color: colors.text,
+          fontSize: bold ? 16 : 15,
+          fontWeight: bold ? "800" : "700",
+        }}
+      >
         {value}
       </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-});
