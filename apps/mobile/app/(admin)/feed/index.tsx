@@ -1041,33 +1041,51 @@ export default function FeedManagementScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
               <View style={{ minWidth: 1240, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.colHeader, { flex: 1.5, color: colors.textSecondary }]}>
+                  <View style={{ flex: 1.5, alignItems: "flex-start" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Supplier", "Mill")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Date", "Tareekh")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 0.9, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Time", "Waqt")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Feed Type", "Qisam")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1.1, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Bags / Rate", "Borian / Rate")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "right", paddingRight: 6 }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1.1, alignItems: "flex-end", paddingRight: 6 }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Total Amount", "Kul Raqam")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "right", paddingRight: 6 }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1.1, alignItems: "flex-end", paddingRight: 6 }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Paid", "Ada")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "right", paddingRight: 6 }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1.1, alignItems: "flex-end", paddingRight: 6 }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Balance", "Baqi")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1.1, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Status", "Halat")}
-                  </Text>
+                    </Text>
+                  </View>
                 </View>
 
                 {purchasesPage.items.map((p, pageIdx) => {
@@ -1205,24 +1223,36 @@ export default function FeedManagementScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
               <View style={{ minWidth: 860, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.colHeader, { flex: 1.2, color: colors.textSecondary }]}>
+                  <View style={{ flex: 1.2, alignItems: "flex-start" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Shed", "Shed")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Date", "Tareekh")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 0.9, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Time", "Waqt")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Feed Type", "Qisam")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1.1, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Dispatched Bags", "Bheji Gayi Borian")}
-                  </Text>
-                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                    </Text>
+                  </View>
+                  <View style={{ flex: 0.9, alignItems: "center" }}>
+                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
                     {tx("Status", "Halat")}
-                  </Text>
+                    </Text>
+                  </View>
                 </View>
 
                 {issuesPage.items.map((i, pageIdx) => {
@@ -1461,6 +1491,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   colHeader: {
+    flexBasis: 0,
+    minWidth: 0,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.5,

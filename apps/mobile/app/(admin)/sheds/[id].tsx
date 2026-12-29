@@ -860,6 +860,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   colHeader: {
+    flexBasis: 0,
+    minWidth: 0,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.5,

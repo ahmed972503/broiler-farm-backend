@@ -86,6 +86,7 @@ export default function FlockPnLScreen() {
       >
         {tx("Flock Start / End + P&L", "Flock Start / End + P&L")}
       </Text>
+      {/* Subtitle removed (owner 2026-12-29): 1 flock = 35-45 days line EN/UR preserved commented; title/tabs/totals/cards unchanged.
       <Text
         style={{
           color: colors.textSecondary,
@@ -98,7 +99,7 @@ export default function FlockPnLScreen() {
           "1 flock = 35–45 days. Start = placement, End = close. Kharcha + sales = profit.",
           "1 flock = 35–45 din. Start = placement, End = close. Kharcha + sales = profit.",
         )}
-      </Text>
+      </Text> */}
 
       <View style={{ flexDirection: "row", gap: 8, marginBottom: spacing.md }}>
         {(["all", "active", "closed"] as const).map((f) => (
