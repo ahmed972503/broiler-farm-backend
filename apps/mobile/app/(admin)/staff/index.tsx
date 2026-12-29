@@ -894,33 +894,71 @@ export default function StaffManagementScreen() {
               </View>
             ) : historyData ? (
               <View style={{ gap: 14, paddingBottom: 8 }}>
-                <View>
-                  <Text
+                <View style={{ gap: 4 }}>
+                  <View
                     style={{
-                      color: colors.text,
-                      fontWeight: "800",
-                      fontSize: 15,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
                     }}
                   >
-                    {historyData.staff?.name || historyFor?.staffName || ""}
-                  </Text>
-                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                    {[
-                      historyData.staff?.phone &&
-                      historyData.staff.phone !== "03000000000"
-                        ? historyData.staff.phone
-                        : "",
-                      historyData.staff?.joiningDate
-                        ? `${tx("Joined", "Join")}: ${historyData.staff.joiningDate}`
-                        : "",
-                      historyData.staff?.status === "inactive" ||
-                      historyData.staff?.leavingDate
-                        ? tx("Left", "Chor gaya")
-                        : tx("Active", "Active"),
-                      `${tx("Salary", "Salary")}: Rs ${fmtRs(historyData.summary?.salary)}`,
-                    ]
-                      .filter(Boolean)
-                      .join("  ·  ")}
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 18,
+                        flex: 1,
+                      }}
+                    >
+                      {historyData.staff?.name || historyFor?.staffName || ""}
+                    </Text>
+                    <View
+                      style={{
+                        backgroundColor:
+                          historyData.staff?.status === "inactive" ||
+                          historyData.staff?.leavingDate
+                            ? colors.surface
+                            : colors.primary,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        borderRadius: 999,
+                        paddingHorizontal: 10,
+                        paddingVertical: 3,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color:
+                            historyData.staff?.status === "inactive" ||
+                            historyData.staff?.leavingDate
+                              ? colors.textMuted
+                              : "#fff",
+                          fontWeight: "700",
+                          fontSize: 11,
+                        }}
+                      >
+                        {historyData.staff?.status === "inactive" ||
+                        historyData.staff?.leavingDate
+                          ? tx("Left", "Chor gaya")
+                          : tx("Active", "Active")}
+                      </Text>
+                    </View>
+                  </View>
+                  {historyData.staff?.phone &&
+                  historyData.staff.phone !== "03000000000" ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                      {historyData.staff.phone}
+                    </Text>
+                  ) : null}
+                  {historyData.staff?.joiningDate ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                      {tx("Joined", "Join")}: {historyData.staff.joiningDate}
+                    </Text>
+                  ) : null}
+                  <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                    {tx("Salary", "Salary")}: Rs{" "}
+                    {fmtRs(historyData.summary?.salary)}
                   </Text>
                 </View>
 
@@ -929,16 +967,16 @@ export default function StaffManagementScreen() {
                     backgroundColor: colors.surface,
                     borderWidth: 1,
                     borderColor: colors.border,
-                    borderRadius: 8,
-                    padding: 10,
-                    gap: 4,
+                    borderRadius: 10,
+                    padding: 12,
+                    gap: 8,
                   }}
                 >
                   <Text
                     style={{
                       color: colors.text,
                       fontWeight: "800",
-                      fontSize: 13,
+                      fontSize: 14,
                     }}
                   >
                     {tx(
@@ -946,44 +984,135 @@ export default function StaffManagementScreen() {
                       `Is mahine (${monthLabel(month)})`,
                     )}
                   </Text>
-                  <Text style={{ color: colors.text, fontSize: 12 }}>
-                    {tx("Salary", "Salary")}: Rs{" "}
-                    {fmtRs(historyData.summary?.salary)} ·{" "}
-                    {tx("Previous carry", "Pichla carry")}: −Rs{" "}
-                    {fmtRs(historyData.summary?.previousCarry)} ·{" "}
-                    {tx("Advance", "Peshgi")}: −Rs{" "}
-                    {fmtRs(
-                      historyData.summary?.advance ??
-                        historyData.summary?.advances,
-                    )}
-                  </Text>
-                  <Text
+                  {[
+                    {
+                      label: tx("Salary", "Salary"),
+                      value: `Rs ${fmtRs(historyData.summary?.salary)}`,
+                    },
+                    {
+                      label: tx("Previous carry", "Pichla carry"),
+                      value: `−Rs ${fmtRs(historyData.summary?.previousCarry)}`,
+                    },
+                    {
+                      label: tx("Advance", "Peshgi"),
+                      value: `−Rs ${fmtRs(
+                        historyData.summary?.advance ??
+                          historyData.summary?.advances,
+                      )}`,
+                    },
+                  ].map((row) => (
+                    <View
+                      key={row.label}
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                        {row.label}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          textAlign: "right",
+                        }}
+                      >
+                        {row.value}
+                      </Text>
+                    </View>
+                  ))}
+                  <View
                     style={{
-                      color: colors.primary,
-                      fontWeight: "800",
-                      fontSize: 13,
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: colors.border,
+                      paddingTop: 8,
+                      gap: 8,
                     }}
                   >
-                    {tx("Net payable", "Baqi milni")}: Rs{" "}
-                    {fmtRs(historyData.summary?.netPayable)} ·{" "}
-                    {tx("Carry next", "Agla carry")}: Rs{" "}
-                    {fmtRs(historyData.summary?.carryNext)}
-                  </Text>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontWeight: "800",
+                          fontSize: 14,
+                        }}
+                      >
+                        {tx("Net payable", "Baqi milni")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontWeight: "800",
+                          fontSize: 15,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.netPayable)}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                        {tx("Carry next", "Agla carry")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.carryNext)}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  <Text
+                  <View
                     style={{
-                      color: colors.text,
-                      fontWeight: "800",
-                      fontSize: 13,
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      gap: 12,
                     }}
                   >
-                    {tx("Advances", "Peshgi")} (
-                    {historyData.totals?.advanceCount ?? 0}) ·{" "}
-                    {tx("Total", "Kul")} Rs{" "}
-                    {fmtRs(historyData.totals?.advancesAllTime)}
-                  </Text>
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 14,
+                      }}
+                    >
+                      {tx("Advances", "Peshgi")} (
+                      {historyData.totals?.advanceCount ?? 0})
+                    </Text>
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 13,
+                        textAlign: "right",
+                      }}
+                    >
+                      {tx("Total", "Kul")} Rs{" "}
+                      {fmtRs(historyData.totals?.advancesAllTime)}
+                    </Text>
+                  </View>
                   {(historyData.advanceMonthSubtotals || []).map(
                     (m: any) => (
                       <Text
@@ -1110,8 +1239,8 @@ export default function StaffManagementScreen() {
 
                 <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                   {tx(
-                    "Salary is paid after deducting advances above; there is no separate salary payment record.",
-                    "Salary upar wali peshgi kaat kar di jati hai; alag salary payment record nahi hai.",
+                    "Net payable is after deducting carry and advances. No separate salary payment record yet.",
+                    "Net payable carry aur peshgi kaat kar hai. Alag salary payment record abhi nahi hai.",
                   )}
                 </Text>
               </View>
