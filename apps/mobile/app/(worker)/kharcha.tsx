@@ -283,6 +283,7 @@ export default function WorkerKharchaScreen() {
           )}
         </Text>
       )}
+      {/* Subtitle removed (owner 2026-12-29): "Shed 1 — daily expenses for the current flock." EN/UR preserved commented.
       <Text
         style={{
           color: colors.textSecondary,
@@ -295,9 +296,10 @@ export default function WorkerKharchaScreen() {
           `${shedName} — daily expenses for the current flock.`,
           `${shedName} — current flock pe rozana kharcha.`,
         )}
-      </Text>
+      </Text> */}
 
       <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
+        {/* Active flock line removed (owner 2026-12-29): "Active flock: FLOCK-2026-COBB-01 · Shed 1 · Day 2 (active)" preserved commented.
         {selectedFlock?.label ? (
           <Text
             style={{
@@ -310,7 +312,7 @@ export default function WorkerKharchaScreen() {
             {tx("Active flock: ", "Active flock: ")}
             {selectedFlock.label}
           </Text>
-        ) : null}
+        ) : null} */}
 
         <Button
           title={tx("+ Add Expense", "+ Kharcha Add Karein")}
