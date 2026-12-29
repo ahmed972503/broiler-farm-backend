@@ -262,6 +262,7 @@ export default function SettingsScreen() {
         >
           {tx("Farm Settings & Operational Thresholds", "Farm Ki Settings Aur Hadood")}
         </Text>
+        {/* Subtitle removed (owner 2026-12-29): Configure farm identity line EN/UR preserved commented.
         <Text
           style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}
         >
@@ -269,10 +270,11 @@ export default function SettingsScreen() {
             "Configure farm identity, default bag weight, and automated alert trigger levels",
             "Farm ki pehchan, bori ka wazan aur khudkar alerts ki tarteeb"
           )}
-        </Text>
+        </Text> */}
       </View>
 
-      {/* Veterinary Verification Required Banner */}
+      {/* Veterinary Verification Required card removed (owner 2026-12-29): EN/UR preserved commented.
+      {/ * Veterinary Verification Required Banner * /}
       <Card
         style={{
           backgroundColor: colors.warningBg,
@@ -311,9 +313,10 @@ export default function SettingsScreen() {
             "Vaccine calendar aur Cobb 500 growth charts sirf rehnumai ke liye hain. Inhein licensed poultry doctor se tasdeeq karwayein."
           )}
         </Text>
-      </Card>
+      </Card> */}
 
-      {/* Push & Local Notifications Center */}
+      {/* Farm Notifications & Routine Reminders card removed (owner 2026-12-29): EN/UR preserved commented; scheduled reminders keep working, only card UI hidden.
+      {/ * Push & Local Notifications Center * /}
       <Card elevated style={{ backgroundColor: mode === "dark" ? brandColors.primaryAlpha15 : brandColors.primaryBgFaint, borderColor: brandColors.primary, borderWidth: 2, marginBottom: spacing.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
           <Ionicons name="notifications" size={22} color={colors.primary} style={{ marginRight: 8 }} />
@@ -349,7 +352,7 @@ export default function SettingsScreen() {
         <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 4 }}>
           {tx("Active Scheduled Reminders: ", "Active Scheduled Reminders: ")}<Text style={{ fontWeight: "bold", color: colors.text }}>{scheduledCount}</Text>
         </Text>
-      </Card>
+      </Card> */}
 
       {/* UI Display Settings */}
       <Card elevated style={{ marginBottom: spacing.md }}>
@@ -364,12 +367,13 @@ export default function SettingsScreen() {
             <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600" }}>
               {tx("Show Feed Brand Management", "Feed Brand Management Dikhayein")}
             </Text>
+            {/* Feed Brands toggle description removed (owner 2026-12-29): EN/UR preserved commented; toggle title/switch unchanged.
             <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
               {tx(
                 "Hide or show the Feed Brands Management section on the Admin Dashboard. Brand data and feed purchase brand selection keep working.",
                 "Admin Dashboard par Feed Brands Management section chhupayein ya dikhayein. Brand data aur feed khareed mein brand selection chalta rahega."
               )}
-            </Text>
+            </Text> */}
           </View>
           <Switch
             value={showFeedBrandManagement}
@@ -378,22 +382,24 @@ export default function SettingsScreen() {
             trackColor={{ false: colors.border, true: colors.primary }}
           />
         </View>
+        {/* Feed Brands toggle Status line removed (owner 2026-12-29): EN/UR preserved commented.
         <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 8 }}>
           {showFeedBrandManagement
             ? tx("Status: Visible on Dashboard", "Status: Dashboard par nazar aa raha hai")
             : tx("Status: Hidden from Dashboard", "Status: Dashboard se chhupa hua hai")}
-        </Text>
+        </Text> */}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 16 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600" }}>
               {tx("Show Hatcheries & Breeds Catalog", "Hatcheries & Breeds Catalog Dikhayein")}
             </Text>
+            {/* Hatcheries toggle description removed (owner 2026-12-29): EN/UR preserved commented; toggle title/switch unchanged.
             <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
               {tx(
                 "Hide or show the Hatcheries & Breeds Catalog section on the Admin Dashboard. Hatchery/breed data and flock form selection keep working.",
                 "Admin Dashboard par Hatcheries & Breeds Catalog section chhupayein ya dikhayein. Hatchery/breed data aur flock form mein selection chalta rahega."
               )}
-            </Text>
+            </Text> */}
           </View>
           <Switch
             value={showHatcheriesBreedsCatalog}
@@ -402,11 +408,12 @@ export default function SettingsScreen() {
             trackColor={{ false: colors.border, true: colors.primary }}
           />
         </View>
+        {/* Hatcheries toggle Status line removed (owner 2026-12-29): EN/UR preserved commented.
         <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 8 }}>
           {showHatcheriesBreedsCatalog
             ? tx("Status: Visible on Dashboard", "Status: Dashboard par nazar aa raha hai")
             : tx("Status: Hidden from Dashboard", "Status: Dashboard se chhupa hua hai")}
-        </Text>
+        </Text> */}
       </Card>
 
       {/* Current Settings Summary (form opens in a pop-up) */}

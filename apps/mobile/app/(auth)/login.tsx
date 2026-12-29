@@ -190,7 +190,8 @@ export default function LoginScreen() {
           },
         ]}
       >
-        {/* Top Controls: Theme, Language & Server */}
+        {/* Top controls removed (owner 2026-12-29): Server button, EN/UR toggle and Light/Dark theme button preserved commented; logo/title/subtitle/form/version unchanged.
+        {/ * Top Controls: Theme, Language & Server * /}
         <View style={styles.topBar}>
           <TouchableOpacity
             onPress={() => {
@@ -294,7 +295,7 @@ export default function LoginScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Brand Header */}
+        {/ * Brand Header * /} */}
         <View style={styles.brandContainer}>
           <Image
             source={require("../../assets/logo.png")}
