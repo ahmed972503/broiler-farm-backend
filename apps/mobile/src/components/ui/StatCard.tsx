@@ -13,6 +13,7 @@ export interface StatCardProps {
   icon?: React.ReactNode;
   style?: ViewStyle;
   trend?: "up" | "down" | "neutral";
+  onPress?: () => void;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -23,11 +24,12 @@ export const StatCard: React.FC<StatCardProps> = ({
   badgeVariant = "neutral",
   icon,
   style,
+  onPress,
 }) => {
   const { colors, spacing, typography } = useTheme();
 
   return (
-    <Card style={[{ flex: 1, justifyContent: "space-between", marginVertical: 4 }, style]} elevated>
+    <Card style={[{ flex: 1, justifyContent: "space-between", marginVertical: 4 }, style]} elevated onPress={onPress}>
       <View style={styles.header}>
         <Text
           style={[

@@ -85,11 +85,12 @@ export default function SheetsHubScreen() {
           color: colors.text,
           fontSize: typography.sizes.lg,
           fontWeight: typography.weights.bold,
-          marginBottom: 4,
+          marginBottom: spacing.base,
         }}
       >
         {isUrdu ? "Nayi Sheets" : "New Sheets"}
       </Text>
+      {/* Subtitle commented out (owner 2026-12-29):
       <Text
         style={{
           color: colors.textSecondary,
@@ -101,6 +102,7 @@ export default function SheetsHubScreen() {
           ? "Purani screens bilkul same — yeh alag nayi sheets hain."
           : "Existing screens unchanged — these are separate new sheets."}
       </Text>
+      */}
 
       {SHEETS.map((s) => (
         <TouchableOpacity

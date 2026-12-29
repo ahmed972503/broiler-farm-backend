@@ -14,7 +14,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Card, Badge, Button, Input, showToast, FormModal, LoadingScreen } from "../../src/components/ui";
-import { apiFetch, API_BASE_URL, invalidateApiCache } from "../../src/api/client";
+import { apiFetch, API_BASE_URL, invalidateApiCache, beginPullRefresh } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
 import { useTranslation } from "react-i18next";
@@ -405,6 +405,7 @@ export default function WorkerHistoryScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadData();
           }}
           colors={[colors.primary]}

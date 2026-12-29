@@ -10,7 +10,7 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTheme } from "../../../src/theme";
 import { Button, Input, showToast, DatePickerField, addDaysToISO, getTodayISO, FormModal } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import {
@@ -73,6 +73,7 @@ export default function CreateBatchScreen() {
   const [breed, setBreed] = useState("Cobb 500");
   const [chickRate, setChickRate] = useState("115");
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   // Direct form popup: no intermediate summary page.
   const [showCreateForm, setShowCreateForm] = useState(true);
 
@@ -90,8 +91,7 @@ export default function CreateBatchScreen() {
   const [isCustomSupplier, setIsCustomSupplier] = useState(false);
   const [isCustomBreed, setIsCustomBreed] = useState(false);
 
-  useEffect(() => {
-    const fetchSheds = async () => {
+  const fetchSheds = async (preserveSelection = false) => {
       const [shedRes, batchRes] = await Promise.all([
         apiFetch("/api/sheds"),
         apiFetch("/api/batches"),
@@ -104,6 +104,10 @@ export default function CreateBatchScreen() {
       if (shedRes.success && shedRes.data) {
         setSheds(shedRes.data);
         const idOf = (sh: any) => String(sh.id || sh._id || "");
+        if (preserveSelection) {
+          // Pull-refresh: refresh shed/busy data only, keep the
+          // shed the user already picked in the form.
+        } else {
         const origin = params.shedId
           ? shedRes.data.find((sh: any) => idOf(sh) === params.shedId)
           : null;
@@ -115,10 +119,11 @@ export default function CreateBatchScreen() {
           );
           setSelectedShedId(firstEmpty ? idOf(firstEmpty) : "");
         }
+        }
       }
-    };
+  };
 
-    const fetchCatalog = async () => {
+  const fetchCatalog = async () => {
       const loadedSups = await getFarmSuppliers();
       if (loadedSups && loadedSups.length > 0) {
         setSuppliersList(loadedSups);
@@ -135,7 +140,7 @@ export default function CreateBatchScreen() {
       }
     };
 
-    const fetchBatchesCount = async () => {
+  const fetchBatchesCount = async () => {
       try {
         const res = await apiFetch("/api/batches");
         const count = res.success && Array.isArray(res.data) ? res.data.length : 0;
@@ -146,6 +151,7 @@ export default function CreateBatchScreen() {
       } catch {}
     };
 
+  useEffect(() => {
     fetchSheds();
     fetchCatalog();
     fetchBatchesCount();
@@ -241,6 +247,13 @@ export default function CreateBatchScreen() {
         visible={showCreateForm}
         title={tx("Place New Flock", "Naya Flock Shamil Karein")}
         onClose={closeForm}
+        refreshing={refreshing}
+        onRefresh={async () => {
+          setRefreshing(true);
+          beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
+          await Promise.all([fetchSheds(true), fetchCatalog()]);
+          setRefreshing(false);
+        }}
       >
         {/* Shed Selector */}
         <Text

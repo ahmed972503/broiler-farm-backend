@@ -22,9 +22,10 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { LoadMoreFooter, useVisibleCount } from "../../../src/components/LoadMore";
 
 function todayYmd() {
   return getTodayISO();
@@ -183,6 +184,8 @@ export default function StaffManagementScreen() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const historySeq = useRef(0);
+  const advancesPage = useVisibleCount([historyFor]);
+  const paymentsPage = useVisibleCount([historyFor]);
 
   const openHistory = async (item: any) => {
     const staffId = String(item.staffId || "");
@@ -212,7 +215,7 @@ export default function StaffManagementScreen() {
     }
   };
 
-  // forceRefresh bypasses the 45s GET cache. Without it, loadData() after a
+  // forceRefresh bypasses the 3-min GET cache. Without it, loadData() after a
   // save returned the cached (pre-save) wages and the table never updated
   // until the cache expired and the page was reopened.
   const loadData = async (forceRefresh = false) => {
@@ -282,8 +285,8 @@ export default function StaffManagementScreen() {
   };
 
   useEffect(() => {
-    // Cached rows render instantly; fresh data replaces them in background.
-    loadData(true);
+    // Cache-first on visit/month change; pull-refresh and after-save force.
+    loadData(false);
   }, [month]);
 
   const handleAddLabour = async () => {
@@ -720,6 +723,7 @@ export default function StaffManagementScreen() {
                 refreshing={refreshing}
                 onRefresh={() => {
                   setRefreshing(true);
+                  beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
                   loadData(true);
                 }}
                 colors={[colors.primary]}
@@ -1647,7 +1651,7 @@ export default function StaffManagementScreen() {
                       )}
                     </Text>
                   ) : (
-                    (historyData.advances || []).map((a: any) => (
+                    (historyData.advances || []).slice(0, advancesPage.visibleCount).map((a: any) => (
                       <View
                         key={a.id || `${a.date}-${a.amount}`}
                         style={{
@@ -1683,6 +1687,7 @@ export default function StaffManagementScreen() {
                       </View>
                     ))
                   )}
+                  <LoadMoreFooter shown={Math.min(advancesPage.visibleCount, (historyData.advances || []).length)} total={(historyData.advances || []).length} onLoadMore={advancesPage.loadMore} />
                 </View>
 
                 <View style={{ gap: 6 }}>
@@ -1723,7 +1728,7 @@ export default function StaffManagementScreen() {
                       )}
                     </Text>
                   ) : (
-                    (historyData.payments || []).map((pay: any) => (
+                    (historyData.payments || []).slice(0, paymentsPage.visibleCount).map((pay: any) => (
                       <View
                         key={pay.id || `${pay.date}-${pay.amount}`}
                         style={{
@@ -1784,6 +1789,7 @@ export default function StaffManagementScreen() {
                       </View>
                     ))
                   )}
+                  <LoadMoreFooter shown={Math.min(paymentsPage.visibleCount, (historyData.payments || []).length)} total={(historyData.payments || []).length} onLoadMore={paymentsPage.loadMore} />
                 </View>
 
                 {/* Leave history section commented out (not deleted); backend still returns leave data.

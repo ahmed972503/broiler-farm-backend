@@ -18,8 +18,9 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, subscribeToApiCache, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
+import { LoadMoreFooter, useVisibleCount } from "../../../src/components/LoadMore";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -45,6 +46,7 @@ export default function MedicineSheetsScreen() {
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const [tab, setTab] = useState<Tab>("receive");
+  const page = useVisibleCount([tab]);
   const [receives, setReceives] = useState<any[]>(getCachedApiData("/api/sheets/medicine-receive") || []);
   const [outs, setOuts] = useState<any[]>(getCachedApiData("/api/sheets/medicine-out") || []);
   const [stock, setStock] = useState<any[]>(getCachedApiData("/api/sheets/medicine-stock") || []);
@@ -200,6 +202,7 @@ export default function MedicineSheetsScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             load();
           }}
         />
@@ -210,10 +213,12 @@ export default function MedicineSheetsScreen() {
           color: colors.text,
           fontWeight: typography.weights.bold,
           fontSize: typography.sizes.lg,
+          marginBottom: spacing.md,
         }}
       >
         Medicine Receive / Out
       </Text>
+      {/* Subtitle removed at owner request 2026-12-29.
       <Text
         style={{
           color: colors.textSecondary,
@@ -226,7 +231,7 @@ export default function MedicineSheetsScreen() {
           "Separate from daily water-medicine sheet. Receive amount posts to Expenses.",
           "Rozana peene wali dawai alag hai. Receive ki raqam Expenses mein jati hai.",
         )}
-      </Text>
+      </Text> */}
 
       <View style={{ flexDirection: "row", marginBottom: spacing.base, gap: 8 }}>
         {tabs.map((t) => (
@@ -364,7 +369,7 @@ export default function MedicineSheetsScreen() {
               {tx("No medicine received yet", "Abhi koi medicine receive nahi")}
             </Text>
           ) : null}
-          {receives.map((r) => (
+          {receives.slice(0, page.visibleCount).map((r) => (
             <View
               key={r._id || r.id}
               style={[
@@ -380,6 +385,7 @@ export default function MedicineSheetsScreen() {
               </Text>
             </View>
           ))}
+          <LoadMoreFooter shown={Math.min(page.visibleCount, receives.length)} total={receives.length} onLoadMore={page.loadMore} />
         </View>
       ) : null}
 
@@ -465,7 +471,7 @@ export default function MedicineSheetsScreen() {
               {tx("No medicine sent out yet", "Abhi koi medicine out nahi")}
             </Text>
           ) : null}
-          {outs.map((r) => (
+          {outs.slice(0, page.visibleCount).map((r) => (
             <View
               key={r._id || r.id}
               style={[
@@ -482,6 +488,7 @@ export default function MedicineSheetsScreen() {
               </Text>
             </View>
           ))}
+          <LoadMoreFooter shown={Math.min(page.visibleCount, outs.length)} total={outs.length} onLoadMore={page.loadMore} />
         </View>
       ) : null}
 
@@ -503,7 +510,7 @@ export default function MedicineSheetsScreen() {
               No stock yet
             </Text>
           ) : (
-            stock.map((s) => (
+            stock.slice(0, page.visibleCount).map((s) => (
               <View
                 key={`${s.medicineName}|${s.unit || ""}`}
                 style={[
@@ -542,6 +549,7 @@ export default function MedicineSheetsScreen() {
               </View>
             ))
           )}
+          <LoadMoreFooter shown={Math.min(page.visibleCount, stock.length)} total={stock.length} onLoadMore={page.loadMore} />
         </View>
       ) : null}
     </ScrollView>

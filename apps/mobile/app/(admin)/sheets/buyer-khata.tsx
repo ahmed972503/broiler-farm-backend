@@ -21,9 +21,10 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch, subscribeToApiCache } from "../../../src/api/client";
+import { apiFetch, subscribeToApiCache, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { useLocalSearchParams } from "expo-router";
+import { LoadMoreFooter, useVisibleCount } from "../../../src/components/LoadMore";
 
 function fmt(n: number) {
   const v = Number(n || 0);
@@ -54,6 +55,14 @@ export default function BuyerKhataSheetScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const buyersPage = useVisibleCount([buyerSearch]);
+  const khataPage = useVisibleCount([selected]);
+  const filteredBuyers = buyers.filter(
+    (b) =>
+      !buyerSearch.trim() ||
+      String(b.buyerName || "").toLowerCase().includes(buyerSearch.trim().toLowerCase()) ||
+      String(b.buyerPhone || "").toLowerCase().includes(buyerSearch.trim().toLowerCase()),
+  );
 
   const [showNewBuyer, setShowNewBuyer] = useState(false);
   const [newBuyerName, setNewBuyerName] = useState("");
@@ -912,6 +921,7 @@ export default function BuyerKhataSheetScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             Promise.all([
               selected ? loadKhata(selected) : Promise.resolve(),
               loadBuyers(),
@@ -965,16 +975,7 @@ export default function BuyerKhataSheetScreen() {
               marginBottom: 10,
             }}
           >
-            {buyers.filter(
-              (b) =>
-                !buyerSearch.trim() ||
-                String(b.buyerName || "")
-                  .toLowerCase()
-                  .includes(buyerSearch.trim().toLowerCase()) ||
-                String(b.buyerPhone || "")
-                  .toLowerCase()
-                  .includes(buyerSearch.trim().toLowerCase()),
-            ).length}{" "}
+            {filteredBuyers.length}{" "}
             / {buyers.length} {tx("buyers", "buyers")}
           </Text>
 
@@ -992,18 +993,7 @@ export default function BuyerKhataSheetScreen() {
               )}
             </Text>
           ) : (
-            buyers
-              .filter(
-                (b) =>
-                  !buyerSearch.trim() ||
-                  String(b.buyerName || "")
-                    .toLowerCase()
-                    .includes(buyerSearch.trim().toLowerCase()) ||
-                  String(b.buyerPhone || "")
-                    .toLowerCase()
-                    .includes(buyerSearch.trim().toLowerCase()),
-              )
-              .map((b) => (
+            filteredBuyers.slice(0, buyersPage.visibleCount).map((b) => (
               <TouchableOpacity
                 key={b.buyerName}
                 onPress={() => openBuyer(b.buyerName)}
@@ -1043,6 +1033,7 @@ export default function BuyerKhataSheetScreen() {
               </TouchableOpacity>
             ))
           )}
+          <LoadMoreFooter shown={Math.min(buyersPage.visibleCount, filteredBuyers.length)} total={filteredBuyers.length} onLoadMore={buyersPage.loadMore} />
         </View>
       ) : null}
 
@@ -1223,7 +1214,7 @@ export default function BuyerKhataSheetScreen() {
                       )}
                     </Text>
                   ) : (
-                    (khata.rows || []).map((r: any) => (
+                    (khata.rows || []).slice(0, khataPage.visibleCount).map((r: any) => (
                       <View
                         key={r.id}
                         style={[
@@ -1349,6 +1340,7 @@ export default function BuyerKhataSheetScreen() {
                   )}
                 </View>
               </ScrollView>
+              <LoadMoreFooter shown={Math.min(khataPage.visibleCount, (khata.rows || []).length)} total={(khata.rows || []).length} onLoadMore={khataPage.loadMore} />
             </>
           ) : (
             <LoadingScreen />

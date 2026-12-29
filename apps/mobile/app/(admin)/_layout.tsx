@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { changeLanguage } from "../../src/i18n";
 import { SyncStatusBanner } from "../../src/components/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFarmName, shortFarmName } from "../../src/services/farmName";
 
 interface NavItem {
   name: string;
@@ -200,6 +201,7 @@ export default function AdminLayout() {
 
   const isWide = width >= 768; // Tablet / Web Laptop breakpoint
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const farmName = useFarmName();
   const insets = useSafeAreaInsets();
   const statusBarHeight =
     Platform.OS === "android"
@@ -287,7 +289,7 @@ export default function AdminLayout() {
                   },
                 ]}
               >
-                Al-Barakah Farm
+                {shortFarmName(farmName)}
               </Text>
               <Text
                 style={{

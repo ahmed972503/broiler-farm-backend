@@ -27,6 +27,7 @@ import {
   apiFetch,
   getCachedApiData,
   // subscribeToApiCache, // Feed Balance card commented out 2026-12-29
+  beginPullRefresh,
 } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
@@ -60,6 +61,48 @@ function formatTimePart(record: { createdAt?: string | Date }) {
   });
 }
 
+// Feed history tables: fixed column widths shared by header and cells so
+// they always line up. flexGrow = width lets columns stretch proportionally
+// on wide screens; flexShrink 0 keeps the exact widths on a phone, where
+// the table scrolls horizontally starting from the leftmost column.
+const PURCHASE_COLS = {
+  supplier: 124,
+  date: 100,
+  time: 72,
+  type: 60,
+  bags: 84,
+  total: 104,
+  paid: 104,
+  balance: 104,
+  status: 124,
+};
+// +12 = header/row horizontal padding (6 each side)
+const PURCHASE_TABLE_WIDTH = Object.values(PURCHASE_COLS).reduce((a, b) => a + b, 0) + 12;
+const DISPATCH_COLS = {
+  shed: 76,
+  date: 100,
+  time: 72,
+  type: 60,
+  bags: 92,
+  status: 76,
+};
+const DISPATCH_TABLE_WIDTH = Object.values(DISPATCH_COLS).reduce((a, b) => a + b, 0) + 12;
+
+function tableCell(
+  width: number,
+  align: "flex-start" | "center" | "flex-end",
+) {
+  return {
+    width,
+    flexBasis: width,
+    flexGrow: width,
+    flexShrink: 0,
+    paddingHorizontal: 6,
+    alignItems: align,
+    justifyContent: "center" as const,
+  };
+}
+
 export default function FeedManagementScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
   const { width } = useWindowDimensions();
@@ -89,7 +132,7 @@ export default function FeedManagementScreen() {
   const [issues, setIssues] = useState<any[]>(
     getCachedApiData("/api/feed/issues") || [],
   );
-  // Pagination (10 rows/page) for the two long history lists.
+  // Pagination (20 rows/page) for the two long history lists.
   // Totals/summary cards always use the FULL lists below.
   const [purchasePage, setPurchasePage] = useState(1);
   const [issuePage, setIssuePage] = useState(1);
@@ -122,8 +165,8 @@ export default function FeedManagementScreen() {
   const [paymentNote, setPaymentNote] = useState("");
   const [submittingPayment, setSubmittingPayment] = useState(false);
 
-  const purchasesPage = paginate(purchases, purchasePage, 10);
-  const issuesPage = paginate(issues, issuePage, 10);
+  const purchasesPage = paginate(purchases, purchasePage, 20);
+  const issuesPage = paginate(issues, issuePage, 20);
 
   const loadData = async () => {
     // // Reconciliation applies the moment ITS response lands — it
@@ -583,6 +626,7 @@ export default function FeedManagementScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadData();
           }}
           colors={[colors.primary]}
@@ -1047,51 +1091,51 @@ export default function FeedManagementScreen() {
           </Card>
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 1240, width: "100%" }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ minWidth: "100%" }}>
+              <View style={{ minWidth: PURCHASE_TABLE_WIDTH, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <View style={{ flex: 1.5, alignItems: "flex-start" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.supplier, "flex-start") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "left" }}>
                     {tx("Supplier", "Mill")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.date, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Date", "Tareekh")}
                     </Text>
                   </View>
-                  <View style={{ flex: 0.9, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.time, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Time", "Waqt")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.type, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Feed Type", "Qisam")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1.1, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.bags, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Bags / Rate", "Borian / Rate")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1.1, alignItems: "flex-end", paddingRight: 6 }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.total, "flex-end") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "right" }}>
                     {tx("Total Amount", "Kul Raqam")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1.1, alignItems: "flex-end", paddingRight: 6 }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.paid, "flex-end") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "right" }}>
                     {tx("Paid", "Ada")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1.1, alignItems: "flex-end", paddingRight: 6 }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.balance, "flex-end") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "right" }}>
                     {tx("Balance", "Baqi")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1.1, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(PURCHASE_COLS.status, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Status", "Halat")}
                     </Text>
                   </View>
@@ -1111,25 +1155,25 @@ export default function FeedManagementScreen() {
                       },
                     ]}
                   >
-                    <View style={{ flex: 1.5, justifyContent: "center" }}>
-                      <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.supplier, "flex-start") }}>
+                      <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }} numberOfLines={2}>
                         {p.supplier || tx("Feed Mill", "Feed Mill")}
                       </Text>
                     </View>
 
-                    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.date, "center") }}>
                       <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
                         {formatDatePart(p)}
                       </Text>
                     </View>
 
-                    <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.time, "center") }}>
                       <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
                         {formatTimePart(p)}
                       </Text>
                     </View>
 
-                    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.type, "center") }}>
                       <Badge
                         size="sm"
                         label="FEED"
@@ -1138,7 +1182,7 @@ export default function FeedManagementScreen() {
                       />
                     </View>
 
-                    <View style={{ flex: 1.1, alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.bags, "center") }}>
                       <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text, textAlign: "center" }}>
                         {p.bags} {tx("bags", "borian")}
                       </Text>
@@ -1147,25 +1191,25 @@ export default function FeedManagementScreen() {
                       </Text>
                     </View>
 
-                    <View style={{ flex: 1.1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.total, "flex-end") }}>
                       <Text style={{ fontSize: 13, fontWeight: "800", color: colors.primary, textAlign: "right" }}>
                         Rs. {pay.totalAmount.toLocaleString()}
                       </Text>
                     </View>
 
-                    <View style={{ flex: 1.1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.paid, "flex-end") }}>
                       <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text, textAlign: "right" }}>
                         Rs. {pay.paidAmount.toLocaleString()}
                       </Text>
                     </View>
 
-                    <View style={{ flex: 1.1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.balance, "flex-end") }}>
                       <Text style={{ fontSize: 13, fontWeight: "700", color: pay.balanceAmount > 0 ? colors.danger : colors.textMuted, textAlign: "right" }}>
                         Rs. {pay.balanceAmount.toLocaleString()}
                       </Text>
                     </View>
 
-                    <View style={{ flex: 1.1, alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 6 }}>
+                    <View style={{ ...tableCell(PURCHASE_COLS.status, "center"), gap: 6, paddingVertical: 6 }}>
                       <Badge
                         size="sm"
                         label={pay.status}
@@ -1188,7 +1232,7 @@ export default function FeedManagementScreen() {
             <Pagination
               page={purchasesPage.page}
               totalItems={purchases.length}
-              pageSize={10}
+              pageSize={20}
               onPageChange={setPurchasePage}
               isUrdu={isUrdu}
             />
@@ -1229,36 +1273,36 @@ export default function FeedManagementScreen() {
           </Card>
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 860, width: "100%" }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ minWidth: "100%" }}>
+              <View style={{ minWidth: DISPATCH_TABLE_WIDTH, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <View style={{ flex: 1.2, alignItems: "flex-start" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(DISPATCH_COLS.shed, "flex-start") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "left" }}>
                     {tx("Shed", "Shed")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(DISPATCH_COLS.date, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Date", "Tareekh")}
                     </Text>
                   </View>
-                  <View style={{ flex: 0.9, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(DISPATCH_COLS.time, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Time", "Waqt")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(DISPATCH_COLS.type, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Feed Type", "Qisam")}
                     </Text>
                   </View>
-                  <View style={{ flex: 1.1, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(DISPATCH_COLS.bags, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Dispatched Bags", "Bheji Gayi Borian")}
                     </Text>
                   </View>
-                  <View style={{ flex: 0.9, alignItems: "center" }}>
-                    <Text style={[styles.colHeader, { color: colors.textSecondary }]}>
+                  <View style={{ ...tableCell(DISPATCH_COLS.status, "center") }}>
+                    <Text style={{ ...styles.colHeader, color: colors.textSecondary, textAlign: "center" }}>
                     {tx("Status", "Halat")}
                     </Text>
                   </View>
@@ -1280,25 +1324,25 @@ export default function FeedManagementScreen() {
                         },
                       ]}
                     >
-                      <View style={{ flex: 1.2, justifyContent: "center" }}>
-                        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
+                      <View style={{ ...tableCell(DISPATCH_COLS.shed, "flex-start") }}>
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }} numberOfLines={2}>
                           {shedName}
                         </Text>
                       </View>
 
-                      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                      <View style={{ ...tableCell(DISPATCH_COLS.date, "center") }}>
                         <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
                           {formatDatePart(i)}
                         </Text>
                       </View>
 
-                      <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                      <View style={{ ...tableCell(DISPATCH_COLS.time, "center") }}>
                         <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
                           {formatTimePart(i)}
                         </Text>
                       </View>
 
-                      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                      <View style={{ ...tableCell(DISPATCH_COLS.type, "center") }}>
                         <Badge
                           size="sm"
                           label="FEED"
@@ -1307,13 +1351,13 @@ export default function FeedManagementScreen() {
                         />
                       </View>
 
-                      <View style={{ flex: 1.1, alignItems: "center", justifyContent: "center" }}>
+                      <View style={{ ...tableCell(DISPATCH_COLS.bags, "center") }}>
                         <Text style={{ fontSize: 14, fontWeight: "800", color: colors.secondary, textAlign: "center" }}>
                           {i.bags} {tx("bags", "borian")}
                         </Text>
                       </View>
 
-                      <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                      <View style={{ ...tableCell(DISPATCH_COLS.status, "center") }}>
                         <Badge
                           size="sm"
                           label={tx("SENT", "BHEJ DIYA")}
@@ -1329,7 +1373,7 @@ export default function FeedManagementScreen() {
             <Pagination
               page={issuesPage.page}
               totalItems={issues.length}
-              pageSize={10}
+              pageSize={20}
               onPageChange={setIssuePage}
               isUrdu={isUrdu}
             />
@@ -1495,13 +1539,13 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 6,
     borderBottomWidth: 1,
   },
   colHeader: {
-    flexBasis: 0,
-    minWidth: 0,
+    width: "100%",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -1510,7 +1554,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 6,
     borderBottomWidth: 1,
   },
 });

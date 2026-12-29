@@ -5,6 +5,7 @@ import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { TodayHeaderKpiProps } from "./types";
+import { useFarmName } from "../../../services/farmName";
 
 export function TodayHeaderKpi({
   isShed1,
@@ -22,6 +23,7 @@ export function TodayHeaderKpi({
 }: TodayHeaderKpiProps) {
   void isShed1;
   const { colors, mode } = useTheme();
+  const farmName = useFarmName();
   const { i18n } = useTranslation();
   const isUrdu = i18n.language === "ur";
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
@@ -54,7 +56,7 @@ export function TodayHeaderKpi({
         <View style={{ flex: 1, minWidth: 180, marginRight: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <MaterialCommunityIcons name="home-analytics" size={24} color={brandColors.primaryBorderLight} />
-            <Text style={styles.farmTitle}>AL-BARAKAH BROILER FARM</Text>
+            <Text style={styles.farmTitle}>{farmName.toUpperCase()}</Text>
           </View>
         </View>
 

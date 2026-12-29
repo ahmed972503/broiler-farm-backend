@@ -13,7 +13,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Card, Badge, showToast, LoadingScreen, FormModal } from "../../src/components/ui";
-import { apiFetch, API_BASE_URL } from "../../src/api/client";
+import { apiFetch, API_BASE_URL, beginPullRefresh } from "../../src/api/client";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
@@ -435,6 +435,7 @@ export default function WorkerVaccinationsScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadData();
           }}
           colors={[colors.primary]}

@@ -13,7 +13,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
 
@@ -306,6 +306,7 @@ export default function ShedsListScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadData();
           }}
           colors={[colors.primary]}
@@ -492,7 +493,7 @@ export default function ShedsListScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Flock Info */}
+            {/* Flock Info — Active Flock box commented out (owner 2026-12-29, not needed here)
             {batch ? (
               <View
                 style={[
@@ -529,7 +530,9 @@ export default function ShedsListScreen() {
                   {tx("Feed Today:", "Aaj Feed:")} {batch.feedConsumedTodayBags ?? batch.todayFeedBags ?? 0} {tx("bags", "boray")} • {tx("Feed Remaining:", "Baqi Feed:")} {batch.feedRemainingBags ?? 0} {tx("bags", "boray")}
                 </Text>
               </View>
-            ) : (
+            ) : null}
+            */}
+            {!batch ? (
               <Text
                 style={{
                   color: colors.textMuted,
@@ -540,7 +543,7 @@ export default function ShedsListScreen() {
               >
                 {tx("Currently empty / ready for new placement", "Is waqt khali hai / naye choozay ke liye tayyar")}
               </Text>
-            )}
+            ) : null}
 
             <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
               <View style={{ flex: 1 }}>

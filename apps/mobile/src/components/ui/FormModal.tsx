@@ -4,6 +4,7 @@ import {
   Text,
   Modal,
   ScrollView,
+  RefreshControl,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
@@ -18,6 +19,8 @@ interface FormModalProps {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 /**
@@ -27,7 +30,7 @@ interface FormModalProps {
  * header with title + close icon, scrollable body so long
  * forms stay fully usable with the keyboard open.
  */
-export function FormModal({ visible, title, onClose, children }: FormModalProps) {
+export function FormModal({ visible, title, onClose, children, refreshing, onRefresh }: FormModalProps) {
   const { colors } = useTheme();
   return (
     <Modal
@@ -61,6 +64,15 @@ export function FormModal({ visible, title, onClose, children }: FormModalProps)
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={!!refreshing}
+                  onRefresh={onRefresh}
+                  colors={[colors.primary]}
+                />
+              ) : undefined
+            }
           >
             {children}
           </ScrollView>

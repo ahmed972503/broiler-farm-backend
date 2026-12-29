@@ -16,11 +16,13 @@ import {
   getCachedApiData,
   subscribeToApiCache,
   invalidateApiCache,
+  beginPullRefresh,
 } from "../../../src/api/client";
 import { calculateLiftingBirds, summarizeSales } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
 import { showDialog } from "../../../src/components/ui/AppDialog";
+import { LoadMoreFooter, useVisibleCount } from "../../../src/components/LoadMore";
 
 export default function SalesScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -46,6 +48,8 @@ export default function SalesScreen() {
   const [newBuyerPhone, setNewBuyerPhone] = useState("");
   const [submittingBuyer, setSubmittingBuyer] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const buyersPage = useVisibleCount([search]);
+  const salesPage = useVisibleCount([search, statusFilter]);
 
   // Lifting consistency state
   const [consistencyData, setConsistencyData] = useState<any>(null);
@@ -136,14 +140,15 @@ export default function SalesScreen() {
     return null;
   })();
 
-  const loadData = async () => {
+  const loadData = async (force = false) => {
     try {
-      // Force fresh: a deleted khata sale must never reappear here from
-      // the persistent cache as an orphan lot.
+      // Cache-first on visit; pull-refresh forces. Own mutations
+      // invalidate sales/sheets cache, so a deleted khata sale
+      // cannot reappear from cache after our own delete.
       const [salesRes, shedRes, buyersRes] = await Promise.all([
-        apiFetch("/api/sales", { forceRefresh: true }),
+        apiFetch("/api/sales", { forceRefresh: force }),
         apiFetch("/api/sheds"),
-        apiFetch("/api/sheets/buyers", { forceRefresh: true }),
+        apiFetch("/api/sheets/buyers", { forceRefresh: force }),
       ]);
       if (salesRes.success && salesRes.data) setSales(salesRes.data);
       if (buyersRes.success) {
@@ -524,7 +529,8 @@ export default function SalesScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
-            loadData();
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
+            loadData(true);
           }}
           colors={[colors.primary]}
         />
@@ -640,7 +646,7 @@ export default function SalesScreen() {
         </Text>
       ) : null}
 
-      {filteredBuyers.map((b) => {
+      {filteredBuyers.slice(0, buyersPage.visibleCount).map((b) => {
         const due = Number(b.balanceDue ?? b.owedToFarm ?? 0);
         return (
           <Card
@@ -698,6 +704,7 @@ export default function SalesScreen() {
           </Card>
         );
       })}
+      <LoadMoreFooter shown={Math.min(buyersPage.visibleCount, filteredBuyers.length)} total={filteredBuyers.length} onLoadMore={buyersPage.loadMore} />
 
       <FormModal
         visible={showBuyerForm}
@@ -1178,7 +1185,7 @@ export default function SalesScreen() {
         </Text>
       ) : null}
 
-      {filteredSales.map((sale) => (
+      {filteredSales.slice(0, salesPage.visibleCount).map((sale) => (
         <Card key={sale._id} elevated style={{ marginVertical: 6 }}>
           <View
             style={{
@@ -1311,6 +1318,7 @@ export default function SalesScreen() {
           </View>
         </Card>
       ))}
+      <LoadMoreFooter shown={Math.min(salesPage.visibleCount, filteredSales.length)} total={filteredSales.length} onLoadMore={salesPage.loadMore} />
     </ScrollView>
   );
 }

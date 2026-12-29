@@ -18,7 +18,7 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData, subscribeToApiCache } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, subscribeToApiCache, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 
 function fmt(n: number) {
@@ -287,6 +287,7 @@ export default function FeedBagsSheetsScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             load();
           }}
         />

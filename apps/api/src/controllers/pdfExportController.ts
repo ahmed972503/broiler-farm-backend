@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
 import { buildDesignedPdf, PdfDoc } from "../utils/pdfExport";
+import { getFarmDisplayName } from "./settingsController";
 
 const str = (v: unknown, max = 300) => String(v ?? "").slice(0, max);
 
@@ -65,6 +66,9 @@ export class PdfExportController {
       const decoded = jwt.verify(String(req.query.token || ""), config.jwtSecret) as any;
       if (decoded.purpose !== "pdf-export") throw new Error("bad purpose");
       const doc: PdfDoc = decoded.doc || { lines: decoded.lines || [] };
+      // Settings farm name is authoritative (older app builds may send
+      // the old hardcoded header); builder fallback stays the default.
+      doc.farm = await getFarmDisplayName();
       const pdf = buildDesignedPdf(str(decoded.title || "Report", 120), doc);
       const filename = str(decoded.filename || "report.pdf", 80).replace(/"/g, "");
       res.setHeader("Content-Type", "application/pdf");

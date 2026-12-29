@@ -60,7 +60,25 @@ async function persistIfIncomplete(settings: any, normalized: Record<string, any
   return settings;
 }
 
+/** Farm display name from Settings, default when unset (owner 2026-12-29). */
+export async function getFarmDisplayName(): Promise<string> {
+  try {
+    const settings = await FarmSettings.findOne();
+    return normalizeFarmSettings(settings).farmName;
+  } catch {
+    return DEFAULT_FARM_SETTINGS.farmName;
+  }
+}
+
 export class SettingsController {
+  /** Public, farm-name only: login screen shows it before auth. */
+  static async getPublicFarmName(_req: any, res: Response): Promise<void> {
+    res.json({
+      success: true,
+      data: { farmName: await getFarmDisplayName() },
+    });
+  }
+
   static async getSettings(_req: AuthRequest, res: Response): Promise<void> {
     try {
       let settings = await FarmSettings.findOne();

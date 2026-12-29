@@ -47,6 +47,9 @@ async function writeDedupe(key: string, value: Record<string, string>): Promise<
 /** Permission + handler + Android channel. Returns true when granted. */
 export async function initNativeNotifications(): Promise<boolean> {
   if (!isNative) return false;
+  // Each step isolated: a channel/handler failure must never block the
+  // permission check or the notification itself (owner phone: permission
+  // + channels ON, yet "alert nahi bhej saka" — init threw before send).
   try {
     {
       // Re-assert on every init: foreground PDF completion must show
@@ -63,7 +66,10 @@ export async function initNativeNotifications(): Promise<boolean> {
       });
       handlerSet = true;
     }
-
+  } catch (e) {
+    console.warn("[Notifications] handler set failed", e);
+  }
+  try {
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
         name: "Broiler Farm Alerts",
@@ -79,7 +85,10 @@ export async function initNativeNotifications(): Promise<boolean> {
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       });
     }
-
+  } catch (e) {
+    console.warn("[Notifications] channel set failed", e);
+  }
+  try {
     const existing = await Notifications.getPermissionsAsync();
     let granted = existing.granted;
     if (!granted && existing.canAskAgain) {
@@ -269,13 +278,13 @@ export async function notifyPdfDownload(opts: {
   title: string;
   body: string;
   sticky?: boolean;
-}): Promise<boolean> {
-  if (!isNative) return false;
+}): Promise<{ ok: boolean; reason?: string }> {
+  if (!isNative) return { ok: false, reason: "web" };
   try {
     const granted = await initNativeNotifications();
     if (!granted) {
       console.warn("[Notifications] pdf notify skipped: permission not granted");
-      return false;
+      return { ok: false, reason: "permission" };
     }
     const content = {
       title: opts.title,
@@ -290,11 +299,21 @@ export async function notifyPdfDownload(opts: {
     // before scheduling raced on Android and could remove the new
     // notification (owner: permissions/channels ON, nothing in bar).
     // Same identifier alone replaces the previous progress update.
-    await Notifications.scheduleNotificationAsync({
-      identifier: opts.identifier,
-      content,
-      trigger: { channelId: PDF_CHANNEL_ID },
-    });
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: opts.identifier,
+        content,
+        trigger: { channelId: PDF_CHANNEL_ID },
+      });
+    } catch (channelErr) {
+      // Channel trigger rejected: fall back to plain immediate trigger.
+      console.warn("[Notifications] channel schedule failed, retrying null", channelErr);
+      await Notifications.scheduleNotificationAsync({
+        identifier: opts.identifier,
+        content,
+        trigger: null,
+      });
+    }
     // Verify it actually presented; if not, retry once on the default
     // immediate trigger so completion is never silently lost.
     const presented = await Notifications.getPresentedNotificationsAsync().catch(
@@ -312,12 +331,14 @@ export async function notifyPdfDownload(opts: {
         identifier: `${opts.identifier}-retry-${Date.now()}`,
         content,
         trigger: null,
-      });
+      }).catch((e) => console.warn("[Notifications] retry failed", e));
     }
-    return true;
-  } catch (e) {
+    // Schedule returned an id: treat as sent even if presented-list
+    // verification cannot see it yet (false-negative on some OEMs).
+    return { ok: true };
+  } catch (e: any) {
     console.warn("[Notifications] pdf download notify failed", e);
-    return false;
+    return { ok: false, reason: String(e?.message || e).slice(0, 120) };
   }
 }
 

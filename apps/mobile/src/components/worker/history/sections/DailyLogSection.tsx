@@ -5,6 +5,7 @@ import { useAuthStore } from "../../../../store/useAuthStore";
 import { Card, Badge } from "../../../ui";
 import { DailyRecordActions } from "../../../dailyRecord/DailyRecordActions";
 import { flockDayNumber } from "@broiler/shared";
+import { LoadMoreFooter, useVisibleCount } from "../../../LoadMore";
 
 export interface DailyLogSectionProps {
   dailyState: any;
@@ -22,6 +23,7 @@ export default function DailyLogSection({
   const { typography } = useTheme();
   const { user } = useAuthStore();
   const { dailyRecords, fetchDailyRecords } = dailyState;
+  const page = useVisibleCount();
 
   return (
     <View style={{ marginTop: 6 }}>
@@ -32,7 +34,7 @@ export default function DailyLogSection({
           </Text>
         </Card>
       ) : (
-        dailyRecords.map((record: any) => (
+        dailyRecords.slice(0, page.visibleCount).map((record: any) => (
           <Card
             key={record._id || record.id || record.date}
             style={{ marginVertical: 4 }}
@@ -102,6 +104,7 @@ export default function DailyLogSection({
           </Card>
         ))
       )}
+      <LoadMoreFooter shown={Math.min(page.visibleCount, dailyRecords.length)} total={dailyRecords.length} onLoadMore={page.loadMore} />
     </View>
   );
 }

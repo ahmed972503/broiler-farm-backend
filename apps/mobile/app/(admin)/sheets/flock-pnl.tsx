@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, LoadingScreen } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -40,9 +40,9 @@ export default function FlockPnLScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = async () => {
+  const load = async (force = false) => {
     try {
-      const res = await apiFetch("/api/sheets/flock-pnl", { forceRefresh: true });
+      const res = await apiFetch("/api/sheets/flock-pnl", { forceRefresh: force });
       if (res.success) setRows(res.data || []);
     } catch (e) {
       console.warn(e);
@@ -73,7 +73,8 @@ export default function FlockPnLScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
-            load();
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
+            load(true);
           }}
         />
       }

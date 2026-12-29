@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { OfflineStore } from "../db/offlineStore";
 import { SyncPacket, SyncResponse, SyncItemResult } from "@broiler/shared";
 import { useAuthStore } from "./useAuthStore";
-import { refreshSession } from "../api/client";
+import { refreshSession, invalidateApiCache } from "../api/client";
 import { isPermanentSyncError } from "../db/cacheReconciliation";
 
 interface SyncState {
@@ -140,6 +140,9 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           .filter((r) => r.status === "synced")
           .map((r) => r.clientMutationId);
         await OfflineStore.removeProcessedMutations(processedIds);
+        // Own synced change is on the server now: drop cached GETs so
+        // no screen keeps showing pre-sync numbers for the TTL window.
+        if (processedIds.length) invalidateApiCache(/\/api\//);
         const permanent = data.results.filter((r:any)=>r.status!=="synced" && isPermanentSyncError(r));
         if (permanent.length) await OfflineStore.markRejectedMutations(permanent);
 

@@ -7,6 +7,9 @@ import { UpdateFarmSettingsSchema } from "@broiler/shared";
 
 const router = Router();
 
+// Public farm-name only (login subtitle pre-auth); everything else authed.
+router.get("/public/farm-name", SettingsController.getPublicFarmName);
+
 router.use(authenticate);
 
 router.get("/", SettingsController.getSettings);

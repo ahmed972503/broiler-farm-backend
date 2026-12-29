@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text } from "react-native";
+import { LoadMoreFooter, useVisibleCount } from "../../../LoadMore";
 
 export interface StockOutSectionProps {
   feedState: any;
@@ -32,6 +33,8 @@ export default function StockOutSection({
     total: feedState.totalBagsOut || 0,
   };
 
+  const usedPage = useVisibleCount();
+  const transferPage = useVisibleCount();
   const byDateDesc = (list: any[]) =>
     [...list].sort((a, b) =>
       String(b.rawDate || "9999-12-31").localeCompare(
@@ -124,13 +127,15 @@ export default function StockOutSection({
         tx("Feed Used (Daily)", "Istemaal Shuda Feed (Rozana)"),
         breakdown.used,
       )}
-      {byDateDesc(feedUsedList).map(renderRow)}
+      {byDateDesc(feedUsedList).slice(0, usedPage.visibleCount).map(renderRow)}
+      <LoadMoreFooter shown={Math.min(usedPage.visibleCount, feedUsedList.length)} total={feedUsedList.length} onLoadMore={usedPage.loadMore} />
 
       {renderSectionTitle(
         tx("Transfers OUT", "Transfer / Rawangi"),
         breakdown.transfers,
       )}
-      {byDateDesc(transferList).map(renderRow)}
+      {byDateDesc(transferList).slice(0, transferPage.visibleCount).map(renderRow)}
+      <LoadMoreFooter shown={Math.min(transferPage.visibleCount, transferList.length)} total={transferList.length} onLoadMore={transferPage.loadMore} />
 
       {/* Grand total — same number as the TOTAL FEED OUT header card */}
       <View

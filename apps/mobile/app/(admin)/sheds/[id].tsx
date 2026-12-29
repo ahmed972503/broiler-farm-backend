@@ -13,11 +13,12 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTheme, brandColors } from "../../../src/theme";
 import { Card, Badge, Button, showToast, LoadingScreen } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
 import { flockDayNumber, farmTodayStr, recordMortality, summarizeFlock } from "@broiler/shared";
+import { LoadMoreFooter, useVisibleCount } from "../../../src/components/LoadMore";
 
 // Fallback register records for Shed 1 (Cobb 500)
 const FALLBACK_REGISTER_ROWS: any[] = [];
@@ -38,6 +39,7 @@ export default function ShedDetailScreen() {
   const [remainingFeedBags, setRemainingFeedBags] = useState<number>(0);
   const [loading, setLoading] = useState(!cachedShed);
   const [refreshing, setRefreshing] = useState(false);
+  const page = useVisibleCount([id]);
 
   // Delete Shed State
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -303,6 +305,7 @@ export default function ShedDetailScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadData();
           }}
           colors={[colors.primary]}
@@ -312,27 +315,23 @@ export default function ShedDetailScreen() {
       {/* ========================================================================= */}
       {/* 1. TOP HEADER: SHED NAME & STATUS */}
       {/* ========================================================================= */}
-      <View style={styles.headerContainer}>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={[styles.shedTitle, { color: colors.text }]}>
-              {shed?.name || "Shed 1"}
-            </Text>
-            <View style={[styles.statusPill, { backgroundColor: activeBatch ? brandColors.primaryAlphaHex20 : "#6B728020" }]}>
-              <View style={[styles.statusDot, { backgroundColor: activeBatch ? brandColors.primaryLight : "#9CA3AF" }]} />
-              <Text style={{ fontSize: 12, fontWeight: "700", color: activeBatch ? brandColors.primaryLight : colors.textSecondary }}>
-                {activeBatch ? `${tx("Active", "Active")} • ${tx("Day", "Din")} ${currentAge}` : tx("Empty", "Khali")}
-              </Text>
-            </View>
-          </View>
-          <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
-            {activeBatch
-              ? `${activeBatch.breed || "Cobb 500"} • ${tx("Placed:", "Choozay:")} ${placedCount.toLocaleString()} ${tx("birds", "choozay")}`
-              : tx("No active flock", "Koi active flock nahi")}
-          </Text>
-        </View>
+      <View style={{ marginBottom: 16 }}>
+        <Text style={[styles.shedTitle, { color: colors.text }]} numberOfLines={1}>
+          {shed?.name || "Shed 1"}
+        </Text>
+        <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
+          {activeBatch
+            ? `${activeBatch.breed || "Cobb 500"} • ${tx("Placed:", "Choozay:")} ${placedCount.toLocaleString()} ${tx("birds", "choozay")}`
+            : tx("No active flock", "Koi active flock nahi")}
+        </Text>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+          <View style={[styles.statusPill, { backgroundColor: activeBatch ? brandColors.primaryAlphaHex20 : "#6B728020" }]}>
+            <View style={[styles.statusDot, { backgroundColor: activeBatch ? brandColors.primaryLight : "#9CA3AF" }]} />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: activeBatch ? brandColors.primaryLight : colors.textSecondary }}>
+              {activeBatch ? `${tx("Active", "Active")} • ${tx("Day", "Din")} ${currentAge}` : tx("Empty", "Khali")}
+            </Text>
+          </View>
           {/* Worker In-charge Quick Pill */}
           <TouchableOpacity
             onPress={handleCall}
@@ -578,7 +577,7 @@ export default function ShedDetailScreen() {
               )}
 
               {/* Table Data Rows */}
-              {displayRecords.map((r: any, idx: number) => {
+              {displayRecords.slice(0, page.visibleCount).map((r: any, idx: number) => {
                 const recDate = r.date || `Day ${r.day}`;
                 // Derived from placement + record date, never stored
                 // label (placement correction left D6 on a Day 5 row).
@@ -655,6 +654,7 @@ export default function ShedDetailScreen() {
               })}
             </View>
           </ScrollView>
+          <LoadMoreFooter shown={Math.min(page.visibleCount, displayRecords.length)} total={displayRecords.length} onLoadMore={page.loadMore} />
         </View>
       </View>
 

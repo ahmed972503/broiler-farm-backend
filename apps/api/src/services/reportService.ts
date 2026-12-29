@@ -36,10 +36,20 @@ import {
   recordDateKey,
 } from "@broiler/shared";
 import { isDeletedStaff } from "./labourSync";
+import { getFarmDisplayName } from "../controllers/settingsController";
 import { filterFlockRecords, recordMortality, summarizeFlock, flockDayNumber, overlayDayNumbers, farmTodayStr, overlayFeedStock } from "../utils/flockRecords";
 
 
 /** Invalid/unknown report id: controllers map this to 404 JSON, never 500. */
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 export class ReportNotFoundError extends Error {
   statusCode = 404;
   constructor(message = "Batch not found") {
@@ -1240,7 +1250,10 @@ export class ReportService {
    * Generates printable HTML representation for Daily Register in paper register layout
    */
   static async generateDailyRegisterHTML(batchId: string): Promise<string> {
-    const report = await this.getDailyRegisterReport(batchId);
+    const [report, farmName] = await Promise.all([
+      this.getDailyRegisterReport(batchId),
+      getFarmDisplayName(),
+    ]);
     const records = report.rows;
 
     return `<!DOCTYPE html>
@@ -1259,7 +1272,7 @@ export class ReportService {
   </style>
 </head>
 <body>
-  <h2>Al-Barakah Broiler Farm - Daily Flock Register</h2>
+  <h2>${escapeHtmlText(farmName)} - Daily Flock Register</h2>
   <h4>Flock: ${report.batchNumber || ""} | Shed: ${report.shedName || "Shed"} | Placed: ${report.chicksPlaced || 0} chicks</h4>
   <table>
     <thead>
@@ -1313,7 +1326,10 @@ export class ReportService {
    * Generates printable HTML representation for Weekly Summary in paper register layout
    */
   static async generateWeeklySummaryHTML(batchId: string): Promise<string> {
-    const report = await this.getWeeklySummaryReport(batchId);
+    const [report, farmName] = await Promise.all([
+      this.getWeeklySummaryReport(batchId),
+      getFarmDisplayName(),
+    ]);
 
     return `<!DOCTYPE html>
 <html>
@@ -1331,7 +1347,7 @@ export class ReportService {
   </style>
 </head>
 <body>
-  <h2>Al-Barakah Broiler Farm - Weekly Flock Summary</h2>
+  <h2>${escapeHtmlText(farmName)} - Weekly Flock Summary</h2>
   <h4>Flock: ${report.batch.batchNumber} | Shed: ${report.batch.shedName} | Placed: ${report.batch.chicksPlaced} chicks</h4>
   <table>
     <thead>

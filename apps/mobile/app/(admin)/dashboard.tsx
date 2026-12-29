@@ -16,6 +16,7 @@ import {
   getCachedApiData,
   invalidateApiCache,
   subscribeToApiCache,
+  beginPullRefresh,
 } from "../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
@@ -100,9 +101,11 @@ export default function AdminDashboardScreen() {
   const loadDashboard = async (forceFresh = false) => {
     try {
       if (forceFresh) invalidateApiCache("/api/dashboard");
+      // forceRefresh bypasses the fresh copy and goes to server;
+      // offline it falls back to the stale copy + banner. (skipCache
+      // previously broke that fallback on pull-refresh.)
       const res = await apiFetch("/api/dashboard", {
         forceRefresh: forceFresh,
-        skipCache: forceFresh,
       });
       if (res.success && res.data) {
         setDashboardData(res.data);
@@ -115,20 +118,25 @@ export default function AdminDashboardScreen() {
     }
   };
 
-  useEffect(() => {
-    // Show cached data instantly if present, but ALWAYS fetch fresh on
-    // mount — a stale persisted empty dashboard must not stick as
-    // Rs 0 / no shed cards.
-    loadDashboard(true);
-    loadFeedBrands();
-    apiFetch("/api/settings").then((res) => {
+  const loadSettingsVisibility = async () => {
+    try {
+      const res = await apiFetch("/api/settings");
       if (res.success && res.data?.showFeedBrandManagement !== undefined) {
         setShowFeedBrandManagement(res.data.showFeedBrandManagement);
       }
       if (res.success && res.data?.showHatcheriesBreedsCatalog !== undefined) {
         setShowHatcheriesBreedsCatalog(res.data.showHatcheriesBreedsCatalog);
       }
-    }).catch(() => {});
+    } catch {}
+  };
+
+  useEffect(() => {
+    // Cache-first on visit (3-min TTL); pull-refresh forces server.
+    // Empty dashboard payloads are never served from cache, so a
+    // stale Rs 0 / no-sheds state still re-fetches on mount.
+    loadDashboard(false);
+    loadFeedBrands();
+    loadSettingsVisibility();
     const unsubSettings = subscribeToApiCache("/api/settings", (data) => {
       if (data?.showFeedBrandManagement !== undefined) {
         setShowFeedBrandManagement(data.showFeedBrandManagement);
@@ -281,8 +289,11 @@ export default function AdminDashboardScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadDashboard(true);
             loadFeedBrands();
+            loadFarmCatalog();
+            loadSettingsVisibility();
           }}
           colors={[colors.primary]}
         />
@@ -346,6 +357,7 @@ export default function AdminDashboardScreen() {
             subtitle="Sales invoiced"
             badgeLabel="Sales"
             badgeVariant="success"
+            onPress={() => router.push("/(admin)/sales" as any)}
           />
         </View>
         <View style={{ width: isWide ? "25%" : isSmallMobile ? "100%" : "50%", padding: 4 }}>
@@ -355,6 +367,7 @@ export default function AdminDashboardScreen() {
             subtitle="Flocks & farm overhead"
             badgeLabel="Expenses"
             badgeVariant="warning"
+            onPress={() => router.push("/(admin)/expenses" as any)}
           />
         </View>
         <View style={{ width: isWide ? "25%" : isSmallMobile ? "100%" : "50%", padding: 4 }}>
@@ -364,6 +377,7 @@ export default function AdminDashboardScreen() {
             subtitle="All-time net margin"
             badgeLabel={financials.netFarmProfit >= 0 ? "Profit" : "Loss"}
             badgeVariant={financials.netFarmProfit >= 0 ? "success" : "danger"}
+            onPress={() => router.push("/(admin)/sheets/flock-pnl" as any)}
           />
         </View>
         <View style={{ width: isWide ? "25%" : isSmallMobile ? "100%" : "50%", padding: 4 }}>
@@ -373,6 +387,7 @@ export default function AdminDashboardScreen() {
             subtitle={tx("Unpaid feed balance (already in expenses)", "Baqi feed raqam (kharchay mein pehle se shamil)")}
             badgeLabel="Payable"
             badgeVariant="warning"
+            onPress={() => router.push("/(admin)/feed" as any)}
           />
         </View>
         <View style={{ width: isWide ? "25%" : isSmallMobile ? "100%" : "50%", padding: 4 }}>
@@ -382,6 +397,7 @@ export default function AdminDashboardScreen() {
             subtitle="Unpaid buyer balance"
             badgeLabel="Receivables"
             badgeVariant="danger"
+            onPress={() => router.push("/(admin)/sheets/buyer-khata" as any)}
           />
         </View>
       </View>

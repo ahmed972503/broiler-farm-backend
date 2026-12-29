@@ -19,12 +19,13 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { sumExpenses } from "@broiler/shared";
 import { parseRsAmount } from "../../../src/utils/parseRsAmount";
 import { confirmAction } from "../../../src/utils/confirmAction";
+import { LoadMoreFooter, useVisibleCount } from "../../../src/components/LoadMore";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -58,6 +59,7 @@ export default function BlankKharchaSheetScreen() {
   const [showFlockPicker, setShowFlockPicker] = useState(false);
   const [showKharchaForm, setShowKharchaForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const page = useVisibleCount([batchId]);
 
   const selectedFlock = flocks.find((f) => f.batchId === batchId);
 
@@ -74,12 +76,12 @@ export default function BlankKharchaSheetScreen() {
     }
   };
 
-  const load = async (bid?: string) => {
+  const load = async (bid?: string, force = false) => {
     const id = bid || batchId;
     try {
       const q = id ? `?batchId=${encodeURIComponent(id)}` : "";
       const res = await apiFetch(`/api/sheets/kharcha${q}`, {
-        forceRefresh: true,
+        forceRefresh: force,
       });
       if (res.success) {
         const list = res.data || [];
@@ -221,8 +223,9 @@ export default function BlankKharchaSheetScreen() {
           refreshing={refreshing}
           onRefresh={async () => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             await loadFlocks();
-            await load(batchId);
+            await load(batchId, true);
           }}
         />
       }
@@ -406,15 +409,16 @@ export default function BlankKharchaSheetScreen() {
         >
           Rs {fmt(grandTotal)}
         </Text>
+        {/* Commented out (owner 2026-12-29): flock name/day line under total
         {selectedFlock ? (
           <Text style={{ color: "#fff", fontSize: 12, marginTop: 4 }}>
             {selectedFlock.batchNumber} · Day {selectedFlock.ageDays}
           </Text>
-        ) : null}
+        ) : null} */}
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator>
-        <View style={{ minWidth: 560, width: "100%" }}>
+        <View style={{ width: 530 }}>
           <View
             style={{
               flexDirection: "row",
@@ -425,16 +429,18 @@ export default function BlankKharchaSheetScreen() {
             }}
           >
             {[
-              { k: tx("Date", "Tareekh"), f: 1.1 },
-              { k: tx("Description", "Tafseel"), f: 2 },
-              { k: tx("Amount", "Raqam"), f: 1 },
-              { k: tx("Running", "Kul"), f: 1 },
-              { k: "", f: 0.7 },
+              { k: tx("Date", "Tareekh"), w: 100, a: "left" as const },
+              { k: tx("Description", "Tafseel"), w: 180, a: "left" as const },
+              { k: tx("Amount", "Raqam"), w: 90, a: "right" as const },
+              { k: tx("Running", "Kul"), w: 90, a: "right" as const },
+              { k: "", w: 70, a: "right" as const },
             ].map((h) => (
               <Text
                 key={h.k || "actions"}
                 style={{
-                  flex: h.f,
+                  width: h.w,
+                  paddingHorizontal: 6,
+                  textAlign: h.a,
                   color: colors.textMuted,
                   fontSize: 11,
                   fontWeight: "700",
@@ -445,7 +451,7 @@ export default function BlankKharchaSheetScreen() {
             ))}
           </View>
 
-          {rows.map((r) => (
+          {rows.slice(0, page.visibleCount).map((r) => (
             <View
               key={r._id || r.id}
               style={{
@@ -456,18 +462,20 @@ export default function BlankKharchaSheetScreen() {
                 borderBottomColor: colors.border,
               }}
             >
-              <Text style={{ flex: 1.1, color: colors.text, fontSize: 12 }}>
+              <Text style={{ width: 100, paddingHorizontal: 6, textAlign: "left", color: colors.text, fontSize: 12 }}>
                 {String(r.date || "").slice(0, 10)}
               </Text>
-              <Text style={{ flex: 2, color: colors.text, fontSize: 12 }}>
+              <Text style={{ width: 180, paddingHorizontal: 6, textAlign: "left", color: colors.text, fontSize: 12 }}>
                 {r.description}
               </Text>
-              <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>
+              <Text style={{ width: 90, paddingHorizontal: 6, textAlign: "right", color: colors.text, fontSize: 12 }}>
                 {fmt(r.amount)}
               </Text>
               <Text
                 style={{
-                  flex: 1,
+                  width: 90,
+                  paddingHorizontal: 6,
+                  textAlign: "right",
                   color: colors.primary,
                   fontSize: 12,
                   fontWeight: "700",
@@ -477,7 +485,8 @@ export default function BlankKharchaSheetScreen() {
               </Text>
               <View
                 style={{
-                  flex: 0.7,
+                  width: 70,
+                  paddingHorizontal: 6,
                   flexDirection: "row",
                   justifyContent: "flex-end",
                   gap: 10,
@@ -492,6 +501,7 @@ export default function BlankKharchaSheetScreen() {
               </View>
             </View>
           ))}
+          <LoadMoreFooter shown={Math.min(page.visibleCount, rows.length)} total={rows.length} onLoadMore={page.loadMore} />
 
           {rows.length === 0 ? (
             <Text

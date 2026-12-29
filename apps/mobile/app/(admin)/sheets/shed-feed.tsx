@@ -7,7 +7,7 @@ import {
 } from "react-native";
 import { useTheme } from "../../../src/theme";
 import { Card, LoadingScreen } from "../../../src/components/ui";
-import { apiFetch } from "../../../src/api/client";
+import { apiFetch, beginPullRefresh } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 
 function fmt(n: number) {
@@ -33,10 +33,10 @@ export default function ShedFeedStockScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = async () => {
+  const load = async (force = false) => {
     try {
       const res = await apiFetch("/api/sheets/shed-feed-stock", {
-        forceRefresh: true,
+        forceRefresh: force,
       });
       if (res.success) setRows(res.data || []);
     } catch (e) {
@@ -62,7 +62,8 @@ export default function ShedFeedStockScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
-            load();
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
+            load(true);
           }}
         />
       }
@@ -76,6 +77,7 @@ export default function ShedFeedStockScreen() {
       >
         {tx("Shed-wise Feed Stock", "Shed-wise Feed Stock")}
       </Text>
+      {/* Commented out 2026-12-29 (owner: formula line remove):
       <Text
         style={{
           color: colors.textSecondary,
@@ -89,6 +91,8 @@ export default function ShedFeedStockScreen() {
           "Current flock: Opening + Received - Used - Transfer Out = Baqi",
         )}
       </Text>
+      */}
+      <View style={{ height: spacing.md }} />
 
       {rows.length === 0 ? (
         <Text style={{ color: colors.textMuted, textAlign: "center" }}>
@@ -188,11 +192,13 @@ export default function ShedFeedStockScreen() {
                 paddingTop: 6,
               }}
             >
+              {/* Commented out 2026-12-29 (owner: Opening hamesha zero):
               <Row
                 label={tx("Opening", "Opening")}
                 value={`${fmt(opening)} bags`}
                 colors={colors}
               />
+              */}
               <Row
                 label={tx("Received", "Received")}
                 value={`${fmt(received)} bags`}

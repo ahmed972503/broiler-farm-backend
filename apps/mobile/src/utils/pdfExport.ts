@@ -322,9 +322,9 @@ export async function exportPdf(opts: {
       `File: ${filename}\nJagah: ${locationLabel}` +
         (!notifPerm.granted
           ? "\n\nNotification permission band hai, is liye notification bar mein download nahi dikha. Phone Settings > Apps > Broiler Farm > Notifications on kar dein."
-          : doneNotified
+          : doneNotified.ok
             ? ""
-            : "\n\nNotification bar mein alert nahi bhej saka, lekin PDF save ho gayi hai."),
+            : `\n\nNotification bar mein alert nahi bhej saka (${doneNotified.reason || "unknown"}), lekin PDF save ho gayi hai.`),
       [
         {
           text: "PDF Open / Share karein",

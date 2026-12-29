@@ -13,7 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, invalidateApiCache, beginPullRefresh } from "../../../src/api/client";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
@@ -439,6 +439,7 @@ export default function UsersManagementScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadData();
           }}
           colors={[colors.primary]}

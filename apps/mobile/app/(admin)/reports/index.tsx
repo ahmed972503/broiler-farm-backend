@@ -652,7 +652,7 @@ export default function ReportsScreen() {
 // .sign-box { text-align: center; border-top: 1px solid #000; width: 40%; padding-top: 5px; font-weight: bold; font-size: 11px; }
 // </style></head><body>
 // <div class="header-box">
-// <h1 class="farm-title">Al-Barakah Broiler Farm</h1>
+// <h1 class="farm-title">${escHtml(getFarmName())}</h1>
 // <div class="subtitle">${escHtml(title)}</div>
 // ${subtitle ? `<div class="meta-line">${escHtml(subtitle)}</div>` : ""}
 // <div class="meta-line">Printed On: ${escHtml(new Date().toLocaleDateString())}</div>

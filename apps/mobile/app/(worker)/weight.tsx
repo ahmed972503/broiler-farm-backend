@@ -23,7 +23,7 @@ import {
 } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { apiFetch, API_BASE_URL } from "../../src/api/client";
+import { apiFetch, API_BASE_URL, beginPullRefresh } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
@@ -526,6 +526,7 @@ export default function WorkerWeightScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadStoredFlocks().finally(() => setRefreshing(false));
           }}
           colors={[colors.primary]}

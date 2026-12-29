@@ -19,7 +19,7 @@ import { useTheme } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore } from "../../src/store/useSyncStore";
-import { API_BASE_URL } from "../../src/api/client";
+import { API_BASE_URL, beginPullRefresh } from "../../src/api/client";
 import { showToast } from "../../src/store/useToastStore";
 import { useTranslation } from "react-i18next";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
@@ -86,6 +86,7 @@ import {
 } from "../../src/components/worker/today";
 import { showDialog } from "../../src/components/ui/AppDialog";
 import { exportPdf } from "../../src/utils/pdfExport";
+import { refreshFarmName } from "../../src/services/farmName";
 
 export type {
   DailyRegisterRow,
@@ -645,6 +646,7 @@ export default function UserDashboardScreen() {
   // PRINTABLE PROFESSIONAL PDF GENERATORS
   // -------------------------------------------------------------------------
   const handleExportFeedPDF = async () => {
+    await refreshFarmName().catch(() => {});
     const fullHtml = exportFeedPdfHtml(
       feedLogFlockAsc,
       user,
@@ -672,6 +674,7 @@ export default function UserDashboardScreen() {
   };
 
   const handleExportChoozaPDF = async () => {
+    await refreshFarmName().catch(() => {});
     const fullHtml = exportChoozaPdfHtml(
       choozaLogFlockAsc,
       user,
@@ -702,6 +705,7 @@ export default function UserDashboardScreen() {
   };
 
   const handleExportMedicalPDF = async () => {
+    await refreshFarmName().catch(() => {});
     const fullHtml = exportMedicalPdfHtml(doctorsList, medicalList, user);
 
     try {
@@ -756,6 +760,7 @@ export default function UserDashboardScreen() {
           refreshing={refreshing}
           onRefresh={async () => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             await loadPersistedFarmRecords();
             if (token && user) {
               syncWithServer(API_BASE_URL, token, user.id).catch((e) =>

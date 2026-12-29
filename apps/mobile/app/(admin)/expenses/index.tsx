@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useTheme, brandColors } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, DatePickerField, addDaysToISO, getTodayISO } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, invalidateApiCache, beginPullRefresh } from "../../../src/api/client";
 import { EXPENSE_CATEGORIES, sumExpenses, filterActiveFlocks } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
@@ -37,6 +37,12 @@ export default function ExpensesScreen() {
   const [selectedBatchId, setSelectedBatchId] = useState<string>("all");
   const [batches, setBatches] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [visibleByMonth, setVisibleByMonth] = useState<Record<string, number>>({});
+
+  // Pagination: reset to first 20 per month whenever filters change
+  useEffect(() => {
+    setVisibleByMonth({});
+  }, [selectedMonth, selectedCategory, selectedBatchId, searchQuery]);
 
   // Hide / Unhide feature commented out (owner request 2026-12-29, restore when he says):
   // const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
@@ -386,6 +392,8 @@ export default function ExpensesScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
+            loadBatches();
             loadExpenses();
           }}
           colors={[colors.primary]}
@@ -1067,7 +1075,9 @@ export default function ExpensesScreen() {
                 {/* Expenses in this month */}
                 {!isCollapsed && (
                   <View>
-                    {group.items.map((exp) => {
+                    {group.items
+                      .slice(0, visibleByMonth[group.key] ?? 20)
+                      .map((exp) => {
                       const expId = exp._id || exp.id;
                       return (
                         <Card key={expId} style={{ marginVertical: 4, padding: 12 }} elevated>
@@ -1140,7 +1150,30 @@ export default function ExpensesScreen() {
                           </View>
                         </Card>
                       );
-                    })}
+                      })}
+                    {group.items.length > 0 ? (
+                      <View style={{ alignItems: "center", marginTop: 8, gap: 8 }}>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                          {tx(
+                            `Showing ${Math.min(visibleByMonth[group.key] ?? 20, group.items.length)} of ${group.items.length}`,
+                            `${Math.min(visibleByMonth[group.key] ?? 20, group.items.length)} / ${group.items.length} dikha rahay hain`
+                          )}
+                        </Text>
+                        {(visibleByMonth[group.key] ?? 20) < group.items.length ? (
+                          <Button
+                            title={tx("Load more", "Aur dikhao")}
+                            variant="outline"
+                            size="sm"
+                            onPress={() =>
+                              setVisibleByMonth((prev) => ({
+                                ...prev,
+                                [group.key]: (prev[group.key] ?? 20) + 20,
+                              }))
+                            }
+                          />
+                        ) : null}
+                      </View>
+                    ) : null}
                   </View>
                 )}
               </View>

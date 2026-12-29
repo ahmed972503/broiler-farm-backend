@@ -13,6 +13,10 @@ interface CacheEntry<T = any> {
   data: T;
   timestamp: number;
   extras?: Record<string, unknown>;
+  /** Invalidated by a mutation/pull-refresh: kept ONLY as the
+   * offline fallback copy, never served as fresh. A successful
+   * online fetch replaces it (server-deleted data stays deleted). */
+  stale?: boolean;
 }
 
 // Sibling keys beside `data` that cached GETs must preserve, otherwise
@@ -69,7 +73,78 @@ const cacheSubscribers = new Map<
 // on Daily Records after a successful edit.
 let cacheEpoch = 0;
 const CACHE_STORAGE_PREFIX = "@broiler_cache_swr_";
-const DEFAULT_STALE_TIME_MS = 45 * 1000; // 45 seconds fresh time
+const DEFAULT_STALE_TIME_MS = 3 * 60 * 1000; // 3 minutes fresh (owner speed fix 2026-12-29); mutations invalidate, pull-refresh forces
+// Offline stale copy (owner 2026-12-29): last server data persists on
+// device and is shown with an "Offline, purana data" banner when the
+// network fails, regardless of age, incl. after app restart. Size
+// guards keep AsyncStorage bounded; auth payloads are never cached.
+const MAX_PERSISTED_ENTRY_BYTES = 512 * 1024;
+const MAX_PERSISTED_ENTRIES = 120;
+
+export function isCacheablePath(path: string): boolean {
+  const pathname = rawApiPath(path).split("?")[0];
+  // Only the admin users LIST is cacheable among auth routes, so
+  // User Management + Sheds worker name/phone work offline. The
+  // backend already sanitizes it (no password/hash/token) and
+  // sanitizeUsersForCache strips to safe fields before persist.
+  // Every other /api/auth endpoint (login/refresh/me/...) is never
+  // cached.
+  if (pathname === "/api/auth/users") return true;
+  return !pathname.startsWith("/api/auth");
+}
+
+const SAFE_USER_FIELDS = [
+  "id",
+  "_id",
+  "username",
+  "name",
+  "phone",
+  "role",
+  "assignedShedId",
+  "isActive",
+  "createdAt",
+  "updatedAt",
+] as const;
+
+/** Defense-in-depth: only safe user fields ever reach memory/disk. */
+function sanitizeUsersForCache(path: string, data: any): any {
+  if (rawApiPath(path).split("?")[0] !== "/api/auth/users") return data;
+  if (!Array.isArray(data)) return data;
+  return data.map((u: any) => {
+    if (!u || typeof u !== "object") return u;
+    const safe: Record<string, unknown> = {};
+    for (const field of SAFE_USER_FIELDS) {
+      if (u[field] !== undefined) safe[field] = u[field];
+    }
+    return safe;
+  });
+}
+
+// --- Offline-stale banner state (SyncStatusBanner subscribes) ---
+export interface OfflineStaleState {
+  /** Timestamp of the cached copy being shown, null = online/fresh. */
+  cachedAt: number | null;
+}
+let offlineStaleState: OfflineStaleState = { cachedAt: null };
+const offlineStaleListeners = new Set<(s: OfflineStaleState) => void>();
+export function getOfflineStaleState(): OfflineStaleState {
+  return offlineStaleState;
+}
+export function subscribeOfflineStale(
+  cb: (s: OfflineStaleState) => void,
+): () => void {
+  offlineStaleListeners.add(cb);
+  return () => {
+    offlineStaleListeners.delete(cb);
+  };
+}
+function setOfflineStale(cachedAt: number | null) {
+  if (offlineStaleState.cachedAt === cachedAt) return;
+  offlineStaleState = { cachedAt };
+  offlineStaleListeners.forEach((cb) => {
+    try { cb(offlineStaleState); } catch {}
+  });
+}
 
 /** Raw API path with any cache scope stripped. NEVER send scope to server. */
 function rawApiPath(p: string): string {
@@ -117,9 +192,10 @@ export function getCachedApiData<T = any>(path: string): T | null {
   const entry = memoryCache.get(norm);
   if (!entry) return null;
   if (isEmptyGuardedPayload(norm, entry.data)) return null;
-  // Authentic-server rule: a seed older than the fresh window is
-  // stale (e.g. server-deleted TEST shed / 299 bags) and must never
-  // paint as current. Screens show loading until the server answers.
+  // Instant seed only inside the fresh window and not invalidated.
+  // Older copies are served solely by apiFetch on network failure,
+  // labelled offline-stale, never painted as current here.
+  if (entry.stale) return null;
   if (Date.now() - entry.timestamp >= DEFAULT_STALE_TIME_MS) return null;
   return entry.data as T;
 }
@@ -128,6 +204,7 @@ export function getCachedApiData<T = any>(path: string): T | null {
 export async function clearApiCache(): Promise<void> {
   cacheEpoch += 1;
   memoryCache.clear();
+  setOfflineStale(null);
   try {
     const keys = await AsyncStorage.getAllKeys();
     const cacheKeys = keys.filter((k) => k.startsWith(CACHE_STORAGE_PREFIX));
@@ -146,20 +223,34 @@ export function setCachedApiData(
     AsyncStorage.removeItem(`${CACHE_STORAGE_PREFIX}${norm}`).catch(() => {});
     return;
   }
-  const entry = { data, timestamp: Date.now(), extras: extras || {} };
+  if (!isCacheablePath(norm)) {
+    memoryCache.delete(norm);
+    AsyncStorage.removeItem(`${CACHE_STORAGE_PREFIX}${norm}`).catch(() => {});
+    return;
+  }
+  const entry: CacheEntry = {
+    data: sanitizeUsersForCache(norm, data),
+    timestamp: Date.now(),
+    extras: extras || {},
+  };
   memoryCache.set(norm, entry);
   try {
-    AsyncStorage.setItem(
-      `${CACHE_STORAGE_PREFIX}${norm}`,
-      JSON.stringify(entry),
-    ).catch(() => {});
+    const serialized = JSON.stringify(entry);
+    if (serialized.length <= MAX_PERSISTED_ENTRY_BYTES) {
+      AsyncStorage.setItem(`${CACHE_STORAGE_PREFIX}${norm}`, serialized).catch(
+        () => {},
+      );
+    } else {
+      // Too large to persist safely: memory-only for this session.
+      AsyncStorage.removeItem(`${CACHE_STORAGE_PREFIX}${norm}`).catch(() => {});
+    }
   } catch {}
 
   const subs = cacheSubscribers.get(norm);
   if (subs) {
     subs.forEach((cb) => {
       try {
-        cb(data, entry.extras);
+        cb(entry.data, entry.extras);
       } catch (e) {
         console.warn("Error in cache subscriber:", e);
       }
@@ -167,19 +258,38 @@ export function setCachedApiData(
   }
 }
 
+/**
+ * Pull-to-refresh: mark the whole GET cache stale so every apiFetch
+ * the screen then makes (main + side data) goes to the server,
+ * bypassing the 3-min cache. Normal visits stay cache-first.
+ * Fresh responses replace the copy; offline, the stale copy is
+ * served with the banner instead of a blank screen.
+ */
+export function beginPullRefresh() {
+  invalidateApiCache();
+}
+
 export function invalidateApiCache(pattern?: string | RegExp) {
   cacheEpoch += 1;
-  if (!pattern) {
-    memoryCache.clear();
-    return;
-  }
-  for (const key of Array.from(memoryCache.keys())) {
+  // Mark stale instead of deleting: the copy remains the offline
+  // fallback (banner-labelled) if the network drops before the
+  // refetch lands, but is never served as fresh. The next successful
+  // online fetch replaces it, so deleted data does not return.
+  for (const [key, entry] of Array.from(memoryCache.entries())) {
     const shouldInvalidate =
-      typeof pattern === "string" ? key.includes(pattern) : pattern.test(key);
-    if (shouldInvalidate) {
-      memoryCache.delete(key);
+      !pattern ||
+      (typeof pattern === "string" ? key.includes(pattern) : pattern.test(key));
+    if (shouldInvalidate && !entry.stale) {
+      const marked = { ...entry, stale: true };
+      memoryCache.set(key, marked);
       try {
-        AsyncStorage.removeItem(`${CACHE_STORAGE_PREFIX}${key}`).catch(() => {});
+        const serialized = JSON.stringify(marked);
+        if (serialized.length <= MAX_PERSISTED_ENTRY_BYTES) {
+          AsyncStorage.setItem(
+            `${CACHE_STORAGE_PREFIX}${key}`,
+            serialized,
+          ).catch(() => {});
+        }
       } catch {}
     }
   }
@@ -206,24 +316,41 @@ async function hydrateCacheFromStorage() {
     const cacheKeys = keys.filter((k) => k.startsWith(CACHE_STORAGE_PREFIX));
     if (cacheKeys.length === 0) return;
     const pairs = await AsyncStorage.multiGet(cacheKeys);
+    const loaded: Array<[string, CacheEntry]> = [];
     for (const [key, val] of pairs) {
       if (val) {
         try {
           const parsed = JSON.parse(val);
           const pathKey = key.replace(CACHE_STORAGE_PREFIX, "");
-          // Never resurrect an old payload on launch: server-deleted
-          // records must stay deleted after restart/relogin.
+          // Offline copy survives restart at any age (owner rule);
+          // it is only painted fresh inside the 3-min window, older
+          // copies surface solely on network failure with the banner.
+          // Keys are user+shed scoped; logout clears them all.
           if (
             parsed &&
             parsed.data !== undefined &&
-            Date.now() - (parsed.timestamp || 0) < DEFAULT_STALE_TIME_MS
+            isCacheablePath(pathKey) &&
+            !isEmptyGuardedPayload(pathKey, parsed.data)
           ) {
-            memoryCache.set(pathKey, parsed);
+            parsed.data = sanitizeUsersForCache(pathKey, parsed.data);
+            loaded.push([pathKey, parsed]);
           } else {
             AsyncStorage.removeItem(key).catch(() => {});
           }
-        } catch {}
+        } catch {
+          AsyncStorage.removeItem(key).catch(() => {});
+        }
       }
+    }
+    // Size guard: keep the newest entries only.
+    loaded.sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0));
+    for (const [pathKey, entry] of loaded.slice(0, MAX_PERSISTED_ENTRIES)) {
+      if (!memoryCache.has(pathKey)) memoryCache.set(pathKey, entry);
+    }
+    for (const [pathKey] of loaded.slice(MAX_PERSISTED_ENTRIES)) {
+      AsyncStorage.removeItem(`${CACHE_STORAGE_PREFIX}${pathKey}`).catch(
+        () => {},
+      );
     }
   } catch {}
 }
@@ -490,7 +617,34 @@ async function executeNetworkFetch<T = any>(
   return data;
 }
 
+const inFlightGets = new Map<
+  string,
+  Promise<{ success: boolean; data?: any; error?: string }>
+>();
+
 export async function apiFetch<T = any>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<{ success: boolean; data?: T; error?: string }> {
+  const method = (options.method || "GET").toUpperCase();
+  // In-flight dedupe: concurrent GETs of the same endpoint (e.g.
+  // Worker Ledger Daily Log + Feed sections both asking shed and
+  // daily-records) share ONE server call and one promise.
+  if (method === "GET" && !options.skipCache) {
+    // Force (pull-refresh) never joins a cache-first call.
+    const key = normalizePath(path) + (options.forceRefresh ? "|force" : "");
+    const existing = inFlightGets.get(key);
+    if (existing) return existing as Promise<{ success: boolean; data?: T; error?: string }>;
+    const promise = apiFetchInternal<T>(path, options).finally(() => {
+      if (inFlightGets.get(key) === promise) inFlightGets.delete(key);
+    });
+    inFlightGets.set(key, promise);
+    return promise;
+  }
+  return apiFetchInternal<T>(path, options);
+}
+
+async function apiFetchInternal<T = any>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<{ success: boolean; data?: T; error?: string }> {
@@ -513,7 +667,8 @@ export async function apiFetch<T = any>(
   if (isGet && !options.skipCache && !options.forceRefresh) {
     const cached = memoryCache.get(normPath);
     if (cached && !isEmptyGuardedPayload(normPath, cached.data)) {
-      const isFresh = Date.now() - cached.timestamp < DEFAULT_STALE_TIME_MS;
+      const isFresh =
+        !cached.stale && Date.now() - cached.timestamp < DEFAULT_STALE_TIME_MS;
       if (isFresh && !options.forceRefresh) {
         // Instant 0ms return from memory cache, including totals that
         // live beside `data` (grandTotal / totalAmount).
@@ -558,6 +713,8 @@ export async function apiFetch<T = any>(
           res.data,
           extrasFromResponse(res as Record<string, unknown>),
         );
+        // Server answered: any offline-stale banner is over.
+        setOfflineStale(null);
         // Server-deletion reconciliation: a fresh unfiltered sheds /
         // batches list is the truth — queued mutations pointing at a
         // shed/flock absent from it are dropped, never re-uploaded.
@@ -656,6 +813,39 @@ export async function apiFetch<T = any>(
 
     return res;
   } catch (err: any) {
+    // Offline: serve the last server copy at any age (memory first,
+    // then persisted copy for the restart-before-hydrate race),
+    // banner-labelled. Pending offline entries live elsewhere and
+    // are untouched. Mutations never fall back.
+    // skipCache (Dashboard pull-refresh) only bypasses serving the
+    // fresh copy; on network failure it must still fall back to the
+    // stale copy + banner instead of blanking the screen.
+    if (isGet && isCacheablePath(netPath)) {
+      let entry = memoryCache.get(normPath);
+      if (!entry) {
+        try {
+          const raw = await AsyncStorage.getItem(
+            `${CACHE_STORAGE_PREFIX}${normPath}`,
+          );
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.data !== undefined) {
+              parsed.data = sanitizeUsersForCache(normPath, parsed.data);
+              entry = parsed;
+              memoryCache.set(normPath, parsed);
+            }
+          }
+        } catch {}
+      }
+      if (entry && !isEmptyGuardedPayload(normPath, entry.data)) {
+        setOfflineStale(entry.timestamp || Date.now());
+        return {
+          ...cachedGetResult<T>(entry),
+          offlineStale: true,
+          cachedAt: entry.timestamp,
+        } as { success: boolean; data?: T; error?: string };
+      }
+    }
     const baseUrl = getApiBaseUrl();
     return {
       success: false,

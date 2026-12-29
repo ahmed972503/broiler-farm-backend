@@ -27,6 +27,7 @@ import { changeLanguage, useLanguage } from "../../src/i18n";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFarmName, refreshFarmName } from "../../src/services/farmName";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -36,6 +37,7 @@ export default function LoginScreen() {
   const { t, i18n } = useTranslation();
   const { tx } = useLanguage();
   const insets = useSafeAreaInsets();
+  const farmName = useFarmName();
   const statusBarHeight =
     Platform.OS === "android"
       ? Math.max(RNStatusBar.currentHeight || 0, insets.top, 24)
@@ -131,6 +133,7 @@ export default function LoginScreen() {
         );
         const targetRoute = res.data.user?.role === "admin" ? "/(admin)/dashboard" : "/(worker)/today";
         await AsyncStorage.setItem("@broiler_farm_last_route", targetRoute);
+        refreshFarmName(true).catch(() => {});
         router.replace(targetRoute as any);
       } else {
         const errMsg = res.error || t("auth.invalidCredentials");
@@ -316,7 +319,7 @@ export default function LoginScreen() {
               { color: colors.textSecondary, fontSize: typography.sizes.sm },
             ]}
           >
-            Al-Barakah Broiler Farm • Pakistan
+            {farmName} • Pakistan
           </Text>
         </View>
 

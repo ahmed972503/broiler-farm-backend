@@ -20,12 +20,13 @@ import {
   getTodayISO,
   addDaysToISO,
 } from "../../src/components/ui";
-import { apiFetch, subscribeToApiCache } from "../../src/api/client";
+import { apiFetch, subscribeToApiCache, beginPullRefresh } from "../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { resolveWorkerShed } from "../../src/utils/shedHelper";
 import { parseRsAmount } from "../../src/utils/parseRsAmount";
 import { confirmAction } from "../../src/utils/confirmAction";
+import { LoadMoreFooter, useVisibleCount } from "../../src/components/LoadMore";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -75,6 +76,7 @@ export default function WorkerKharchaScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [showKharchaForm, setShowKharchaForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const page = useVisibleCount([batchId]);
 
   const selectedFlock = flocks.find((f) => f.batchId === batchId);
   const activeFlocks = flocks.filter((f) => f.status === "active");
@@ -260,6 +262,7 @@ export default function WorkerKharchaScreen() {
           refreshing={refreshing}
           onRefresh={async () => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             await loadAll(batchId || undefined);
             setRefreshing(false);
           }}
@@ -433,7 +436,7 @@ export default function WorkerKharchaScreen() {
               </Text>
             </View>
 
-            {rows.map((r, index) => (
+            {rows.slice(0, page.visibleCount).map((r, index) => (
               <View
                 key={r._id || r.id || index}
                 style={{
@@ -574,6 +577,7 @@ export default function WorkerKharchaScreen() {
                 <Text style={[styles.tdCell, { width: 64 }]} />
               </View>
             )}
+            <LoadMoreFooter shown={Math.min(page.visibleCount, rows.length)} total={rows.length} onLoadMore={page.loadMore} />
           </View>
         </ScrollView>
       </View>

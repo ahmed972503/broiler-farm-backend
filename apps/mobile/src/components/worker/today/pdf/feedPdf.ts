@@ -1,6 +1,7 @@
 import { FeedEntry } from "../types";
 import { WORKER_SHIFT_TIME_ENABLED } from "../../../../features/flags";
 import { brandColors } from "../../../../theme";
+import { getFarmName, escapeHtmlText } from "../../../../services/farmName";
 
 export function exportFeedPdfHtml(
   feedLog: FeedEntry[],
@@ -8,7 +9,8 @@ export function exportFeedPdfHtml(
   totalFeedDayAll: number,
   totalFeedNightAll: number,
   totalFeed24hAll: number,
-  currentFeedStock: number
+  currentFeedStock: number,
+  farmName: string = getFarmName()
 ): string {
   const showTime = WORKER_SHIFT_TIME_ENABLED;
   const rowsHtml = feedLog
@@ -36,7 +38,7 @@ export function exportFeedPdfHtml(
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Al-Barakah Broiler Farm • Feed Calculation Report</title>
+        <title>${escapeHtmlText(farmName)} • Feed Calculation Report</title>
         <style>
           @page { size: landscape; margin: 10mm; }
           body { font-family: 'Segoe UI', Arial, sans-serif; margin: 15px; color: #0f172a; font-size: 11px; }
@@ -54,7 +56,7 @@ export function exportFeedPdfHtml(
       </head>
       <body>
         <div class="header-box">
-          <h1 class="farm-title">AL-BARAKAH BROILER FARM</h1>
+          <h1 class="farm-title">${escapeHtmlText(farmName.toUpperCase())}</h1>
           <div class="subtitle">Official Daily Feed Calculation & Stock Ledger Report</div>
           <div class="meta-line">
             <strong>Shed:</strong> Shed 1 &bull; 

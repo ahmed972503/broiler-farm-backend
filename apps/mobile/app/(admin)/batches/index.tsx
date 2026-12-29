@@ -10,7 +10,7 @@ import {
 import { useRouter } from "expo-router";
 import { useTheme } from "../../../src/theme";
 import { Card, Badge, Button, LoadingScreen } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 
 export default function BatchesListScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -72,6 +72,7 @@ export default function BatchesListScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadBatches();
           }}
           colors={[colors.primary]}
@@ -163,6 +164,7 @@ export default function BatchesListScreen() {
               >
                 {b.batchNumber}
               </Text>
+              {/* Flock detail line commented out (owner 2026-12-29, restore when he says):
               <Text
                 style={{
                   color: colors.textMuted,
@@ -172,6 +174,7 @@ export default function BatchesListScreen() {
                 {b.shedId?.name || "Shed"} • Placed:{" "}
                 {b.chicksPlaced?.toLocaleString()} ({b.breed}) • Live: {(b.birdsRemaining ?? b.chicksPlaced)?.toLocaleString()} • Mort: {(b.cumulativeMortality ?? 0).toLocaleString()} • Sold: {(b.totalBirdsSold ?? 0).toLocaleString()}{b.salesExceedPlaced ? " sales exceed placed!" : ""} • Day {b.ageInDays ?? "-"}
               </Text>
+              */}
             </View>
 
             <View style={{ flexShrink: 0 }}>
@@ -189,9 +192,11 @@ export default function BatchesListScreen() {
               marginTop: 10,
             }}
           >
+            {/* Placement date commented out (owner 2026-12-29):
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
               Placement: {b.placementDate}
             </Text>
+            */}
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
               Chick Rate: Rs. {b.chickRate}
             </Text>

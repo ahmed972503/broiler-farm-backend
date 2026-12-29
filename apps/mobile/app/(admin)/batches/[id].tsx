@@ -24,7 +24,7 @@ import {
   LoadingScreen,
   FormModal,
 } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
@@ -231,6 +231,7 @@ export default function BatchDetailScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
             loadBatch();
           }}
           colors={[colors.primary]}
@@ -255,6 +256,7 @@ export default function BatchDetailScreen() {
           >
             {batch?.batchNumber || "Flock Details"}
           </Text>
+          {/* Owner 2026-12-29: flock detail header subtitle hidden — placement info card below shows the same details.
           <Text
             style={{
               color: colors.textSecondary,
@@ -264,6 +266,7 @@ export default function BatchDetailScreen() {
             {batch?.shedId?.name || "Shed"} • Placed:{" "}
             {batch?.chicksPlaced?.toLocaleString()} ({batch?.breed})
           </Text>
+          */}
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

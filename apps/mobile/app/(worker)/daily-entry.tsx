@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  RefreshControl,
   TouchableOpacity,
   Alert,
   Modal,
@@ -15,7 +16,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Input, Card, Badge, showToast, FormModal } from "../../src/components/ui";
-import { apiFetch, API_BASE_URL } from "../../src/api/client";
+import { apiFetch, API_BASE_URL, beginPullRefresh } from "../../src/api/client";
 import { OfflineStore } from "../../src/db/offlineStore";
 import { useSyncStore, syncAndConfirm } from "../../src/store/useSyncStore";
 import {
@@ -451,6 +452,7 @@ export default function DailyEntryScreen() {
   const [litter, setLitter] = useState<"dry" | "normal" | "wet">("normal");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [batchId, setBatchId] = useState<string>("");
   const [placementDateISO, setPlacementDateISO] = useState<string>("");
   const [savedOfflineNotice, setSavedOfflineNotice] = useState(false);
@@ -834,6 +836,18 @@ export default function DailyEntryScreen() {
 
   return (
     <ScrollView
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={async () => {
+            setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
+            await loadRegisterRows();
+            setRefreshing(false);
+          }}
+          colors={[colors.primary]}
+        />
+      }
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={[
         styles.container,

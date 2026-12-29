@@ -1,10 +1,12 @@
 import { DoctorContactItem, MedicalGuideItem } from "../types";
 import { brandColors } from "../../../../theme";
+import { getFarmName, escapeHtmlText } from "../../../../services/farmName";
 
 export function exportMedicalPdfHtml(
   doctorsList: DoctorContactItem[],
   medicalList: MedicalGuideItem[],
-  user: any
+  user: any,
+  farmName: string = getFarmName()
 ): string {
   const doctorsHtml = doctorsList
     .map(
@@ -36,7 +38,7 @@ export function exportMedicalPdfHtml(
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Al-Barakah Broiler Farm • Doctor & Medicine Directory</title>
+        <title>${escapeHtmlText(farmName)} • Doctor & Medicine Directory</title>
         <style>
           body { font-family: 'Segoe UI', Arial, sans-serif; margin: 20px; color: #0f172a; font-size: 11px; }
           .header-box { text-align: center; border-bottom: 3px double #7c3aed; padding-bottom: 8px; margin-bottom: 15px; }
@@ -50,7 +52,7 @@ export function exportMedicalPdfHtml(
       </head>
       <body>
         <div class="header-box">
-          <h1 class="farm-title">AL-BARAKAH BROILER FARM</h1>
+          <h1 class="farm-title">${escapeHtmlText(farmName.toUpperCase())}</h1>
           <div class="subtitle">Veterinary Doctors Directory & Chooza Medicine Guide</div>
           <div style="font-size:11px; color:#64748b; margin-top:4px;">
             <strong>Shed:</strong> Shed 1 &bull; <strong>Worker:</strong> ${user?.name || "Bashir Ahmed"} &bull; <strong>Printed On:</strong> ${new Date().toLocaleString()}

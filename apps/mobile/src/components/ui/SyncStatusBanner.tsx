@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -9,7 +9,11 @@ import {
 import { useTheme } from "../../theme";
 import { useSyncStore } from "../../store/useSyncStore";
 import { useAuthStore } from "../../store/useAuthStore";
-import { API_BASE_URL } from "../../api/client";
+import {
+  API_BASE_URL,
+  getOfflineStaleState,
+  subscribeOfflineStale,
+} from "../../api/client";
 import { useTranslation } from "react-i18next";
 import { showToast } from "./Toast";
 import { useLanguage } from "../../i18n";
@@ -27,6 +31,13 @@ export const SyncStatusBanner: React.FC = () => {
     serverConfirmedAt,
   } = useSyncStore();
   const { token, user } = useAuthStore();
+  const [offlineCachedAt, setOfflineCachedAt] = useState<number | null>(
+    getOfflineStaleState().cachedAt,
+  );
+  useEffect(
+    () => subscribeOfflineStale((st) => setOfflineCachedAt(st.cachedAt)),
+    [],
+  );
   const { t } = useTranslation();
   const { tx } = useLanguage();
 
@@ -72,6 +83,40 @@ export const SyncStatusBanner: React.FC = () => {
       }
     }
   };
+
+  // Offline stale copy on screen: say so plainly, with its time.
+  // Net wapas aate hi fresh fetch is banner ko hata deta hai.
+  if (offlineCachedAt) {
+    const when = new Date(offlineCachedAt).toLocaleTimeString("en-PK", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "Asia/Karachi",
+    });
+    return (
+      <View
+        style={[
+          styles.syncedBar,
+          { backgroundColor: colors.warningBg, borderColor: colors.warning },
+        ]}
+      >
+        <View style={[styles.dot, { backgroundColor: colors.warning }]} />
+        <Text
+          style={[
+            styles.syncedText,
+            { color: colors.text, fontSize: typography.sizes.xs },
+          ]}
+        >
+          {tx(
+            `Offline, purana data dikh raha hai (${when} tak ka)`,
+            `Offline, purana data dikh raha hai (${when} tak ka)`,
+          )}
+          {pendingCount > 0
+            ? ` • ${pendingCount} ${t("sync.pendingChanges")}`
+            : ""}
+        </Text>
+      </View>
+    );
+  }
 
   if (!queueChecked && !isSyncing) {
     return (

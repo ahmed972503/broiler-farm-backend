@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, ScrollView, StyleSheet, Alert, Switch, TouchableOpacity } from "react-native";
+import { View, Text, ScrollView, StyleSheet, Alert, Switch, TouchableOpacity, RefreshControl } from "react-native";
 import { useTheme, brandColors, brandPaletteOptions, darkBackgroundOptions } from "../../../src/theme";
 import { Card, Button, Input, showToast, FormModal } from "../../../src/components/ui";
-import { apiFetch, getCachedApiData } from "../../../src/api/client";
+import { apiFetch, getCachedApiData, beginPullRefresh } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useNotifications } from "../../../src/hooks/useNotifications";
 import { useTranslation } from "react-i18next";
 import { showDialog } from "../../../src/components/ui/AppDialog";
 import { DEFAULT_FARM_SETTINGS } from "@broiler/shared";
+import { setCachedFarmName } from "../../../src/services/farmName";
 
 function textOrDefault(value: unknown, fallback: string, min = 1) {
   const text = String(value ?? "").trim();
@@ -86,14 +87,15 @@ export default function SettingsScreen() {
   const [savingCatalogToggle, setSavingCatalogToggle] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [showSettingsForm, setShowSettingsForm] = useState(false);
 
-  useEffect(() => {
-    const fetchSettings = async () => {
-      const res = await apiFetch("/api/settings", { forceRefresh: true });
+  const fetchSettings = async () => {
+      const res = await apiFetch("/api/settings"); // cache-first; save invalidates
       if (res.success && res.data) {
         const d = res.data;
         setFarmName(textOrDefault(d.farmName, DEFAULT_FARM_SETTINGS.farmName, 2));
+        setCachedFarmName(d.farmName);
         setOwnerName(textOrDefault(d.ownerName, DEFAULT_FARM_SETTINGS.ownerName));
         setLocation(textOrDefault(d.location, DEFAULT_FARM_SETTINGS.location));
         setPhone(textOrDefault(d.phone, DEFAULT_FARM_SETTINGS.phone));
@@ -114,7 +116,9 @@ export default function SettingsScreen() {
             setPaymentOverdueDays(t.paymentOverdueDays.toString());
         }
       }
-    };
+  };
+
+  useEffect(() => {
     fetchSettings();
   }, []);
 
@@ -208,6 +212,7 @@ export default function SettingsScreen() {
       });
 
       if (res.success) {
+        setCachedFarmName(res.data?.farmName || nextFarmName);
         setShowSettingsForm(false);
         showToast({
           type: "success",
@@ -242,6 +247,18 @@ export default function SettingsScreen() {
   return (
     <>
     <ScrollView
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={async () => {
+            setRefreshing(true);
+            beginPullRefresh(); // pull = server-fresh, bypass 3-min cache
+            await fetchSettings();
+            setRefreshing(false);
+          }}
+          colors={[colors.primary]}
+        />
+      }
       contentContainerStyle={[
         styles.container,
         {
@@ -357,18 +374,19 @@ export default function SettingsScreen() {
       {/* App Theme: owner picks the app color; applies immediately and
           is saved on this device (admin + worker screens). */}
       <Card elevated style={{ marginBottom: spacing.md }}>
-        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
           <Ionicons name="color-palette-outline" size={22} color={colors.primary} style={{ marginRight: 8 }} />
           <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "700" }}>
             {tx("App Theme", "App Ka Rang")}
           </Text>
         </View>
+        {/* Description removed at owner request 2026-12-29.
         <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 12 }}>
           {tx(
             "Choose the app color. It applies immediately on this phone and stays after reopening the app.",
             "App ka rang chunein. Isi phone par foran lag jayega aur app dobara kholne par bhi rahega."
           )}
-        </Text>
+        </Text> */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           {brandPaletteOptions.map((option) => {
             const selected = paletteId === option.id;
@@ -420,18 +438,19 @@ export default function SettingsScreen() {
         {/* Dark Background: owner picks the dark-mode background;
             applies immediately in dark mode, saved on this device.
             Light mode is unaffected. */}
-        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 18, marginBottom: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 18, marginBottom: 12 }}>
           <Ionicons name="moon-outline" size={20} color={colors.primary} style={{ marginRight: 8 }} />
           <Text style={{ color: colors.primary, fontSize: 15, fontWeight: "700" }}>
             {tx("Dark Background", "Dark Background Ka Rang")}
           </Text>
         </View>
+        {/* Description removed at owner request 2026-12-29.
         <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 12 }}>
           {tx(
             "Choose the background for dark mode. It applies immediately in dark mode and stays after reopening the app.",
             "Dark mode ka background chunein. Dark mode mein foran lag jayega aur app dobara kholne par bhi rahega."
           )}
-        </Text>
+        </Text> */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           {darkBackgroundOptions.map((option) => {
             const selected = darkBackgroundId === option.id;

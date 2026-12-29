@@ -1,6 +1,7 @@
 import { ChoozaEntry } from "../types";
 import { WORKER_SHIFT_TIME_ENABLED } from "../../../../features/flags";
 import { brandColors } from "../../../../theme";
+import { getFarmName, escapeHtmlText } from "../../../../services/farmName";
 
 export function exportChoozaPdfHtml(
   choozaLog: ChoozaEntry[],
@@ -12,6 +13,7 @@ export function exportChoozaPdfHtml(
   initialPlaced = 0,
   flockBreed = "Cobb 500",
   shedName = "Shed 1",
+  farmName: string = getFarmName(),
 ): string {
   const showTime = WORKER_SHIFT_TIME_ENABLED;
   // Same placed count as the screen table: batch placed, else the
@@ -52,7 +54,7 @@ export function exportChoozaPdfHtml(
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Al-Barakah Broiler Farm • Chooza Calculation Report</title>
+        <title>${escapeHtmlText(farmName)} • Chooza Calculation Report</title>
         <style>
           @page { size: landscape; margin: 10mm; }
           body { font-family: 'Segoe UI', Arial, sans-serif; margin: 15px; color: #0f172a; font-size: 11px; }
@@ -70,7 +72,7 @@ export function exportChoozaPdfHtml(
       </head>
       <body>
         <div class="header-box">
-          <h1 class="farm-title">AL-BARAKAH BROILER FARM</h1>
+          <h1 class="farm-title">${escapeHtmlText(farmName.toUpperCase())}</h1>
           <div class="subtitle">Official Daily Chooza & Mortality Calculation Report</div>
           <div class="meta-line">
             <strong>Shed:</strong> ${shedName} &bull; 

@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text } from "react-native";
 import { brandColors } from "../../../../theme";
+import { LoadMoreFooter, useVisibleCount } from "../../../LoadMore";
 
 export interface StockInSectionProps {
   feedState: any;
@@ -18,6 +19,7 @@ export default function StockInSection({
   styles,
 }: StockInSectionProps) {
   const { feedInList } = feedState;
+  const page = useVisibleCount();
 
   return (
     <View style={[styles.tableCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -38,7 +40,7 @@ export default function StockInSection({
         </View>
       </View>
 
-      {feedInList.map((item: any, idx: number) => (
+      {feedInList.slice(0, page.visibleCount).map((item: any, idx: number) => (
         <View
           key={item.id}
           style={[
@@ -71,6 +73,7 @@ export default function StockInSection({
           </View>
         </View>
       ))}
+      <LoadMoreFooter shown={Math.min(page.visibleCount, feedInList.length)} total={feedInList.length} onLoadMore={page.loadMore} />
     </View>
   );
 }

@@ -50,6 +50,17 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   setAuth: async (user: AuthUser, token: string, refreshToken: string) => {
     try {
+      // User change without logout: previous user's offline cache
+      // copy must not survive into this session.
+      try {
+        const prevRaw = await AsyncStorage.getItem(AUTH_USER_KEY);
+        const prev = prevRaw ? JSON.parse(prevRaw) : null;
+        if (prev && String(prev.id || prev._id) !== String(user.id)) {
+          const { clearApiCache } = require("../api/client");
+          await clearApiCache();
+        }
+      } catch {}
+
       await AsyncStorage.multiSet([
         [AUTH_USER_KEY, JSON.stringify(user)],
         [AUTH_TOKEN_KEY, token],
