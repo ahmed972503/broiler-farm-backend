@@ -8,7 +8,7 @@ import {
   StyleSheet,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import {
   Button,
   Input,
@@ -404,7 +404,7 @@ export default function WorkerKharchaScreen() {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                backgroundColor: "#065F46",
+                backgroundColor: brandColors.primaryDarker,
                 paddingVertical: 9,
                 paddingHorizontal: 6,
               }}

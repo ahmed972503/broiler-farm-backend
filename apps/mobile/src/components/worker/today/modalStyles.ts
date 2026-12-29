@@ -1,4 +1,5 @@
 import { StyleSheet, Platform } from "react-native";
+import { brandColors } from "../../../theme";
 
 export const modalStyles = StyleSheet.create({
   modalOverlay: {
@@ -53,7 +54,7 @@ export const modalStyles = StyleSheet.create({
   modalSaveBtnGreen: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 6,
@@ -107,10 +108,10 @@ export const modalStyles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   calcSummaryBoxGreen: {
-    backgroundColor: "rgba(5, 150, 105, 0.12)",
+    backgroundColor: brandColors.primaryAlpha12,
     borderWidth: 1,
     borderStyle: "solid",
-    borderColor: "#10B981",
+    borderColor: brandColors.primaryLight,
     borderRadius: 8,
     padding: 12,
     marginVertical: 12,
@@ -178,7 +179,7 @@ export const modalStyles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -215,11 +216,11 @@ export const modalStyles = StyleSheet.create({
     justifyContent: "center",
   },
   inputBoxFocused: {
-    borderColor: "#059669",
+    borderColor: brandColors.primary,
     borderWidth: 1.5,
     ...(Platform.OS === "web"
       ? ({
-        boxShadow: "0 0 0 3px rgba(5, 150, 105, 0.15)",
+        boxShadow: `0 0 0 3px ${brandColors.primaryAlpha15}`,
       } as any)
       : {}),
   },
@@ -261,7 +262,7 @@ export const modalStyles = StyleSheet.create({
   },
   calendarSelectedBanner: {
     borderWidth: 1.5,
-    borderColor: "#059669",
+    borderColor: brandColors.primary,
     borderRadius: 6,
     paddingVertical: 5,
     paddingHorizontal: 10,
@@ -270,13 +271,13 @@ export const modalStyles = StyleSheet.create({
   },
   calendarSelectedLabel: {
     fontSize: 10,
-    color: "#10B981",
+    color: brandColors.primaryLight,
     fontWeight: "700",
   },
   calendarSelectedValue: {
     fontSize: 15,
     fontWeight: "900",
-    color: "#10B981",
+    color: brandColors.primaryLight,
     marginTop: 1,
   },
   calendarMonthRow: {
@@ -329,7 +330,7 @@ export const modalStyles = StyleSheet.create({
     ...(Platform.OS === "web" ? ({ cursor: "pointer", userSelect: "none" } as any) : {}),
   },
   calDayCellActive: {
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
   },
   calDayText: {
     fontSize: 12,

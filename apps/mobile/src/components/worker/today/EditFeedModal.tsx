@@ -8,7 +8,7 @@ import {
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { FeedEntry } from "./types";
 import { FeedBrandItem } from "../../../services/feedBrandService";
@@ -86,7 +86,7 @@ export function EditFeedModal({
     >
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { maxWidth: 500, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
-          <View style={[styles.modalHeader, { backgroundColor: "#065F46" }]}>
+          <View style={[styles.modalHeader, { backgroundColor: brandColors.primaryDarker }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Ionicons name="create" size={20} color="#FFFFFF" />
               <Text style={styles.modalTitle}>
@@ -266,7 +266,7 @@ export function EditFeedModal({
             />
 
             {/* Live Preview Summary */}
-            <View style={[styles.calcSummaryBoxGreen, { backgroundColor: mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5", borderColor: mode === "dark" ? "#10B981" : "#A7F3D0" }]}>
+            <View style={[styles.calcSummaryBoxGreen, { backgroundColor: mode === "dark" ? brandColors.primaryLightAlpha15 : brandColors.primaryBg, borderColor: mode === "dark" ? brandColors.primaryLight : brandColors.primaryBorderLight }]}>
               <View style={styles.calcSummaryRow}>
                 <Text style={[styles.calcLabel, { color: colors.textSecondary }]}>{tx("24h Used Feed:", "24h Istemaal Feed:")}</Text>
                 <Text style={[styles.calcValBold, { color: "#DC2626" }]}>
@@ -275,7 +275,7 @@ export function EditFeedModal({
               </View>
               <View style={[styles.calcSummaryRow, styles.calcBorderTop, { borderTopColor: colors.border }]}>
                 <Text style={[styles.calcLabel, { color: colors.textSecondary }]}>{tx("Calculated Closing Stock:", "Baqi Stock:")}</Text>
-                <Text style={[styles.calcValBold, { color: mode === "dark" ? "#6EE7B7" : "#065F46" }]}>
+                <Text style={[styles.calcValBold, { color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker }]}>
                   {Math.max(
                     0,
                     (parseInt(sfOpen, 10) || 0) +

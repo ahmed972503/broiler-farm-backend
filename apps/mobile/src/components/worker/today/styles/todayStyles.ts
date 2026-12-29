@@ -1,4 +1,5 @@
 import { StyleSheet, Platform } from "react-native";
+import { brandColors } from "../../../../theme";
 
 export const styles = StyleSheet.create({
   container: {
@@ -23,8 +24,8 @@ export const styles = StyleSheet.create({
       : {}),
   },
   quickChipActiveGreen: {
-    backgroundColor: "#059669",
-    borderColor: "#059669",
+    backgroundColor: brandColors.primary,
+    borderColor: brandColors.primary,
   },
   quickChipTextActive: {
     color: "#FFFFFF",
@@ -45,9 +46,9 @@ export const styles = StyleSheet.create({
     minHeight: 46,
   },
   notebookBadge: {
-    backgroundColor: "rgba(5, 150, 105, 0.15)",
+    backgroundColor: brandColors.primaryAlpha15,
     borderWidth: 1,
-    borderColor: "#059669",
+    borderColor: brandColors.primary,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -55,6 +56,6 @@ export const styles = StyleSheet.create({
   notebookBadgeText: {
     fontSize: 10,
     fontWeight: "800",
-    color: "#10B981",
+    color: brandColors.primaryLight,
   },
 });

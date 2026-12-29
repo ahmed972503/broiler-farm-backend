@@ -11,7 +11,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../theme";
+import { useTheme, brandColors } from "../../theme";
 import { useTranslation } from "react-i18next";
 
 export function formatISODate(iso: string): string {
@@ -150,7 +150,7 @@ export function DatePickerModal({
       <View style={modalStyles.overlay}>
         <View style={[modalStyles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {/* Header */}
-          <View style={[modalStyles.header, { backgroundColor: "#065F46" }]}>
+          <View style={[modalStyles.header, { backgroundColor: brandColors.primaryDarker }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Ionicons name="calendar" size={19} color="#FFFFFF" />
               <Text style={modalStyles.title}>
@@ -176,15 +176,15 @@ export function DatePickerModal({
               style={[
                 modalStyles.previewBanner,
                 {
-                  backgroundColor: mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5",
-                  borderColor: "#10B981",
+                  backgroundColor: mode === "dark" ? brandColors.primaryLightAlpha15 : brandColors.primaryBg,
+                  borderColor: brandColors.primaryLight,
                 },
               ]}
             >
               <Text
                 style={[
                   modalStyles.previewLabel,
-                  { color: mode === "dark" ? "#A7F3D0" : "#065F46" },
+                  { color: mode === "dark" ? brandColors.primaryBorderLight : brandColors.primaryDarker },
                 ]}
               >
                 {tx("Selected Date:", "Muntakhab Shuda Tareekh:")}
@@ -192,7 +192,7 @@ export function DatePickerModal({
               <Text
                 style={[
                   modalStyles.previewValue,
-                  { color: mode === "dark" ? "#6EE7B7" : "#065F46" },
+                  { color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker },
                 ]}
               >
                 {formatISODate(tempSelectedISO)} ({tempSelectedISO})
@@ -213,8 +213,8 @@ export function DatePickerModal({
                       style={[
                         modalStyles.presetChip,
                         {
-                          backgroundColor: tempSelectedISO === preset.iso ? "#065F46" : colors.surface,
-                          borderColor: tempSelectedISO === preset.iso ? "#065F46" : colors.border,
+                          backgroundColor: tempSelectedISO === preset.iso ? brandColors.primaryDarker : colors.surface,
+                          borderColor: tempSelectedISO === preset.iso ? brandColors.primaryDarker : colors.border,
                         },
                       ]}
                     >
@@ -403,9 +403,9 @@ export function DatePickerField({
                   fieldStyles.webPreset,
                   {
                     backgroundColor:
-                      value === preset.iso ? "#065F46" : colors.surface,
+                      value === preset.iso ? brandColors.primaryDarker : colors.surface,
                     borderColor:
-                      value === preset.iso ? "#065F46" : colors.border,
+                      value === preset.iso ? brandColors.primaryDarker : colors.border,
                   },
                 ]}
               >
@@ -597,7 +597,7 @@ const modalStyles = StyleSheet.create({
     borderRadius: 6,
   },
   dayCellActive: {
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
   },
   dayText: {
     fontSize: 13,
@@ -624,7 +624,7 @@ const modalStyles = StyleSheet.create({
     fontWeight: "600",
   },
   confirmBtn: {
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
@@ -653,7 +653,7 @@ const fieldStyles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 8,
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
     alignItems: "center",
     justifyContent: "center",
   },

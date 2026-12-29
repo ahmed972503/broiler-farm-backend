@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   Platform,
 } from "react-native";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Card, Badge, Input, showToast, FormModal, LoadingScreen } from "../../src/components/ui";
 import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
@@ -643,7 +643,7 @@ export default function WorkerWeightScreen() {
                   <Text style={{ fontSize: 10, color: colors.textMuted }}>
                     {flock.chicksPlaced.toLocaleString()} {tx("chicks", "choozay")}
                   </Text>
-                  <Text style={{ fontSize: 10, fontWeight: "700", color: "#059669" }}>
+                  <Text style={{ fontSize: 10, fontWeight: "700", color: brandColors.primary }}>
                     {flock.finalAvgWeightGrams}g • FCR {flock.overallFcr}
                   </Text>
                 </View>
@@ -692,8 +692,8 @@ export default function WorkerWeightScreen() {
           styles.flockBanner,
           {
             backgroundColor: colors.card,
-            borderColor: selectedFlock.status === "active" ? "#10B981" : colors.border,
-            borderLeftColor: selectedFlock.status === "active" ? "#059669" : colors.primary,
+            borderColor: selectedFlock.status === "active" ? brandColors.primaryLight : colors.border,
+            borderLeftColor: selectedFlock.status === "active" ? brandColors.primary : colors.primary,
           },
         ]}
       >
@@ -726,7 +726,7 @@ export default function WorkerWeightScreen() {
             <Text style={[styles.kpiValue, { color: colors.text }]}>
               {selectedFlock.chicksPlaced.toLocaleString()}
             </Text>
-            <Text style={{ fontSize: 10, color: "#059669", fontWeight: "600" }}>
+            <Text style={{ fontSize: 10, color: brandColors.primary, fontWeight: "600" }}>
               {selectedFlock.currentOrFinalBirds.toLocaleString()} {selectedFlock.status === "active" ? tx("Live Birds", "Zinda") : tx("Sold", "Farokht")}
             </Text>
           </View>
@@ -753,7 +753,7 @@ export default function WorkerWeightScreen() {
 
           <View style={[styles.kpiBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={styles.kpiLabel}>{tx("LIVABILITY %", "ZINDA BACHAT %")}</Text>
-            <Text style={[styles.kpiValue, { color: "#059669" }]}>
+            <Text style={[styles.kpiValue, { color: brandColors.primary }]}>
               {selectedFlock.totalMortality != null
                 ? `${calculateLivabilityPercent(
                     selectedFlock.chicksPlaced,
@@ -823,13 +823,13 @@ export default function WorkerWeightScreen() {
                 {
                   backgroundColor:
                     comparison.performanceStatus === "above_target"
-                      ? (mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5")
+                      ? (mode === "dark" ? brandColors.primaryLightAlpha15 : brandColors.primaryBg)
                       : comparison.performanceStatus === "below_target"
                         ? (mode === "dark" ? "rgba(239, 68, 68, 0.15)" : "#FEF2F2")
                         : (mode === "dark" ? "rgba(59, 130, 246, 0.15)" : "#EFF6FF"),
                   borderColor:
                     comparison.performanceStatus === "above_target"
-                      ? "#10B981"
+                      ? brandColors.primaryLight
                       : comparison.performanceStatus === "below_target"
                         ? "#EF4444"
                         : "#3B82F6",
@@ -842,7 +842,7 @@ export default function WorkerWeightScreen() {
                   fontSize: 12,
                   color:
                     comparison.performanceStatus === "above_target"
-                      ? (mode === "dark" ? "#6EE7B7" : "#047857")
+                      ? (mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDark)
                       : comparison.performanceStatus === "below_target"
                         ? (mode === "dark" ? "#FCA5A5" : "#B91C1C")
                         : (mode === "dark" ? "#93C5FD" : "#1D4ED8"),
@@ -951,7 +951,7 @@ export default function WorkerWeightScreen() {
                   styles.weekCard,
                   {
                     backgroundColor: colors.card,
-                    borderColor: isCurrentWeek ? "#059669" : colors.border,
+                    borderColor: isCurrentWeek ? brandColors.primary : colors.border,
                     borderRadius: borderRadius.md,
                   },
                 ]}
@@ -961,7 +961,7 @@ export default function WorkerWeightScreen() {
                   style={[
                     styles.weekHeaderBanner,
                     {
-                      backgroundColor: isCurrentWeek ? "#059669" : (mode === "dark" ? colors.surface : "#1E293B"),
+                      backgroundColor: isCurrentWeek ? brandColors.primary : (mode === "dark" ? colors.surface : "#1E293B"),
                     },
                   ]}
                 >
@@ -985,7 +985,7 @@ export default function WorkerWeightScreen() {
 
                   <View style={[styles.metricRow, { borderBottomColor: colors.border }]}>
                     <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{tx("Remaining Chicks:", "Baqi Choozay:")}</Text>
-                    <Text style={[styles.metricValBold, { color: "#059669" }]}>{week.remainingChicks.toLocaleString()}</Text>
+                    <Text style={[styles.metricValBold, { color: brandColors.primary }]}>{week.remainingChicks.toLocaleString()}</Text>
                   </View>
 
                   <View style={[styles.metricRow, { borderBottomColor: colors.border }]}>
@@ -1044,10 +1044,10 @@ export default function WorkerWeightScreen() {
                       <Text style={{ fontSize: 10, fontWeight: "700", color: mode === "dark" ? "#FDE68A" : "#92400E" }}>
                         {tx("True FCR:", "Asal FCR:")}
                       </Text>
-                      <Text style={{ fontSize: 14, fontWeight: "800", color: mode === "dark" ? "#6EE7B7" : "#059669" }}>
+                      <Text style={{ fontSize: 14, fontWeight: "800", color: mode === "dark" ? brandColors.primaryBorder : brandColors.primary }}>
                         {week.trueFcr}
                       </Text>
-                      <Text style={{ fontSize: 9, color: mode === "dark" ? "#A7F3D0" : "#047857" }}>
+                      <Text style={{ fontSize: 9, color: mode === "dark" ? brandColors.primaryBorderLight : brandColors.primaryDark }}>
                         {tx("Feed ÷ Live weight", "Feed ÷ Zinda wazan")}
                       </Text>
                     </View>

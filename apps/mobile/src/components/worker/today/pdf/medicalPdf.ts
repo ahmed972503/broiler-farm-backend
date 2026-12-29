@@ -1,4 +1,5 @@
 import { DoctorContactItem, MedicalGuideItem } from "../types";
+import { brandColors } from "../../../../theme";
 
 export function exportMedicalPdfHtml(
   doctorsList: DoctorContactItem[],
@@ -12,7 +13,7 @@ export function exportMedicalPdfHtml(
         <td>${idx + 1}</td>
         <td><strong>${d.name}</strong></td>
         <td>${d.specialization}</td>
-        <td style="font-weight:bold; color:#059669;">${d.phone}</td>
+        <td style="font-weight:bold; color:${brandColors.primary};">${d.phone}</td>
         <td>${d.availableHours}</td>
       </tr>`
     )

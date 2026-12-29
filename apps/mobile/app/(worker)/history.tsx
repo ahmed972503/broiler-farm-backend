@@ -11,7 +11,7 @@ import {
   TextInput,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Card, Badge, Button, Input, showToast, FormModal, LoadingScreen } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL, invalidateApiCache } from "../../src/api/client";
@@ -523,18 +523,18 @@ export default function WorkerHistoryScreen() {
           style={[
             styles.statCard,
             {
-              backgroundColor: mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5",
-              borderColor: mode === "dark" ? "#059669" : "#10B981",
+              backgroundColor: mode === "dark" ? brandColors.primaryLightAlpha15 : brandColors.primaryBg,
+              borderColor: mode === "dark" ? brandColors.primary : brandColors.primaryLight,
             },
           ]}
         >
-          <Text style={{ fontSize: 11, fontWeight: "700", color: mode === "dark" ? "#34D399" : "#047857" }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: mode === "dark" ? brandColors.primarySoft : brandColors.primaryDark }}>
             {tx("TOTAL FEED IN", "KUL FEED AAMAD")}
           </Text>
-          <Text style={{ fontSize: 20, fontWeight: "800", color: mode === "dark" ? "#6EE7B7" : "#065F46" }}>
+          <Text style={{ fontSize: 20, fontWeight: "800", color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker }}>
             {totalBagsIn}
           </Text>
-          <Text style={{ fontSize: 10, color: mode === "dark" ? "#A7F3D0" : "#047857" }}>{tx("Incoming Bags", "Aamad Borian")}</Text>
+          <Text style={{ fontSize: 10, color: mode === "dark" ? brandColors.primaryBorderLight : brandColors.primaryDark }}>{tx("Incoming Bags", "Aamad Borian")}</Text>
         </View>
 
         <View

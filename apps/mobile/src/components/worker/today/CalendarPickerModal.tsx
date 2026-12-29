@@ -9,7 +9,7 @@ import {
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { getTodayISO, isoToFormattedDate } from "./helpers";
 import { modalStyles as styles } from "./modalStyles";
@@ -114,7 +114,7 @@ export function CalendarPickerModal({
       <View style={[styles.modalOverlay, { zIndex: 9999 }]}>
         <View style={[styles.modalContent, { maxWidth: 400, maxHeight: "94%", backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, zIndex: 10000 }]}>
           {/* Header */}
-          <View style={[styles.modalHeader, { backgroundColor: "#065F46", paddingVertical: 10, paddingHorizontal: 14 }]}>
+          <View style={[styles.modalHeader, { backgroundColor: brandColors.primaryDarker, paddingVertical: 10, paddingHorizontal: 14 }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Ionicons name="calendar" size={19} color="#FFFFFF" />
               <Text style={styles.modalTitle}>{tx("Select Date", "Tareekh Chunein")}</Text>
@@ -135,9 +135,9 @@ export function CalendarPickerModal({
             keyboardShouldPersistTaps="handled"
           >
             {/* Selected Date Preview Banner */}
-            <View style={[styles.calendarSelectedBanner, { backgroundColor: mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5", borderColor: "#10B981" }]}>
-              <Text style={[styles.calendarSelectedLabel, { color: mode === "dark" ? "#A7F3D0" : "#065F46" }]}>{tx("Selected Date:", "Muntakhab Shuda Tareekh:")}</Text>
-              <Text style={[styles.calendarSelectedValue, { color: mode === "dark" ? "#6EE7B7" : "#065F46" }]}>
+            <View style={[styles.calendarSelectedBanner, { backgroundColor: mode === "dark" ? brandColors.primaryLightAlpha15 : brandColors.primaryBg, borderColor: brandColors.primaryLight }]}>
+              <Text style={[styles.calendarSelectedLabel, { color: mode === "dark" ? brandColors.primaryBorderLight : brandColors.primaryDarker }]}>{tx("Selected Date:", "Muntakhab Shuda Tareekh:")}</Text>
+              <Text style={[styles.calendarSelectedValue, { color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker }]}>
                 {isoToFormattedDate(tempSelectedISO)}
               </Text>
             </View>

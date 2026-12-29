@@ -1,7 +1,43 @@
+/**
+ * Brand palette — single source of truth for the app theme color.
+ * Change the terracotta shades here and every screen that uses
+ * brandColors / colors.primary updates with it. Values that were
+ * previously hardcoded across worker screens, date picker, login and
+ * PDF templates now live here with identical values.
+ */
+export const brandColors = {
+  primary: "#059669",
+  primaryLight: "#10B981",
+  primaryDark: "#047857",
+  primaryDarker: "#065F46",
+  primarySoft: "#34D399",
+  primaryBorder: "#6EE7B7",
+  primaryBorderLight: "#A7F3D0",
+  primaryBg: "#ECFDF5",
+  primaryBgSoft: "#D1FAE5",
+  primaryBgFaint: "#F0FDF4",
+  primaryAlpha12: "rgba(5, 150, 105, 0.12)",
+  primaryAlpha15: "rgba(5, 150, 105, 0.15)",
+  primaryAlpha20: "rgba(5, 150, 105, 0.2)",
+  primaryLightAlpha15: "rgba(16, 185, 129, 0.15)",
+  primaryLightAlpha20: "rgba(16, 185, 129, 0.2)",
+  primaryLightAlpha30: "rgba(16, 185, 129, 0.3)",
+  primaryAlphaHex20: "#05966920",
+  primaryLightAlphaHex15: "#10B98115",
+  primaryLightAlphaHex40: "#10B98140",
+} as const;
+
 export interface ThemeColors {
   primary: string;
   primaryLight: string;
   primaryDark: string;
+  primaryDarker: string;
+  primarySoft: string;
+  primaryBorder: string;
+  primaryBorderLight: string;
+  primaryBg: string;
+  primaryBgSoft: string;
+  primaryBgFaint: string;
   secondary: string;
   background: string;
   card: string;
@@ -27,9 +63,16 @@ export interface ThemeColors {
 }
 
 export const lightColors: ThemeColors = {
-  primary: "#059669", // Emerald 600 - agricultural/growth feel
-  primaryLight: "#10B981",
-  primaryDark: "#047857",
+  primary: brandColors.primary, // Emerald 600 - agricultural/growth feel
+  primaryLight: brandColors.primaryLight,
+  primaryDark: brandColors.primaryDark,
+  primaryDarker: brandColors.primaryDarker,
+  primarySoft: brandColors.primarySoft,
+  primaryBorder: brandColors.primaryBorder,
+  primaryBorderLight: brandColors.primaryBorderLight,
+  primaryBg: brandColors.primaryBg,
+  primaryBgSoft: brandColors.primaryBgSoft,
+  primaryBgFaint: brandColors.primaryBgFaint,
   secondary: "#0284C7", // Sky blue
   background: "#F8FAFC", // Slate 50
   card: "#FFFFFF",
@@ -55,9 +98,16 @@ export const lightColors: ThemeColors = {
 };
 
 export const darkColors: ThemeColors = {
-  primary: "#10B981", // Emerald 500
-  primaryLight: "#34D399",
-  primaryDark: "#059669",
+  primary: brandColors.primaryLight, // Emerald 500
+  primaryLight: brandColors.primarySoft,
+  primaryDark: brandColors.primary,
+  primaryDarker: brandColors.primaryDarker,
+  primarySoft: brandColors.primarySoft,
+  primaryBorder: brandColors.primaryBorder,
+  primaryBorderLight: brandColors.primaryBorderLight,
+  primaryBg: brandColors.primaryBg,
+  primaryBgSoft: brandColors.primaryBgSoft,
+  primaryBgFaint: brandColors.primaryBgFaint,
   secondary: "#38BDF8",
   background: "#0B0F19", // Deep Midnight
   card: "#131C2E", // Navy Slate

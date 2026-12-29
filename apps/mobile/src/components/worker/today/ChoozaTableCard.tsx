@@ -7,7 +7,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { ChoozaTableCardProps, ChoozaEntry } from "./types";
@@ -224,7 +224,7 @@ export function ChoozaTableCard({
               <Text style={[styles.tfCell, { width: w[iMort24], color: "#B91C1C" }]}>{totalMort24hAll} {tx("Dead", "Mout")}</Text>
               <Text style={[styles.tfCell, { width: w[iCulls], color: colors.text }]}>-</Text>
               <Text style={[styles.tfCell, { width: w[iReason], color: colors.text }]}>-</Text>
-              <Text style={[styles.tfCell, { width: w[iSurvive], color: "#059669" }]}>{currentLiveBirds.toLocaleString()} {tx("Live", "Zinda")}</Text>
+              <Text style={[styles.tfCell, { width: w[iSurvive], color: brandColors.primary }]}>{currentLiveBirds.toLocaleString()} {tx("Live", "Zinda")}</Text>
               <Text style={[styles.tfCell, { width: w[iAct], color: colors.text }]}>-</Text>
             </View>
           </View>

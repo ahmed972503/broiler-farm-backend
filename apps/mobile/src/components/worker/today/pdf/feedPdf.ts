@@ -1,5 +1,6 @@
 import { FeedEntry } from "../types";
 import { WORKER_SHIFT_TIME_ENABLED } from "../../../../features/flags";
+import { brandColors } from "../../../../theme";
 
 export function exportFeedPdfHtml(
   feedLog: FeedEntry[],
@@ -19,11 +20,11 @@ export function exportFeedPdfHtml(
         <td style="font-weight:bold;">Day ${f.dayNumber}</td>
         ${showTime ? `<td>${f.timeRange}</td>` : ""}
         <td style="font-weight:bold;">${f.sfOpen}</td>
-        <td style="color:#059669; font-weight:bold;">${f.receivedBags > 0 ? `+${f.receivedBags} Bags` : "-"}</td>
+        <td style="color:${brandColors.primary}; font-weight:bold;">${f.receivedBags > 0 ? `+${f.receivedBags} Bags` : "-"}</td>
         <td style="color:#2563eb;">${f.feedDay}</td>
         <td style="color:#2563eb;">${f.feedNight}</td>
         <td style="color:#dc2626; font-weight:bold;">${f.usedBags}</td>
-        <td style="color:#059669; font-weight:bold;">${f.remainingBags} Bags</td>
+        <td style="color:${brandColors.primary}; font-weight:bold;">${f.remainingBags} Bags</td>
         <td style="font-size:10px; color:#475569;">${f.remarks || f.receivedBrand || "-"}</td>
       </tr>`
     )
@@ -39,12 +40,12 @@ export function exportFeedPdfHtml(
         <style>
           @page { size: landscape; margin: 10mm; }
           body { font-family: 'Segoe UI', Arial, sans-serif; margin: 15px; color: #0f172a; font-size: 11px; }
-          .header-box { text-align: center; border-bottom: 3px double #065f46; padding-bottom: 8px; margin-bottom: 12px; }
-          .farm-title { font-size: 20px; font-weight: 900; color: #065f46; margin: 0; text-transform: uppercase; letter-spacing: 1px; }
+          .header-box { text-align: center; border-bottom: 3px double ${brandColors.primaryDarker}; padding-bottom: 8px; margin-bottom: 12px; }
+          .farm-title { font-size: 20px; font-weight: 900; color: ${brandColors.primaryDarker}; margin: 0; text-transform: uppercase; letter-spacing: 1px; }
           .subtitle { font-size: 13px; font-weight: 700; color: #334155; margin-top: 4px; }
           .meta-line { font-size: 11px; color: #64748b; margin-top: 4px; }
           table.flock-table { width: 100%; border-collapse: collapse; text-align: center; font-size: 10.5px; }
-          table.flock-table th { background-color: #065f46; color: #ffffff; padding: 7px 4px; border: 1px solid #047857; font-weight: 800; font-size: 10px; }
+          table.flock-table th { background-color: ${brandColors.primaryDarker}; color: #ffffff; padding: 7px 4px; border: 1px solid ${brandColors.primaryDark}; font-weight: 800; font-size: 10px; }
           table.flock-table td { padding: 6px 4px; border: 1px solid #cbd5e1; }
           table.flock-table tfoot td { background-color: #e2e8f0; font-weight: 800; padding: 7px 4px; border: 1px solid #94a3b8; }
           .signatures { margin-top: 30px; display: flex; justify-content: space-between; }
@@ -86,11 +87,11 @@ export function exportFeedPdfHtml(
             <tr>
               <td colspan="${totalsColspan}" style="text-align:right;">TOTALS (KUL HISAB):</td>
               <td>-</td>
-              <td style="color:#059669;">${feedLog.reduce((acc, f) => acc + f.receivedBags, 0)} Bags In</td>
+              <td style="color:${brandColors.primary};">${feedLog.reduce((acc, f) => acc + f.receivedBags, 0)} Bags In</td>
               <td style="color:#2563eb;">${totalFeedDayAll} Bags</td>
               <td style="color:#2563eb;">${totalFeedNightAll} Bags</td>
               <td style="color:#dc2626;">${totalFeed24hAll} Bags</td>
-              <td style="color:#059669;">${currentFeedStock} Bags</td>
+              <td style="color:${brandColors.primary};">${currentFeedStock} Bags</td>
               <td>-</td>
             </tr>
           </tfoot>

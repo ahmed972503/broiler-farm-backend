@@ -12,7 +12,7 @@ import {
   Image,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import { Button, Input, Card, showToast } from "../../src/components/ui";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import {
@@ -727,16 +727,16 @@ export default function LoginScreen() {
                   padding: 10,
                   borderRadius: 8,
                   backgroundColor: testResult.success
-                    ? "#ECFDF5"
+                    ? brandColors.primaryBg
                     : colors.dangerBg,
-                  borderColor: testResult.success ? "#10B981" : colors.danger,
+                  borderColor: testResult.success ? brandColors.primaryLight : colors.danger,
                   borderWidth: 1,
                   marginBottom: 14,
                 }}
               >
                 <Text
                   style={{
-                    color: testResult.success ? "#065F46" : colors.danger,
+                    color: testResult.success ? brandColors.primaryDarker : colors.danger,
                     fontSize: typography.sizes.xs,
                     fontWeight: "600",
                   }}
@@ -804,7 +804,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   langSegmentActive: {
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
     borderRadius: 14,
     overflow: "hidden",
   },
@@ -834,7 +834,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
-    shadowColor: "#059669",
+    shadowColor: brandColors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,

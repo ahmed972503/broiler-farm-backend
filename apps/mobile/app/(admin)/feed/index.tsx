@@ -9,7 +9,7 @@ import {
   Alert,
   useWindowDimensions,
 } from "react-native";
-import { useTheme } from "../../../src/theme";
+import { useTheme, brandColors } from "../../../src/theme";
 import {
   Card,
   Badge,
@@ -759,13 +759,13 @@ export default function FeedManagementScreen() {
               backgroundColor:
                 currentAvailableForIssue >= (parseFloat(issueBags) || 0) &&
                   currentAvailableForIssue > 0
-                  ? "#10B98115"
+                  ? brandColors.primaryLightAlphaHex15
                   : "#EF444415",
               borderWidth: 1,
               borderColor:
                 currentAvailableForIssue >= (parseFloat(issueBags) || 0) &&
                   currentAvailableForIssue > 0
-                  ? "#10B98140"
+                  ? brandColors.primaryLightAlphaHex40
                   : "#EF444440",
               marginBottom: 12,
             }}
@@ -781,7 +781,7 @@ export default function FeedManagementScreen() {
               color={
                 currentAvailableForIssue >= (parseFloat(issueBags) || 0) &&
                   currentAvailableForIssue > 0
-                  ? "#10B981"
+                  ? brandColors.primaryLight
                   : colors.danger
               }
             />

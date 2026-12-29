@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { MedicalGuideItem } from "./types";
 import { FormField } from "./FormField";
@@ -60,7 +60,7 @@ export function EditMedicineModal({
     >
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { maxWidth: 500, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
-          <View style={[styles.modalHeader, { backgroundColor: "#065F46" }]}>
+          <View style={[styles.modalHeader, { backgroundColor: brandColors.primaryDarker }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <MaterialCommunityIcons name="pill" size={20} color="#FFFFFF" />
               <Text style={styles.modalTitle}>{tx("Edit Medicine Guide", "Dawaai Guide Edit Karein")}</Text>
@@ -83,7 +83,7 @@ export function EditMedicineModal({
               value={solution}
               onChangeText={onChangeSolution}
               placeholder="e.g. Ventilin + Mucolator"
-              textColor="#059669"
+              textColor={brandColors.primary}
             />
 
             <FormField

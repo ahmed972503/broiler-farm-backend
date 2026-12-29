@@ -10,7 +10,7 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { useTheme } from "../../../src/theme";
+import { useTheme, brandColors } from "../../../src/theme";
 import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, DatePickerField, addDaysToISO, getTodayISO } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
 import { EXPENSE_CATEGORIES, sumExpenses, filterActiveFlocks } from "@broiler/shared";
@@ -564,8 +564,8 @@ export default function ExpensesScreen() {
             style={[
               styles.monthPill,
               {
-                backgroundColor: selectedBatchId === "all" ? "#059669" : colors.surface,
-                borderColor: selectedBatchId === "all" ? "#059669" : colors.border,
+                backgroundColor: selectedBatchId === "all" ? brandColors.primary : colors.surface,
+                borderColor: selectedBatchId === "all" ? brandColors.primary : colors.border,
               },
             ]}
           >
@@ -590,8 +590,8 @@ export default function ExpensesScreen() {
                 style={[
                   styles.monthPill,
                   {
-                    backgroundColor: active ? "#059669" : colors.surface,
-                    borderColor: active ? "#059669" : colors.border,
+                    backgroundColor: active ? brandColors.primary : colors.surface,
+                    borderColor: active ? brandColors.primary : colors.border,
                   },
                 ]}
               >
@@ -673,7 +673,7 @@ export default function ExpensesScreen() {
                   style={{
                     fontSize: 10,
                     fontWeight: "700",
-                    color: isSel ? "#D1FAE5" : colors.primary,
+                    color: isSel ? brandColors.primaryBgSoft : colors.primary,
                     marginLeft: 4,
                   }}
                 >
