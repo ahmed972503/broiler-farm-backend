@@ -21,6 +21,7 @@ export default function BatchesListScreen() {
   const [loading, setLoading] = useState(!cachedBatches);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<"all" | "active" | "closed">("all");
+  const [visibleCount, setVisibleCount] = useState(20);
 
   const loadBatches = async () => {
     try {
@@ -114,7 +115,10 @@ export default function BatchesListScreen() {
         {(["all", "active", "closed"] as const).map((tab) => (
           <TouchableOpacity
             key={tab}
-            onPress={() => setFilter(tab)}
+            onPress={() => {
+              setFilter(tab);
+              setVisibleCount(20);
+            }}
             style={[
               styles.filterTab,
               {
@@ -138,8 +142,8 @@ export default function BatchesListScreen() {
         ))}
       </ScrollView>
 
-      {/* Batches List */}
-      {filtered.map((b) => (
+      {/* Batches List (paginated 20 at a time) */}
+      {filtered.slice(0, visibleCount).map((b) => (
         <Card key={b._id} elevated style={{ marginVertical: 6 }}>
           <View
             style={{
@@ -238,6 +242,23 @@ export default function BatchesListScreen() {
           />
         </Card>
       ))}
+
+      {filtered.length > 0 ? (
+        <View style={{ alignItems: "center", marginTop: 12, gap: 8 }}>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+            Showing {Math.min(visibleCount, filtered.length)} of{" "}
+            {filtered.length}
+          </Text>
+          {visibleCount < filtered.length ? (
+            <Button
+              title="Load more"
+              variant="outline"
+              size="sm"
+              onPress={() => setVisibleCount((c) => c + 20)}
+            />
+          ) : null}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
