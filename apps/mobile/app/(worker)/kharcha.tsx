@@ -356,7 +356,6 @@ export default function WorkerKharchaScreen() {
           value={amount}
           onChangeText={setAmount}
           keyboardType="numeric"
-          placeholder="500"
         />
         <Button
           title={

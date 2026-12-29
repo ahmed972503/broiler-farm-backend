@@ -789,7 +789,6 @@ export default function WorkerWeightScreen() {
             <View style={{ flex: 1 }}>
               <Input
                 label={tx("Age in Days", "Umar (Dino Mein)")}
-                placeholder="1"
                 value={ageInDays}
                 onChangeText={setAgeInDays}
                 keyboardType="numeric"
@@ -798,7 +797,6 @@ export default function WorkerWeightScreen() {
             <View style={{ flex: 1 }}>
               <Input
                 label={tx("Sample Size (Birds)", "Sample Choozay")}
-                placeholder="50"
                 value={sampleSize}
                 onChangeText={setSampleSize}
                 keyboardType="numeric"

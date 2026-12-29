@@ -374,7 +374,6 @@ export default function BlankKharchaSheetScreen() {
           value={amount}
           onChangeText={setAmount}
           keyboardType="numeric"
-          placeholder="8000"
         />
         <Button
           title={

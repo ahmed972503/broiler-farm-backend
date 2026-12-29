@@ -100,7 +100,6 @@ export function ChoozaFormCard({
                 label={tx("FLOCK DAY", "CHOOZAY KA DIN")}
                 value={day}
                 onChangeText={onChangeDay}
-                placeholder="29"
                 keyboardType="number-pad"
                 containerStyle={{ marginBottom: 0 }}
               />
@@ -143,7 +142,6 @@ export function ChoozaFormCard({
                 label={tx("STARTING LIVE BIRDS", "SHURU ZINDA CHOOZA")}
                 value={startingBirds}
                 onChangeText={onChangeStartingBirds}
-                placeholder={lastSurvivingBirds !== undefined ? `${lastSurvivingBirds}` : "0"}
                 keyboardType="number-pad"
                 containerStyle={{ marginBottom: 0 }}
               />
@@ -153,7 +151,6 @@ export function ChoozaFormCard({
                 label={tx("CULLS / DISCARDS", "KAAT / DISCARDS")}
                 value={culls}
                 onChangeText={onChangeCulls}
-                placeholder="0"
                 keyboardType="number-pad"
                 containerStyle={{ marginBottom: 0 }}
               />
@@ -167,7 +164,6 @@ export function ChoozaFormCard({
                 label={tx("DAY MORTALITY", "DIN KI MOUT")}
                 value={mortDay}
                 onChangeText={onChangeMortDay}
-                placeholder="0"
                 keyboardType="number-pad"
                 textColor="#DC2626"
                 containerStyle={{ marginBottom: 0 }}
@@ -178,7 +174,6 @@ export function ChoozaFormCard({
                 label={tx("NIGHT MORTALITY", "RAAT KI MOUT")}
                 value={mortNight}
                 onChangeText={onChangeMortNight}
-                placeholder="0"
                 keyboardType="number-pad"
                 textColor="#DC2626"
                 containerStyle={{ marginBottom: 0 }}

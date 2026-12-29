@@ -78,7 +78,6 @@ export function EditDoctorModal({
               label={tx("Phone Number", "Phone Number")}
               value={phone}
               onChangeText={onChangePhone}
-              placeholder="0300-5551234"
               keyboardType="phone-pad"
             />
 
@@ -93,7 +92,6 @@ export function EditDoctorModal({
               label={tx("Available Hours / Clinic", "Auqaat-e-Kaar")}
               value={availableHours}
               onChangeText={onChangeAvailableHours}
-              placeholder="09:00 AM - 08:00 PM"
             />
 
             <View style={styles.modalActionRow}>

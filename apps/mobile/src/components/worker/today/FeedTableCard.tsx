@@ -76,12 +76,13 @@ export function FeedTableCard({
               </Text>
             </View>
           </View>
+          {/* Subtitle removed (owner 2026-12-29): "Same flock data as Admin (Day 1 upward). One entry per flock day." EN/UR preserved commented.
           <Text style={[styles.tableSub, { color: colors.textSecondary }]}>
             {tx(
               "Same flock data as Admin (Day 1 upward). One entry per flock day.",
               "Wahi flock data jo Admin dekhta hai (Din 1 se upar). Har flock din pe ek entry.",
             )}
-          </Text>
+          </Text> */}
         </View>
 
         <TouchableOpacity

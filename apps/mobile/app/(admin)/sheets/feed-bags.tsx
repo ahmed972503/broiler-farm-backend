@@ -337,14 +337,12 @@ export default function FeedBagsSheetsScreen() {
               value={bags}
               onChangeText={setBags}
               keyboardType="numeric"
-              placeholder="1500"
             />
             <Input
               label={tx("Rate per bag (Rs)", "Rate / bag (Rs)")}
               value={rate}
               onChangeText={setRate}
               keyboardType="numeric"
-              placeholder="4500"
             />
             {previewAmount != null ? (
               <View
@@ -541,7 +539,6 @@ export default function FeedBagsSheetsScreen() {
               value={outBags}
               onChangeText={setOutBags}
               keyboardType="numeric"
-              placeholder="100"
             />
             <Input
               label={tx("Remarks", "Remarks")}

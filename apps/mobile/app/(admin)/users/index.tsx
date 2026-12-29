@@ -474,7 +474,6 @@ export default function UsersManagementScreen() {
       >
           <Input
             label="Username"
-            placeholder="e.g. worker5"
             value={username}
             onChangeText={setUsername}
             autoCapitalize="none"
@@ -487,7 +486,6 @@ export default function UsersManagementScreen() {
           />
           <Input
             label="Phone Number"
-            placeholder="0300-1234567"
             value={phone}
             onChangeText={setPhone}
           />
@@ -872,7 +870,6 @@ export default function UsersManagementScreen() {
 
               <Input
                 label={tx("Username", "Username")}
-                placeholder="e.g. worker1"
                 value={editUsername}
                 onChangeText={setEditUsername}
                 autoCapitalize="none"
@@ -885,7 +882,6 @@ export default function UsersManagementScreen() {
               />
               <Input
                 label={tx("Phone Number", "Phone Number")}
-                placeholder="0300-1234567"
                 value={editPhone}
                 onChangeText={setEditPhone}
               />

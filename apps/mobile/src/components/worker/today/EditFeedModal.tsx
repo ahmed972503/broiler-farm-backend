@@ -121,7 +121,6 @@ export function EditFeedModal({
                   label={tx("FLOCK DAY", "CHOOZAY KA DIN")}
                   value={day}
                   onChangeText={onChangeDay}
-                  placeholder="28"
                   keyboardType="number-pad"
                   containerStyle={{ marginBottom: 0 }}
                 />
@@ -133,7 +132,6 @@ export function EditFeedModal({
               value={sfOpen}
               onChangeText={onChangeSfOpen}
               editable={false}
-              placeholder="0"
               keyboardType="number-pad"
             />
 
@@ -143,7 +141,6 @@ export function EditFeedModal({
                   label={tx("Day Feed (Bags)", "Din Ki Feed (Borian)")}
                   value={dayUsed}
                   onChangeText={onChangeDayUsed}
-                  placeholder="0"
                   keyboardType="number-pad"
                 />
               </View>
@@ -152,7 +149,6 @@ export function EditFeedModal({
                   label={tx("Night Feed (Bags)", "Raat Ki Feed (Borian)")}
                   value={nightUsed}
                   onChangeText={onChangeNightUsed}
-                  placeholder="0"
                   keyboardType="number-pad"
                 />
               </View>
@@ -164,7 +160,6 @@ export function EditFeedModal({
                   label={tx("Stock IN Bags (+)", "Feed Aayi (+ Borian)")}
                   value={receivedBags}
                   onChangeText={onChangeReceivedBags}
-                  placeholder="0"
                   keyboardType="number-pad"
                 />
               </View>

@@ -112,7 +112,6 @@ export function EditChoozaModal({
                   label={tx("FLOCK DAY", "CHOOZAY KA DIN")}
                   value={day}
                   onChangeText={onChangeDay}
-                  placeholder="28"
                   keyboardType="number-pad"
                   containerStyle={{ marginBottom: 0 }}
                 />
@@ -125,7 +124,6 @@ export function EditChoozaModal({
                   label={tx("Starting Birds", "Shuru Chooza")}
                   value={placed}
                   onChangeText={onChangePlaced}
-                  placeholder="0"
                   keyboardType="number-pad"
                 />
               </View>
@@ -134,7 +132,6 @@ export function EditChoozaModal({
                   label={tx("Culls", "Kaat")}
                   value={culls}
                   onChangeText={onChangeCulls}
-                  placeholder="0"
                   keyboardType="number-pad"
                 />
               </View>
@@ -146,7 +143,6 @@ export function EditChoozaModal({
                   label={tx("Day Mortality", "Din Ki Maut")}
                   value={mortDay}
                   onChangeText={onChangeMortDay}
-                  placeholder="0"
                   keyboardType="number-pad"
                 />
               </View>
@@ -155,7 +151,6 @@ export function EditChoozaModal({
                   label={tx("Night Mortality", "Raat Ki Maut")}
                   value={mortNight}
                   onChangeText={onChangeMortNight}
-                  placeholder="0"
                   keyboardType="number-pad"
                 />
               </View>

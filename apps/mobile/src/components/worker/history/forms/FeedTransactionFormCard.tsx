@@ -158,7 +158,6 @@ export default function FeedTransactionFormCard({
 
       <Input
         label={tx("Bags Count", "Borian")}
-        placeholder="e.g. 100"
         value={bagCount}
         onChangeText={setBagCount}
         keyboardType="numeric"
@@ -171,7 +170,6 @@ export default function FeedTransactionFormCard({
             ? tx("Vehicle Number / Note", "Gari Number / Bilty / Note")
             : tx("Transfer Remarks / Reason", "Wajah / Transfer Remarks")
         }
-        placeholder={tx("e.g. Vehicle # GL-4821", "e.g. Gari # GL-4821")}
         value={transRemarks}
         onChangeText={setTransRemarks}
       />

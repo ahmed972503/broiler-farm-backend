@@ -808,7 +808,6 @@ export default function StaffManagementScreen() {
               value={monthlySalary}
               onChangeText={setMonthlySalary}
               keyboardType="decimal-pad"
-              placeholder={tx("e.g. 30000", "masalan 30000")}
               returnKeyType="next"
               blurOnSubmit
             />

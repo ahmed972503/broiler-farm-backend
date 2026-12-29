@@ -443,7 +443,8 @@ export default function WorkerVaccinationsScreen() {
     >
       {/* 1. Clean Simple Header */}
       <View style={styles.cleanHeader}>
-        <View style={{ flex: 1 }}>
+        <View style={styles.headerTopRow}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <MaterialCommunityIcons
               name="pill"
@@ -468,14 +469,6 @@ export default function WorkerVaccinationsScreen() {
           </Text>
         </View>
 
-        {offline && !loading && (
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginTop: 4 }}>
-            {tx(
-              "Offline — server data did not arrive; list below may be incomplete.",
-              "Offline — server se data nahi aya, neeche wali list adhoori ho sakti hai.",
-            )}
-          </Text>
-        )}
         {/* Day Navigator */}
         <View style={[styles.dayPickerPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <TouchableOpacity
@@ -492,6 +485,15 @@ export default function WorkerVaccinationsScreen() {
             <Ionicons name="chevron-forward" size={16} color={colors.text} />
           </TouchableOpacity>
         </View>
+        </View>
+        {offline && !loading && (
+          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginTop: 6 }}>
+            {tx(
+              "Offline — server data did not arrive; list below may be incomplete.",
+              "Offline — server se data nahi aya, neeche wali list adhoori ho sakti hai.",
+            )}
+          </Text>
+        )}
       </View>
 
       {/* 2. Compact, Super-Easy Entry Box (POP-UP) */}
@@ -863,14 +865,19 @@ const styles = StyleSheet.create({
     paddingBottom: 90,
   },
   cleanHeader: {
+    flexDirection: "column",
+    marginBottom: 12,
+  },
+  headerTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
   },
   dayPickerPill: {
     flexDirection: "row",
     alignItems: "center",
+    flexShrink: 0,
+    marginLeft: 8,
     borderRadius: 20,
     borderWidth: 1,
     paddingHorizontal: 6,

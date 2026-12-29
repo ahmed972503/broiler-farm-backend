@@ -712,7 +712,6 @@ export default function SalesScreen() {
         />
         <Input
           label={tx("Buyer Phone", "Buyer phone")}
-          placeholder="0300-1234567"
           value={newBuyerPhone}
           onChangeText={setNewBuyerPhone}
           keyboardType="phone-pad"
@@ -920,7 +919,6 @@ export default function SalesScreen() {
           <Input
             testID="buyer-phone-input"
             label="Buyer Phone"
-            placeholder="0300-1234567"
             value={buyerPhone}
             onChangeText={setBuyerPhone}
             keyboardType="phone-pad"
@@ -995,7 +993,6 @@ export default function SalesScreen() {
               <Input
                 testID="override-count-input"
                 label="Verified Bird Count"
-                placeholder={liftingCalc.calculatedBirds.toString()}
                 value={overrideBirdCount}
                 onChangeText={setOverrideBirdCount}
                 keyboardType="numeric"
@@ -1054,7 +1051,6 @@ export default function SalesScreen() {
           <Input
             testID="vehicle-no-input"
             label={tx("Vehicle Number", "Gaari Ka Number")}
-            placeholder="e.g. LES-1234"
             value={vehicleNo}
             onChangeText={setVehicleNo}
           />
@@ -1107,7 +1103,6 @@ export default function SalesScreen() {
 
           <Input
             label="Payment Amount (PKR)"
-            placeholder="e.g. 500000"
             value={payAmount}
             onChangeText={setPayAmount}
             keyboardType="decimal-pad"

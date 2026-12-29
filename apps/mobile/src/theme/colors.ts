@@ -1,30 +1,30 @@
 /**
  * Brand palette — single source of truth for the app theme color.
- * Change the terracotta shades here and every screen that uses
+ * Change the emerald green shades here and every screen that uses
  * brandColors / colors.primary updates with it. Values that were
  * previously hardcoded across worker screens, date picker, login and
  * PDF templates now live here with identical values.
  */
 export const brandColors = {
-  primary: "#C2410C",
-  primaryLight: "#EA580C",
-  primaryDark: "#9A3412",
-  primaryDarker: "#7C2D12",
-  primarySoft: "#FB923C",
-  primaryBorder: "#FDBA74",
-  primaryBorderLight: "#FED7AA",
-  primaryBg: "#FFF7ED",
-  primaryBgSoft: "#FFEDD5",
-  primaryBgFaint: "#FFFBF5",
-  primaryAlpha12: "rgba(194, 65, 12, 0.12)",
-  primaryAlpha15: "rgba(194, 65, 12, 0.15)",
-  primaryAlpha20: "rgba(194, 65, 12, 0.2)",
-  primaryLightAlpha15: "rgba(234, 88, 12, 0.15)",
-  primaryLightAlpha20: "rgba(234, 88, 12, 0.2)",
-  primaryLightAlpha30: "rgba(234, 88, 12, 0.3)",
-  primaryAlphaHex20: "#C2410C20",
-  primaryLightAlphaHex15: "#EA580C15",
-  primaryLightAlphaHex40: "#EA580C40",
+  primary: "#059669",
+  primaryLight: "#10B981",
+  primaryDark: "#047857",
+  primaryDarker: "#065F46",
+  primarySoft: "#34D399",
+  primaryBorder: "#6EE7B7",
+  primaryBorderLight: "#A7F3D0",
+  primaryBg: "#ECFDF5",
+  primaryBgSoft: "#D1FAE5",
+  primaryBgFaint: "#F0FDF4",
+  primaryAlpha12: "rgba(5, 150, 105, 0.12)",
+  primaryAlpha15: "rgba(5, 150, 105, 0.15)",
+  primaryAlpha20: "rgba(5, 150, 105, 0.2)",
+  primaryLightAlpha15: "rgba(16, 185, 129, 0.15)",
+  primaryLightAlpha20: "rgba(16, 185, 129, 0.2)",
+  primaryLightAlpha30: "rgba(16, 185, 129, 0.3)",
+  primaryAlphaHex20: "#05966920",
+  primaryLightAlphaHex15: "#10B98115",
+  primaryLightAlphaHex40: "#10B98140",
 } as const;
 
 export interface ThemeColors {
@@ -64,7 +64,7 @@ export interface ThemeColors {
 }
 
 export const lightColors: ThemeColors = {
-  primary: brandColors.primary, // Terracotta burnt orange - white text contrast 5.18:1
+  primary: brandColors.primary, // Emerald 600 - agricultural/growth feel
   primaryLight: brandColors.primaryLight,
   primaryDark: brandColors.primaryDark,
   primaryDarker: brandColors.primaryDarker,
@@ -100,16 +100,16 @@ export const lightColors: ThemeColors = {
 };
 
 export const darkColors: ThemeColors = {
-  primary: brandColors.primaryLight, // Terracotta light - readable on dark background
+  primary: brandColors.primaryLight, // Emerald 500
   primaryLight: brandColors.primarySoft,
   primaryDark: brandColors.primary,
   primaryDarker: brandColors.primaryDarker,
   primarySoft: brandColors.primarySoft,
   primaryBorder: brandColors.primaryBorder,
   primaryBorderLight: brandColors.primaryBorderLight,
-  primaryBg: "#431407",
-  primaryBgSoft: "#7C2D12",
-  primaryBgFaint: "#2A1508",
+  primaryBg: brandColors.primaryBg,
+  primaryBgSoft: brandColors.primaryBgSoft,
+  primaryBgFaint: brandColors.primaryBgFaint,
   secondary: "#38BDF8",
   background: "#0B0F19", // Deep Midnight
   card: "#131C2E", // Navy Slate

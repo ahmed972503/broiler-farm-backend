@@ -648,7 +648,6 @@ export default function FeedManagementScreen() {
                 value={purchaseBags}
                 onChangeText={setPurchaseBags}
                 keyboardType="numeric"
-                placeholder="100"
               />
             </View>
             <View style={{ flex: 1 }}>
@@ -657,7 +656,6 @@ export default function FeedManagementScreen() {
                 value={ratePerBag}
                 onChangeText={setRatePerBag}
                 keyboardType="decimal-pad"
-                placeholder="4200"
               />
             </View>
           </View>
@@ -667,7 +665,6 @@ export default function FeedManagementScreen() {
             value={amountPaid}
             onChangeText={setAmountPaid}
             keyboardType="decimal-pad"
-            placeholder="420000"
           />
 
           <View
@@ -809,7 +806,6 @@ export default function FeedManagementScreen() {
             value={issueBags}
             onChangeText={setIssueBags}
             keyboardType="decimal-pad"
-            placeholder="10"
           />
 
           <Button
@@ -856,9 +852,6 @@ export default function FeedManagementScreen() {
               value={paymentAmount}
               onChangeText={setPaymentAmount}
               keyboardType="decimal-pad"
-              placeholder={String(
-                summarizeFeedPurchase(paymentPurchase).balanceAmount,
-              )}
               helperText={tx(
                 `Maximum Rs. ${summarizeFeedPurchase(paymentPurchase).balanceAmount.toLocaleString()} (remaining balance)`,
                 `Zyada se zyada Rs. ${summarizeFeedPurchase(paymentPurchase).balanceAmount.toLocaleString()} (baqi balance)`,
@@ -868,7 +861,6 @@ export default function FeedManagementScreen() {
               label={tx("Payment Date (YYYY-MM-DD)", "Payment Tareekh (YYYY-MM-DD)")}
               value={paymentDate}
               onChangeText={setPaymentDate}
-              placeholder="2026-12-26"
             />
 
             <Text

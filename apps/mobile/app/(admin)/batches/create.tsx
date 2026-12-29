@@ -303,7 +303,6 @@ export default function CreateBatchScreen() {
               value={chicksPlaced}
               onChangeText={setChicksPlaced}
               keyboardType="numeric"
-              placeholder="e.g. 5000"
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -312,7 +311,6 @@ export default function CreateBatchScreen() {
               value={chickRate}
               onChangeText={setChickRate}
               keyboardType="decimal-pad"
-              placeholder="e.g. 115"
             />
           </View>
         </View>
@@ -521,7 +519,6 @@ export default function CreateBatchScreen() {
 
           {isCustomBreed ? (
             <Input
-              placeholder="e.g. Cobb 500, Ross 308, Hubbard"
               value={breed}
               onChangeText={setBreed}
             />
