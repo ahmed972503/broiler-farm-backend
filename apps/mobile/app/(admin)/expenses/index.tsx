@@ -500,6 +500,7 @@ export default function ExpensesScreen() {
             onChangeText={setDescription}
           />
 
+          {/* COMMENTED OUT (owner request 2026-12-29): Paid To / Vendor + Payment Method hidden from Record Farm Expense form, nothing deleted. State kept: save sends paidTo "" and paymentMethod "cash" defaults.
           <View style={{ flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Input
@@ -541,6 +542,7 @@ export default function ExpensesScreen() {
               </View>
             </View>
           </View>
+          */}
 
           <View style={{ marginTop: 10 }}>
             <Button
@@ -856,11 +858,13 @@ export default function ExpensesScreen() {
                 onChangeText={setEditDescription}
               />
 
+              {/* COMMENTED OUT (owner request 2026-12-29): Paid To / Vendor hidden in Edit Expense form, nothing deleted. Existing paidTo/paymentMethod values are preserved on save via edit state.
               <Input
                 label={tx("Paid To / Vendor", "Kis Ko Ada Kiye")}
                 value={editPaidTo}
                 onChangeText={setEditPaidTo}
               />
+              */}
 
               <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
                 <TouchableOpacity
