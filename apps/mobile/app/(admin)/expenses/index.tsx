@@ -38,9 +38,9 @@ export default function ExpensesScreen() {
   const [batches, setBatches] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Hide / Unhide System State
-  const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
-  const [hideAmounts, setHideAmounts] = useState<boolean>(false);
+  // Hide / Unhide feature commented out (owner request 2026-12-29, restore when he says):
+  // const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
+  // const [hideAmounts, setHideAmounts] = useState<boolean>(false);
 
   // Create Form state
   const [showForm, setShowForm] = useState(false);
@@ -163,6 +163,7 @@ export default function ExpensesScreen() {
     return Object.values(groups).sort((a, b) => b.key.localeCompare(a.key));
   }, [filteredExpenses, isUrdu]);
 
+  /* Hide / Unhide helpers commented out (owner request 2026-12-29):
   // Hide / Unhide Month Helpers
   const toggleMonthCollapse = (monthKey: string) => {
     setCollapsedMonths((prev) => ({
@@ -187,6 +188,8 @@ export default function ExpensesScreen() {
       setCollapsedMonths(all);
     }
   };
+
+  */
 
   // CREATE EXPENSE (POST)
   const handleCreateExpense = async () => {
@@ -910,6 +913,7 @@ export default function ExpensesScreen() {
               </Text>
             </View>
 
+            {/* Hide Rs. / Hide All buttons commented out (owner request 2026-12-29):
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <TouchableOpacity
                 onPress={() => setHideAmounts(!hideAmounts)}
@@ -965,16 +969,17 @@ export default function ExpensesScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
+            */}
           </View>
 
           {groupedByMonth.map((group) => {
-            const isCollapsed = !!collapsedMonths[group.key];
+            const isCollapsed = false; // hide/unhide commented out: !!collapsedMonths[group.key]
             return (
               <View key={group.key} style={{ marginBottom: 14 }}>
                 {/* Month Section Header (Interactive Hide / Unhide) */}
                 <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => toggleMonthCollapse(group.key)}
+                  activeOpacity={1}
+                  // onPress={() => toggleMonthCollapse(group.key)} // hide/unhide commented out
                   style={[
                     styles.monthSectionHeader,
                     {
@@ -992,6 +997,7 @@ export default function ExpensesScreen() {
                     <Text style={{ fontSize: 13, fontWeight: "800", color: colors.text }}>
                       {group.monthLabel}
                     </Text>
+                    {/* Hidden badge commented out (hide/unhide off):
                     {isCollapsed && (
                       <View
                         style={{
@@ -1010,14 +1016,16 @@ export default function ExpensesScreen() {
                         </Text>
                       </View>
                     )}
+                    */}
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <Text style={{ fontSize: 11, color: colors.textMuted }}>
                       {group.items.length} {tx("entries", "records")}
                     </Text>
                     <Text style={{ fontSize: 13, fontWeight: "800", color: colors.danger }}>
-                      {hideAmounts ? "-Rs. ••••" : `-Rs. ${group.total.toLocaleString()}`}
+                      {`-Rs. ${group.total.toLocaleString()}` /* hideAmounts masked amount commented out */}
                     </Text>
+                    {/* Eye/chevron toggle commented out (hide/unhide off):
                     <View
                       style={{
                         flexDirection: "row",
@@ -1042,6 +1050,7 @@ export default function ExpensesScreen() {
                         color={isCollapsed ? colors.textMuted : colors.primary}
                       />
                     </View>
+                    */}
                   </View>
                 </TouchableOpacity>
 
@@ -1098,7 +1107,7 @@ export default function ExpensesScreen() {
                               <Text
                                 style={{ color: colors.danger, fontSize: 16, fontWeight: "800" }}
                               >
-                                {hideAmounts ? "-Rs. ••••" : `-Rs. ${Number(exp.amount || 0).toLocaleString()}`}
+                                {`-Rs. ${Number(exp.amount || 0).toLocaleString()}` /* hideAmounts masked amount commented out */}
                               </Text>
 
                               {/* Action buttons: Edit & Delete */}
