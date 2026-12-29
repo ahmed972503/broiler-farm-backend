@@ -176,6 +176,7 @@ export function buildLabourHistory(
       // Compat alias; same value as `advance`.
       advances: wage.advance,
       netPayable: wage.netPayable,
+      totalOwed: wage.totalOwed,
       previousUnpaid: wage.previousUnpaid,
       paid: wage.paid,
       balanceDue: wage.balanceDue,

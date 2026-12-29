@@ -539,6 +539,7 @@ export class StaffController {
             previousUnpaid: wage.previousUnpaid,
             advance: wage.advance,
             netPayable: wage.netPayable,
+            totalOwed: wage.totalOwed,
             paid: wage.paid,
             balanceDue: wage.balanceDue,
             carryNext: wage.carryNext,

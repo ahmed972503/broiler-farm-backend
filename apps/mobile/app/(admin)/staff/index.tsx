@@ -50,6 +50,14 @@ function labourRowDisplay(item: any) {
       Number(item.advance ?? item.advancesDeducted) || 0,
     ),
     netPayable: Math.round(Number(item.netPayable) || 0),
+    previousUnpaid: Math.round(Number(item.previousUnpaid) || 0),
+    totalOwed: Math.round(
+      Number(
+        item.totalOwed ??
+          (Number(item.netPayable) || 0) +
+            (Number(item.previousUnpaid) || 0),
+      ) || 0,
+    ),
     paid: Math.round(Number(item.paid) || 0),
     balanceDue: Math.round(
       Number(item.balanceDue ?? item.netPayable) || 0,
@@ -79,6 +87,10 @@ export default function StaffManagementScreen() {
   const [monthlySalary, setMonthlySalary] = useState("");
   const [salaryEffectiveMonth, setSalaryEffectiveMonth] = useState(
     new Date().toISOString().substring(0, 7),
+  );
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState(
+    new Date().getFullYear(),
   );
   const [hasLeft, setHasLeft] = useState(false);
   const [leavingDate, setLeavingDate] = useState(todayYmd());
@@ -112,6 +124,8 @@ export default function StaffManagementScreen() {
     setName("");
     setPhone("");
     setMonthlySalary("");
+    setSalaryEffectiveMonth(new Date().toISOString().substring(0, 7));
+    setShowMonthPicker(false);
     setJoiningDate(todayYmd());
     setHasLeft(false);
     setLeavingDate(todayYmd());
@@ -130,7 +144,9 @@ export default function StaffManagementScreen() {
       item.phone && item.phone !== "03000000000" ? String(item.phone) : "",
     );
     setJoiningDate(item.joiningDate || todayYmd());
-    setMonthlySalary(String(Math.round(salary)));
+    setMonthlySalary(salary > 0 ? String(Math.round(salary)) : "");
+    setPickerYear(new Date().getFullYear());
+    setShowMonthPicker(false);
     const left =
       item.status === "inactive" || Boolean(item.leavingDate);
     setHasLeft(left);
@@ -792,19 +808,158 @@ export default function StaffManagementScreen() {
               value={monthlySalary}
               onChangeText={setMonthlySalary}
               keyboardType="decimal-pad"
+              placeholder={tx("e.g. 30000", "masalan 30000")}
               returnKeyType="next"
               blurOnSubmit
             />
             {editingStaffId ? (
-              <Input
-                label={tx(
-                  "New salary effective month (YYYY-MM)",
-                  "Nayi salary kis month se (YYYY-MM)",
-                )}
-                value={salaryEffectiveMonth}
-                onChangeText={setSalaryEffectiveMonth}
-                placeholder="2026-12"
-              />
+              <View style={{ marginBottom: 12 }}>
+                <Text
+                  style={{
+                    color: colors.textMuted,
+                    fontSize: 13,
+                    fontWeight: "700",
+                    marginBottom: 6,
+                  }}
+                >
+                  {tx(
+                    "New salary effective month",
+                    "Nayi salary kis month se",
+                  )}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setShowMonthPicker((v) => !v)}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 10,
+                    padding: 14,
+                    backgroundColor: colors.surface,
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontWeight: "700",
+                      fontSize: 15,
+                    }}
+                  >
+                    {monthLabel(salaryEffectiveMonth)} (
+                    {salaryEffectiveMonth})
+                  </Text>
+                  <Text style={{ color: colors.primary, fontWeight: "800" }}>
+                    {tx("Select", "Chuno")} ▾
+                  </Text>
+                </TouchableOpacity>
+                {showMonthPicker ? (
+                  <View
+                    style={{
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      borderRadius: 10,
+                      padding: 12,
+                      marginTop: 8,
+                      backgroundColor: colors.card,
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: 10,
+                      }}
+                    >
+                      <TouchableOpacity
+                        onPress={() => setPickerYear((y) => y - 1)}
+                        style={{ padding: 8 }}
+                      >
+                        <Text
+                          style={{
+                            color: colors.primary,
+                            fontWeight: "900",
+                            fontSize: 16,
+                          }}
+                        >
+                          ‹
+                        </Text>
+                      </TouchableOpacity>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "900",
+                          fontSize: 16,
+                        }}
+                      >
+                        {pickerYear}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => setPickerYear((y) => y + 1)}
+                        style={{ padding: 8 }}
+                      >
+                        <Text
+                          style={{
+                            color: colors.primary,
+                            fontWeight: "900",
+                            fontSize: 16,
+                          }}
+                        >
+                          ›
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      {[
+                        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+                      ].map((name, i) => {
+                        const value = `${pickerYear}-${String(i + 1).padStart(2, "0")}`;
+                        const selected = value === salaryEffectiveMonth;
+                        return (
+                          <TouchableOpacity
+                            key={value}
+                            onPress={() => {
+                              setSalaryEffectiveMonth(value);
+                              setShowMonthPicker(false);
+                            }}
+                            style={{
+                              width: "22%",
+                              paddingVertical: 10,
+                              borderRadius: 8,
+                              alignItems: "center",
+                              backgroundColor: selected
+                                ? colors.primary
+                                : colors.surface,
+                              borderWidth: 1,
+                              borderColor: selected
+                                ? colors.primary
+                                : colors.border,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: selected ? "#fff" : colors.text,
+                                fontWeight: "800",
+                              }}
+                            >
+                              {name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+              </View>
             ) : null}
             <Input
               label={tx("Phone (optional)", "Phone (optional)")}
@@ -948,13 +1103,58 @@ export default function StaffManagementScreen() {
           title={`${tx("Pay Salary — ", "Salary do — ")}${payFor?.staffName || ""}`}
           onClose={() => setPayFor(null)}
         >
-            <Text style={{ color: colors.textMuted, fontSize: 13, marginBottom: 8 }}>
-              {tx("Balance due", "Baqi balance")}: Rs{" "}
-              {fmtRs(payFor ? labourRowDisplay(payFor).balanceDue : 0)}
-              {"  ·  "}
-              {tx("Paid this month", "Is mahine diya")}: Rs{" "}
-              {fmtRs(payFor ? labourRowDisplay(payFor).paid : 0)}
-            </Text>
+            {payFor
+              ? (() => {
+                  const d = labourRowDisplay(payFor);
+                  const lines = [
+                    [tx("Net payable (this month)", "Is mahine ki baqi"), d.netPayable],
+                    [tx("Previous unpaid balance", "Pichla baqi balance"), d.previousUnpaid],
+                    [tx("Total dena", "Kul dena"), d.totalOwed],
+                    [tx("Paid this month", "Is mahine diya"), d.paid],
+                    [tx("Balance due", "Baqi balance"), d.balanceDue],
+                  ] as const;
+                  return (
+                    <View style={{ marginBottom: 12, gap: 4 }}>
+                      {lines.map(([label, value], i) => (
+                        <View
+                          key={label}
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            borderTopWidth:
+                              i === 2 || i === 4
+                                ? StyleSheet.hairlineWidth
+                                : 0,
+                            borderTopColor: colors.border,
+                            paddingTop: i === 2 || i === 4 ? 6 : 0,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color:
+                                i >= 2 ? colors.text : colors.textMuted,
+                              fontWeight: i >= 2 ? "800" : "600",
+                              fontSize: 13,
+                            }}
+                          >
+                            {label}
+                          </Text>
+                          <Text
+                            style={{
+                              color:
+                                i === 4 ? colors.primary : colors.text,
+                              fontWeight: "800",
+                              fontSize: 13,
+                            }}
+                          >
+                            Rs {fmtRs(value)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })()
+              : null}
             <Input
               label={tx("Amount (PKR)", "Raqam (PKR)")}
               value={payAmount}
@@ -1211,7 +1411,7 @@ export default function StaffManagementScreen() {
                           fontSize: 14,
                         }}
                       >
-                        {tx("Net payable", "Baqi milni")}
+                        {tx("Net payable (this month)", "Is mahine ki baqi")}
                       </Text>
                       <Text
                         style={{
@@ -1222,6 +1422,64 @@ export default function StaffManagementScreen() {
                         }}
                       >
                         Rs {fmtRs(historyData.summary?.netPayable)}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                        {tx(
+                          "Previous unpaid balance",
+                          "Pichla baqi balance",
+                        )}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.previousUnpaid)}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "800",
+                          fontSize: 14,
+                        }}
+                      >
+                        {tx("Total dena", "Kul dena")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "800",
+                          fontSize: 14,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs{" "}
+                        {fmtRs(
+                          historyData.summary?.totalOwed ??
+                            (Number(historyData.summary?.netPayable) || 0) +
+                              (Number(
+                                historyData.summary?.previousUnpaid,
+                              ) || 0),
+                        )}
                       </Text>
                     </View>
                     <View
@@ -1632,6 +1890,11 @@ export default function StaffManagementScreen() {
                   flex: 1.2,
                   minWidth: 120,
                 },
+                {
+                  label: tx("Previous unpaid", "Pichla baqi"),
+                  flex: 1.2,
+                  minWidth: 120,
+                },
                 { label: tx("Paid", "Diya gaya"), flex: 1, minWidth: 100 },
                 {
                   label: tx("Balance due", "Baqi balance"),
@@ -1669,6 +1932,7 @@ export default function StaffManagementScreen() {
                 previousCarry,
                 advance,
                 netPayable,
+                previousUnpaid,
                 paid,
                 balanceDue,
                 carryNext,
@@ -1813,6 +2077,20 @@ export default function StaffManagementScreen() {
                     ]}
                   >
                     {fmtRs(netPayable)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1.2,
+                        minWidth: 120,
+                        color:
+                          previousUnpaid > 0 ? colors.danger : colors.text,
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {previousUnpaid > 0 ? fmtRs(previousUnpaid) : "—"}
                   </Text>
                   <Text
                     style={[
@@ -2022,6 +2300,7 @@ export default function StaffManagementScreen() {
                     acc.previousCarry += m.previousCarry;
                     acc.advance += m.advance;
                     acc.netPayable += m.netPayable;
+                    acc.previousUnpaid += m.previousUnpaid;
                     acc.paid += m.paid;
                     acc.balanceDue += m.balanceDue;
                     acc.carryNext += m.carryNext;
@@ -2032,6 +2311,7 @@ export default function StaffManagementScreen() {
                     previousCarry: 0,
                     advance: 0,
                     netPayable: 0,
+                    previousUnpaid: 0,
                     paid: 0,
                     balanceDue: 0,
                     carryNext: 0,
@@ -2144,6 +2424,21 @@ export default function StaffManagementScreen() {
                     ]}
                   >
                     {fmtRs(totals.netPayable)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1.2,
+                        minWidth: 120,
+                        color: colors.danger,
+                        fontWeight: "800",
+                      },
+                    ]}
+                  >
+                    {totals.previousUnpaid > 0
+                      ? fmtRs(totals.previousUnpaid)
+                      : "—"}
                   </Text>
                   <Text
                     style={[

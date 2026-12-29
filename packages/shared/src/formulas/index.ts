@@ -536,10 +536,12 @@ export function calculateFlockPnLCost(params: {
  * ONE salary formula for every surface (staff wages API, labour
  * history, wages report, staff screen via backend fields).
  *
- *   available  = earnedSalary + previousUnpaid - previousCarry - advance
- *   netPayable = max(0, available)    // due before this month's payments
- *   balanceDue = max(0, netPayable - paidThisMonth)
- *   carryNext  = max(0, -available) + max(0, paid - netPayable)
+ *   available  = earnedSalary - previousCarry - advance
+ *   netPayable = max(0, available)    // THIS month only
+ *   totalOwed  = netPayable + previousUnpaid  // separate line, owner
+ *                // choice 2026-12-29: baqi balance alag line mein
+ *   balanceDue = max(0, totalOwed - paidThisMonth)
+ *   carryNext  = max(0, -available) + max(0, paid - totalOwed)
  *                // excess advance / overpayment owed to farm
  *   unpaidNext = balanceDue           // still owed TO the labour,
  *                // added to next month's payable, never lost
@@ -578,10 +580,13 @@ export interface SalaryMonthRow {
   /** Unpaid balance from earlier months, owed TO the labour. */
   previousUnpaid: number;
   advance: number;
+  /** This month only: salary - previousCarry - advance, floored. */
   netPayable: number;
+  /** netPayable + previousUnpaid: kul dena before payments. */
+  totalOwed: number;
   /** Salary payments recorded against this month. */
   paid: number;
-  /** netPayable - paid, floored at 0. */
+  /** totalOwed - paid, floored at 0. */
   balanceDue: number;
   carryNext: number;
 }
@@ -748,18 +753,19 @@ export function salaryLedger(input: SalaryLedgerInput): SalaryMonthRow[] {
       : 0;
     const advance = Math.max(0, advanceByMonth.get(month) || 0);
     const paid = Math.max(0, paidByMonth.get(month) || 0);
-    const available = salary + previousUnpaid - previousCarry - advance;
+    const available = salary - previousCarry - advance;
     const netPayable = Math.max(0, available);
-    const balanceDue = Math.max(0, netPayable - paid);
+    const totalOwed = netPayable + previousUnpaid;
+    const balanceDue = Math.max(0, totalOwed - paid);
     const row: SalaryMonthRow = {
       month, salary, monthlyRate, workedDays, daysInMonth: dim,
       previousCarry, previousUnpaid, advance,
-      netPayable, paid, balanceDue,
-      // Overpaying (paid > netPayable) is owed back to the farm,
+      netPayable, totalOwed, paid, balanceDue,
+      // Overpaying (paid > totalOwed) is owed back to the farm,
       // exactly like excess advance: it joins carryNext and is
       // deducted next month. Unpaid balanceDue is owed TO the
       // labour and is added to next month. The two never coexist.
-      carryNext: Math.max(0, -available) + Math.max(0, paid - netPayable),
+      carryNext: Math.max(0, -available) + Math.max(0, paid - totalOwed),
     };
     rows.push(row);
     previousCarry = row.carryNext;
@@ -785,7 +791,7 @@ export function calculateSalaryMonth(
     month, salary: 0, monthlyRate: 0, workedDays: 0,
     daysInMonth: month ? daysInSalaryMonth(month) : 0,
     previousCarry: 0, previousUnpaid: 0, advance: 0,
-    netPayable: 0, paid: 0, balanceDue: 0, carryNext: 0,
+    netPayable: 0, totalOwed: 0, paid: 0, balanceDue: 0, carryNext: 0,
   };
 }
 

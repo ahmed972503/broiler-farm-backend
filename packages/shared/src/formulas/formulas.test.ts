@@ -428,8 +428,35 @@ describe("Broiler Business Formulas Unit Tests", () => {
         targetMonth: "2026-02",
       });
       expect(feb.previousUnpaid).toBe(10000);
-      expect(feb.netPayable).toBe(40000);
+      // Previous unpaid is a SEPARATE line: Feb net is Feb only.
+      expect(feb.netPayable).toBe(30000);
+      expect(feb.totalOwed).toBe(40000);
       expect(feb.balanceDue).toBe(40000);
+    });
+
+    it("Dec partial pay: Jan previous unpaid separate, total owed correct", () => {
+      const payments = [
+        { date: "2026-12-31", month: "2026-12", amount: 18000 },
+        { date: "2027-01-31", month: "2027-01", amount: 42000 },
+      ];
+      const dec = calculateSalaryMonth({
+        monthlySalary: 30000, joiningDate: "2026-12-01",
+        advances: [], payments, targetMonth: "2026-12",
+      });
+      expect(dec.netPayable).toBe(30000);
+      expect(dec.previousUnpaid).toBe(0);
+      expect(dec.totalOwed).toBe(30000);
+      expect(dec.balanceDue).toBe(12000);
+      const jan = calculateSalaryMonth({
+        monthlySalary: 30000, joiningDate: "2026-12-01",
+        advances: [], payments, targetMonth: "2027-01",
+      });
+      expect(jan.previousUnpaid).toBe(12000);
+      expect(jan.netPayable).toBe(30000);
+      expect(jan.totalOwed).toBe(42000);
+      expect(jan.paid).toBe(42000);
+      expect(jan.balanceDue).toBe(0);
+      expect(jan.carryNext).toBe(0);
     });
 
     it("full payment zeroes balance due", () => {
