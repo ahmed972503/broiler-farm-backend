@@ -244,6 +244,7 @@ export default function FeedBagsSheetsScreen() {
       >
         Feed Bags Receive / Out
       </Text>
+      {/* Commented out at owner request 2026-12-29 — subtitle line hidden, restore when he says.
       <Text
         style={{
           color: colors.textSecondary,
@@ -257,6 +258,7 @@ export default function FeedBagsSheetsScreen() {
           "Purani Feed Stock screen alag — yeh nayi sheet hai.",
         )}
       </Text>
+      */}
 
       <View style={{ flexDirection: "row", gap: 8, marginBottom: spacing.base }}>
         {(["receive", "out"] as Tab[]).map((t) => (
