@@ -11,7 +11,7 @@ import {
   TextInput,
 } from "react-native";
 import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, getTodayISO } from "../../../src/components/ui";
+import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, DatePickerField, addDaysToISO, getTodayISO } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
 import { EXPENSE_CATEGORIES, sumExpenses, filterActiveFlocks } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
@@ -481,11 +481,14 @@ export default function ExpensesScreen() {
               />
             </View>
             <View style={{ flex: 1 }}>
-              <Input
-                label={tx("Date (YYYY-MM-DD)", "Tareekh")}
+              <DatePickerField
+                label={tx("Date", "Tareekh")}
                 value={date}
-                onChangeText={setDate}
-                placeholder="2026-11-29"
+                onChangeDate={setDate}
+                quickPresets={[
+                  { label: tx("Today (Aaj)", "Aaj"), iso: getTodayISO() },
+                  { label: tx("Yesterday", "Kal"), iso: addDaysToISO(getTodayISO(), -1) },
+                ]}
               />
             </View>
           </View>
@@ -802,10 +805,14 @@ export default function ExpensesScreen() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Input
-                    label={tx("Date (YYYY-MM-DD)", "Tareekh")}
+                  <DatePickerField
+                    label={tx("Date", "Tareekh")}
                     value={editDate}
-                    onChangeText={setEditDate}
+                    onChangeDate={setEditDate}
+                    quickPresets={[
+                      { label: tx("Today (Aaj)", "Aaj"), iso: getTodayISO() },
+                      { label: tx("Yesterday", "Kal"), iso: addDaysToISO(getTodayISO(), -1) },
+                    ]}
                   />
                 </View>
               </View>
