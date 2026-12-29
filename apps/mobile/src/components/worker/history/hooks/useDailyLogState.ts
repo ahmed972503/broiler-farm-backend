@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { farmTodayStr } from "@broiler/shared";
 import { loadFlockDailyRecords } from "../../../../utils/dailyRecordSource";
+import { apiFetch } from "../../../../api/client";
 
 export interface UseDailyLogStateProps {
   assignedShedId?: string;
@@ -22,13 +23,43 @@ export function useDailyLogState({
   const fetchDailyRecords = useCallback(async () => {
     if (!assignedShedId) return false;
     try {
-      // Same unified source as Today ledger / Daily Register:
-      // server + pending offline mutations, one row per day. Stale
-      // entity-cache rows must not resurrect deleted/edited entries.
-      const { records, fromServer } = await loadFlockDailyRecords(assignedShedId, {
-        shedId: assignedShedId,
-        todayStr: farmTodayStr(),
-      });
+      // Same unified source AND same flock window as Today ledger /
+      // Daily Register: active batch + placement..today. Shed-only
+      // scope leaked a 2026-12-27 entry (dated before the 2026-12-28
+      // placement, mortality 20) into Daily Log while Today/Daily
+      // correctly showed no entries (owner screenshot 2026-12-29).
+      let window: any = { shedId: assignedShedId, todayStr: farmTodayStr() };
+      try {
+        const shedRes = await apiFetch(
+          `/api/sheds/${encodeURIComponent(assignedShedId)}`,
+          { forceRefresh: true },
+        );
+        const batch =
+          shedRes?.data?.activeBatch || shedRes?.data?.currentBatch;
+        if (batch) {
+          const placement = String(
+            batch.placementDate || batch.startDate || "",
+          ).slice(0, 10);
+          window = {
+            batchId:
+              String(batch._id || batch.id || shedRes.data?.currentBatchId || "") ||
+              undefined,
+            shedId: assignedShedId,
+            placementDate: /^\d{4}-\d{2}-\d{2}$/.test(placement)
+              ? placement
+              : undefined,
+            chicksPlaced: Number(batch.chicksPlaced) || undefined,
+            todayStr: farmTodayStr(),
+          };
+        }
+      } catch {
+        // Offline: shed-only scope, cache rows still date-filtered by
+        // merge window todayStr; next online load applies flock window.
+      }
+      const { records, fromServer } = await loadFlockDailyRecords(
+        assignedShedId,
+        window,
+      );
       setDailyRecords([...records].reverse());
       return fromServer;
     } catch (err) {

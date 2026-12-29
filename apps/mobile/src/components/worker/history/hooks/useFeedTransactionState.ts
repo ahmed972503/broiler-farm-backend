@@ -204,10 +204,13 @@ export function useFeedTransactionState({
                 typeof row.batchId === "object" && row.batchId
                   ? row.batchId.id || row.batchId._id
                   : row.batchId;
-              if (activeBatchId && bId) return String(bId) === activeBatchId;
               const d = String(row.date || "").slice(0, 10);
+              // Date window first: a row dated before placement is
+              // not this flock even if its batchId was relinked to
+              // the active batch (2026-12-27 entry, placement 12-28).
               if (placementISO && d && d < placementISO) return false;
               if (d && d > getTodayISO()) return false;
+              if (activeBatchId && bId) return String(bId) === activeBatchId;
               return Boolean(sId) || Boolean(bId) || Boolean(placementISO && d);
             };
             const shedIssues = rawIssues.filter(inFlockScope);
