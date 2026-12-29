@@ -729,14 +729,14 @@ export default function LoginScreen() {
                   backgroundColor: testResult.success
                     ? brandColors.primaryBg
                     : colors.dangerBg,
-                  borderColor: testResult.success ? brandColors.primaryLight : colors.danger,
+                  borderColor: testResult.success ? colors.success : colors.danger,
                   borderWidth: 1,
                   marginBottom: 14,
                 }}
               >
                 <Text
                   style={{
-                    color: testResult.success ? brandColors.primaryDarker : colors.danger,
+                    color: testResult.success ? colors.successDark : colors.danger,
                     fontSize: typography.sizes.xs,
                     fontWeight: "600",
                   }}

@@ -6,25 +6,25 @@
  * PDF templates now live here with identical values.
  */
 export const brandColors = {
-  primary: "#059669",
-  primaryLight: "#10B981",
-  primaryDark: "#047857",
-  primaryDarker: "#065F46",
-  primarySoft: "#34D399",
-  primaryBorder: "#6EE7B7",
-  primaryBorderLight: "#A7F3D0",
-  primaryBg: "#ECFDF5",
-  primaryBgSoft: "#D1FAE5",
-  primaryBgFaint: "#F0FDF4",
-  primaryAlpha12: "rgba(5, 150, 105, 0.12)",
-  primaryAlpha15: "rgba(5, 150, 105, 0.15)",
-  primaryAlpha20: "rgba(5, 150, 105, 0.2)",
-  primaryLightAlpha15: "rgba(16, 185, 129, 0.15)",
-  primaryLightAlpha20: "rgba(16, 185, 129, 0.2)",
-  primaryLightAlpha30: "rgba(16, 185, 129, 0.3)",
-  primaryAlphaHex20: "#05966920",
-  primaryLightAlphaHex15: "#10B98115",
-  primaryLightAlphaHex40: "#10B98140",
+  primary: "#C2410C",
+  primaryLight: "#EA580C",
+  primaryDark: "#9A3412",
+  primaryDarker: "#7C2D12",
+  primarySoft: "#FB923C",
+  primaryBorder: "#FDBA74",
+  primaryBorderLight: "#FED7AA",
+  primaryBg: "#FFF7ED",
+  primaryBgSoft: "#FFEDD5",
+  primaryBgFaint: "#FFFBF5",
+  primaryAlpha12: "rgba(194, 65, 12, 0.12)",
+  primaryAlpha15: "rgba(194, 65, 12, 0.15)",
+  primaryAlpha20: "rgba(194, 65, 12, 0.2)",
+  primaryLightAlpha15: "rgba(234, 88, 12, 0.15)",
+  primaryLightAlpha20: "rgba(234, 88, 12, 0.2)",
+  primaryLightAlpha30: "rgba(234, 88, 12, 0.3)",
+  primaryAlphaHex20: "#C2410C20",
+  primaryLightAlphaHex15: "#EA580C15",
+  primaryLightAlphaHex40: "#EA580C40",
 } as const;
 
 export interface ThemeColors {
@@ -49,6 +49,7 @@ export interface ThemeColors {
   textSecondary: string;
   textMuted: string;
   success: string;
+  successDark: string;
   successBg: string;
   warning: string;
   warningBg: string;
@@ -63,7 +64,7 @@ export interface ThemeColors {
 }
 
 export const lightColors: ThemeColors = {
-  primary: brandColors.primary, // Emerald 600 - agricultural/growth feel
+  primary: brandColors.primary, // Terracotta burnt orange - white text contrast 5.18:1
   primaryLight: brandColors.primaryLight,
   primaryDark: brandColors.primaryDark,
   primaryDarker: brandColors.primaryDarker,
@@ -84,6 +85,7 @@ export const lightColors: ThemeColors = {
   textSecondary: "#475569", // Slate 600
   textMuted: "#94A3B8", // Slate 400
   success: "#16A34A",
+  successDark: "#166534",
   successBg: "#DCFCE7",
   warning: "#D97706",
   warningBg: "#FEF3C7",
@@ -98,16 +100,16 @@ export const lightColors: ThemeColors = {
 };
 
 export const darkColors: ThemeColors = {
-  primary: brandColors.primaryLight, // Emerald 500
+  primary: brandColors.primaryLight, // Terracotta light - readable on dark background
   primaryLight: brandColors.primarySoft,
   primaryDark: brandColors.primary,
   primaryDarker: brandColors.primaryDarker,
   primarySoft: brandColors.primarySoft,
   primaryBorder: brandColors.primaryBorder,
   primaryBorderLight: brandColors.primaryBorderLight,
-  primaryBg: brandColors.primaryBg,
-  primaryBgSoft: brandColors.primaryBgSoft,
-  primaryBgFaint: brandColors.primaryBgFaint,
+  primaryBg: "#431407",
+  primaryBgSoft: "#7C2D12",
+  primaryBgFaint: "#2A1508",
   secondary: "#38BDF8",
   background: "#0B0F19", // Deep Midnight
   card: "#131C2E", // Navy Slate
@@ -119,6 +121,7 @@ export const darkColors: ThemeColors = {
   textSecondary: "#94A3B8",
   textMuted: "#64748B",
   success: "#22C55E",
+  successDark: "#4ADE80",
   successBg: "rgba(34, 197, 94, 0.15)",
   warning: "#F59E0B",
   warningBg: "rgba(245, 158, 11, 0.15)",

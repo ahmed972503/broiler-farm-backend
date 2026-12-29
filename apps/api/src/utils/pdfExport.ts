@@ -68,9 +68,9 @@ function wrapCell(s: string, width: number, size: number, bold = false): string[
   return lines.length ? lines : [""];
 }
 
-// Brand primaryDarker — keep in sync with apps/mobile/src/theme/colors.ts brandColors.primaryDarker (#065F46).
+// Brand primaryDarker — keep in sync with apps/mobile/src/theme/colors.ts brandColors.primaryDarker (#7C2D12).
 // Backend cannot import the mobile theme, so this is the single backend copy.
-const BRAND_PRIMARY_DARKER = "0.024 0.396 0.275";
+const BRAND_PRIMARY_DARKER = "0.486 0.176 0.071";
 const DARK = "0.059 0.090 0.165";    // #0f172a
 const GREY = "0.392 0.455 0.545";    // #64748b
 const ZEBRA = "0.973 0.980 0.988";   // #f8fafc

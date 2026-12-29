@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useToastStore, ToastItem, ToastType, showToast } from "../../store/useToastStore";
-import { brandColors } from "../../theme";
+import { lightColors } from "../../theme";
 
 export { showToast, useToastStore };
 export type { ToastItem, ToastType };
@@ -26,12 +26,12 @@ const TOAST_THEMES: Record<
   }
 > = {
   success: {
-    bg: brandColors.primaryBg,
-    border: brandColors.primary,
+    bg: lightColors.successBg,
+    border: lightColors.success,
     iconName: "checkmark-circle",
-    iconColor: brandColors.primary,
-    titleColor: brandColors.primaryDarker,
-    msgColor: brandColors.primaryDark,
+    iconColor: lightColors.success,
+    titleColor: lightColors.successDark,
+    msgColor: lightColors.successDark,
   },
   error: {
     bg: "#FEF2F2",
