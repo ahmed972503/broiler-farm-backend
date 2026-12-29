@@ -9,7 +9,7 @@ import {
   Alert,
   useWindowDimensions,
 } from "react-native";
-import { useTheme } from "../../../src/theme";
+import { useTheme, brandColors } from "../../../src/theme";
 import {
   Card,
   Badge,
@@ -23,7 +23,7 @@ import {
 import {
   apiFetch,
   getCachedApiData,
-  subscribeToApiCache,
+  // subscribeToApiCache, // Feed Balance card commented out 2026-12-29
 } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
@@ -36,18 +36,25 @@ import {
   farmTodayStr,
 } from "@broiler/shared";
 
-function formatPurchaseWhen(purchase: { date?: string; createdAt?: string | Date }) {
-  const datePart = String(purchase.date || "").slice(0, 10);
-  if (!purchase.createdAt) return datePart || "—";
-  const recorded = new Date(purchase.createdAt);
-  if (Number.isNaN(recorded.getTime())) return datePart || "—";
-  const time = recorded.toLocaleTimeString("en-PK", {
+function formatDatePart(record: { date?: string; createdAt?: string | Date }) {
+  const datePart = String(record.date || "").slice(0, 10);
+  if (datePart) return datePart;
+  if (!record.createdAt) return "—";
+  const recorded = new Date(record.createdAt);
+  if (Number.isNaN(recorded.getTime())) return "—";
+  return recorded.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+}
+
+function formatTimePart(record: { createdAt?: string | Date }) {
+  if (!record.createdAt) return "—";
+  const recorded = new Date(record.createdAt);
+  if (Number.isNaN(recorded.getTime())) return "—";
+  return recorded.toLocaleTimeString("en-PK", {
     timeZone: "Asia/Karachi",
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
   });
-  return datePart ? `${datePart}, ${time}` : time;
 }
 
 export default function FeedManagementScreen() {
@@ -66,9 +73,12 @@ export default function FeedManagementScreen() {
   // rendered instantly while the fresh server answer took 2-3.5s,
   // so the card showed stale local numbers as authentic
   // (2026-12-27). Fresh server response only, loading until then.
-  const [reconciliation, setReconciliation] = useState<any>(null);
-  const [reconLoading, setReconLoading] = useState(true);
-  const [reconError, setReconError] = useState<string | null>(null);
+  // Feed Balance — Current Flocks card commented out 2026-12-29
+  // (owner request, restore only when he says). State, fetch and
+  // card JSX below are preserved commented; nothing deleted.
+  // const [reconciliation, setReconciliation] = useState<any>(null);
+  // const [reconLoading, setReconLoading] = useState(true);
+  // const [reconError, setReconError] = useState<string | null>(null);
   const [sheds, setSheds] = useState<any[]>(getCachedApiData("/api/sheds") || []);
   const [purchases, setPurchases] = useState<any[]>(
     getCachedApiData("/api/feed/purchases") || [],
@@ -113,25 +123,25 @@ export default function FeedManagementScreen() {
   const issuesPage = paginate(issues, issuePage, 10);
 
   const loadData = async () => {
-    // Reconciliation applies the moment ITS response lands — it
-    // must not wait behind the slowest sibling fetch in
-    // Promise.all while a stale card sits on screen.
-    setReconLoading(true);
-    apiFetch("/api/feed/reconciliation", { forceRefresh: true })
-      .then((reconRes: any) => {
-        if (reconRes.success && reconRes.data) {
-          setReconciliation(reconRes.data);
-          setReconError(null);
-        } else {
-          setReconError(
-            reconRes.error || "Reconciliation server se nahi aaya",
-          );
-        }
-      })
-      .catch((err: any) =>
-        setReconError(err?.message || "Reconciliation server se nahi aaya"),
-      )
-      .finally(() => setReconLoading(false));
+    // // Reconciliation applies the moment ITS response lands — it
+    // // must not wait behind the slowest sibling fetch in
+    // // Promise.all while a stale card sits on screen.
+    // setReconLoading(true);
+    // apiFetch("/api/feed/reconciliation", { forceRefresh: true })
+    //   .then((reconRes: any) => {
+    //     if (reconRes.success && reconRes.data) {
+    //       setReconciliation(reconRes.data);
+    //       setReconError(null);
+    //     } else {
+    //       setReconError(
+    //         reconRes.error || "Reconciliation server se nahi aaya",
+    //       );
+    //     }
+    //   })
+    //   .catch((err: any) =>
+    //     setReconError(err?.message || "Reconciliation server se nahi aaya"),
+    //   )
+    //   .finally(() => setReconLoading(false));
     try {
       const [stockRes, shedRes, purchasesRes, issuesRes] =
         await Promise.all([
@@ -172,10 +182,10 @@ export default function FeedManagementScreen() {
 
   useEffect(() => {
     loadData();
-    const unsub = subscribeToApiCache("/api/feed/reconciliation", (data) => {
-      if (data) setReconciliation(data);
-    });
-    return unsub;
+    // const unsub = subscribeToApiCache("/api/feed/reconciliation", (data) => {
+    //   if (data) setReconciliation(data);
+    // });
+    // return unsub;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -749,13 +759,13 @@ export default function FeedManagementScreen() {
               backgroundColor:
                 currentAvailableForIssue >= (parseFloat(issueBags) || 0) &&
                   currentAvailableForIssue > 0
-                  ? "#10B98115"
+                  ? brandColors.primaryLightAlphaHex15
                   : "#EF444415",
               borderWidth: 1,
               borderColor:
                 currentAvailableForIssue >= (parseFloat(issueBags) || 0) &&
                   currentAvailableForIssue > 0
-                  ? "#10B98140"
+                  ? brandColors.primaryLightAlphaHex40
                   : "#EF444440",
               marginBottom: 12,
             }}
@@ -771,7 +781,7 @@ export default function FeedManagementScreen() {
               color={
                 currentAvailableForIssue >= (parseFloat(issueBags) || 0) &&
                   currentAvailableForIssue > 0
-                  ? "#10B981"
+                  ? brandColors.primaryLight
                   : colors.danger
               }
             />
@@ -1037,10 +1047,16 @@ export default function FeedManagementScreen() {
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 820, width: "100%" }}>
+              <View style={{ minWidth: 1240, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.colHeader, { flex: 1.7, color: colors.textSecondary }]}>
-                    {tx("Date & Time / Supplier", "Tareekh, Waqt / Mill")}
+                  <Text style={[styles.colHeader, { flex: 1.5, color: colors.textSecondary }]}>
+                    {tx("Supplier", "Mill")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Date", "Tareekh")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Time", "Waqt")}
                   </Text>
                   <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Feed Type", "Qisam")}
@@ -1051,7 +1067,13 @@ export default function FeedManagementScreen() {
                   <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "right", paddingRight: 6 }]}>
                     {tx("Total Amount", "Kul Raqam")}
                   </Text>
-                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "right", paddingRight: 6 }]}>
+                    {tx("Paid", "Ada")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "right", paddingRight: 6 }]}>
+                    {tx("Balance", "Baqi")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 1.1, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Status", "Halat")}
                   </Text>
                 </View>
@@ -1070,12 +1092,21 @@ export default function FeedManagementScreen() {
                       },
                     ]}
                   >
-                    <View style={{ flex: 1.7, justifyContent: "center" }}>
+                    <View style={{ flex: 1.5, justifyContent: "center" }}>
                       <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
                         {p.supplier || tx("Feed Mill", "Feed Mill")}
                       </Text>
-                      <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }}>
-                        {formatPurchaseWhen(p)}
+                    </View>
+
+                    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                      <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                        {formatDatePart(p)}
+                      </Text>
+                    </View>
+
+                    <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                      <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                        {formatTimePart(p)}
                       </Text>
                     </View>
 
@@ -1101,11 +1132,17 @@ export default function FeedManagementScreen() {
                       <Text style={{ fontSize: 13, fontWeight: "800", color: colors.primary, textAlign: "right" }}>
                         Rs. {pay.totalAmount.toLocaleString()}
                       </Text>
-                      <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2, textAlign: "right" }}>
-                        {tx("Paid", "Ada")}: Rs. {pay.paidAmount.toLocaleString()}
+                    </View>
+
+                    <View style={{ flex: 1.1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 }}>
+                      <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text, textAlign: "right" }}>
+                        Rs. {pay.paidAmount.toLocaleString()}
                       </Text>
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: pay.balanceAmount > 0 ? colors.danger : colors.textMuted, marginTop: 1, textAlign: "right" }}>
-                        {tx("Balance", "Baqi")}: Rs. {pay.balanceAmount.toLocaleString()}
+                    </View>
+
+                    <View style={{ flex: 1.1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 }}>
+                      <Text style={{ fontSize: 13, fontWeight: "700", color: pay.balanceAmount > 0 ? colors.danger : colors.textMuted, textAlign: "right" }}>
+                        Rs. {pay.balanceAmount.toLocaleString()}
                       </Text>
                     </View>
 
@@ -1174,10 +1211,16 @@ export default function FeedManagementScreen() {
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 640, width: "100%" }}>
+              <View style={{ minWidth: 860, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.colHeader, { flex: 1.4, color: colors.textSecondary }]}>
-                    {tx("Date / Shed", "Tareekh / Shed")}
+                  <Text style={[styles.colHeader, { flex: 1.2, color: colors.textSecondary }]}>
+                    {tx("Shed", "Shed")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Date", "Tareekh")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Time", "Waqt")}
                   </Text>
                   <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Feed Type", "Qisam")}
@@ -1206,12 +1249,21 @@ export default function FeedManagementScreen() {
                         },
                       ]}
                     >
-                      <View style={{ flex: 1.4, justifyContent: "center" }}>
+                      <View style={{ flex: 1.2, justifyContent: "center" }}>
                         <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
                           {shedName}
                         </Text>
-                        <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }}>
-                          {i.date}
+                      </View>
+
+                      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                          {formatDatePart(i)}
+                        </Text>
+                      </View>
+
+                      <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                          {formatTimePart(i)}
                         </Text>
                       </View>
 
@@ -1254,7 +1306,8 @@ export default function FeedManagementScreen() {
         )}
       </View>
 
-      {/* 7. Feed Balance — Current Flocks (fresh server only) */}
+      {/*
+      7. Feed Balance — Current Flocks (fresh server only) — COMMENTED OUT 2026-12-29, restore only when owner says
       <Card elevated style={{ marginTop: spacing.lg }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
             <Ionicons name="git-compare-outline" size={20} color={colors.primary} />
@@ -1375,6 +1428,7 @@ export default function FeedManagementScreen() {
             </>
           )}
       </Card>
+      */}
     </ScrollView>
   );
 }

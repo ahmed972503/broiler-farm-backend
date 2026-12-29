@@ -1,7 +1,43 @@
+/**
+ * Brand palette — single source of truth for the app theme color.
+ * Change the terracotta shades here and every screen that uses
+ * brandColors / colors.primary updates with it. Values that were
+ * previously hardcoded across worker screens, date picker, login and
+ * PDF templates now live here with identical values.
+ */
+export const brandColors = {
+  primary: "#C2410C",
+  primaryLight: "#EA580C",
+  primaryDark: "#9A3412",
+  primaryDarker: "#7C2D12",
+  primarySoft: "#FB923C",
+  primaryBorder: "#FDBA74",
+  primaryBorderLight: "#FED7AA",
+  primaryBg: "#FFF7ED",
+  primaryBgSoft: "#FFEDD5",
+  primaryBgFaint: "#FFFBF5",
+  primaryAlpha12: "rgba(194, 65, 12, 0.12)",
+  primaryAlpha15: "rgba(194, 65, 12, 0.15)",
+  primaryAlpha20: "rgba(194, 65, 12, 0.2)",
+  primaryLightAlpha15: "rgba(234, 88, 12, 0.15)",
+  primaryLightAlpha20: "rgba(234, 88, 12, 0.2)",
+  primaryLightAlpha30: "rgba(234, 88, 12, 0.3)",
+  primaryAlphaHex20: "#C2410C20",
+  primaryLightAlphaHex15: "#EA580C15",
+  primaryLightAlphaHex40: "#EA580C40",
+} as const;
+
 export interface ThemeColors {
   primary: string;
   primaryLight: string;
   primaryDark: string;
+  primaryDarker: string;
+  primarySoft: string;
+  primaryBorder: string;
+  primaryBorderLight: string;
+  primaryBg: string;
+  primaryBgSoft: string;
+  primaryBgFaint: string;
   secondary: string;
   background: string;
   card: string;
@@ -13,6 +49,7 @@ export interface ThemeColors {
   textSecondary: string;
   textMuted: string;
   success: string;
+  successDark: string;
   successBg: string;
   warning: string;
   warningBg: string;
@@ -27,9 +64,16 @@ export interface ThemeColors {
 }
 
 export const lightColors: ThemeColors = {
-  primary: "#059669", // Emerald 600 - agricultural/growth feel
-  primaryLight: "#10B981",
-  primaryDark: "#047857",
+  primary: brandColors.primary, // Terracotta burnt orange - white text contrast 5.18:1
+  primaryLight: brandColors.primaryLight,
+  primaryDark: brandColors.primaryDark,
+  primaryDarker: brandColors.primaryDarker,
+  primarySoft: brandColors.primarySoft,
+  primaryBorder: brandColors.primaryBorder,
+  primaryBorderLight: brandColors.primaryBorderLight,
+  primaryBg: brandColors.primaryBg,
+  primaryBgSoft: brandColors.primaryBgSoft,
+  primaryBgFaint: brandColors.primaryBgFaint,
   secondary: "#0284C7", // Sky blue
   background: "#F8FAFC", // Slate 50
   card: "#FFFFFF",
@@ -41,6 +85,7 @@ export const lightColors: ThemeColors = {
   textSecondary: "#475569", // Slate 600
   textMuted: "#94A3B8", // Slate 400
   success: "#16A34A",
+  successDark: "#166534",
   successBg: "#DCFCE7",
   warning: "#D97706",
   warningBg: "#FEF3C7",
@@ -55,9 +100,16 @@ export const lightColors: ThemeColors = {
 };
 
 export const darkColors: ThemeColors = {
-  primary: "#10B981", // Emerald 500
-  primaryLight: "#34D399",
-  primaryDark: "#059669",
+  primary: brandColors.primaryLight, // Terracotta light - readable on dark background
+  primaryLight: brandColors.primarySoft,
+  primaryDark: brandColors.primary,
+  primaryDarker: brandColors.primaryDarker,
+  primarySoft: brandColors.primarySoft,
+  primaryBorder: brandColors.primaryBorder,
+  primaryBorderLight: brandColors.primaryBorderLight,
+  primaryBg: "#431407",
+  primaryBgSoft: "#7C2D12",
+  primaryBgFaint: "#2A1508",
   secondary: "#38BDF8",
   background: "#0B0F19", // Deep Midnight
   card: "#131C2E", // Navy Slate
@@ -69,6 +121,7 @@ export const darkColors: ThemeColors = {
   textSecondary: "#94A3B8",
   textMuted: "#64748B",
   success: "#22C55E",
+  successDark: "#4ADE80",
   successBg: "rgba(34, 197, 94, 0.15)",
   warning: "#F59E0B",
   warningBg: "rgba(245, 158, 11, 0.15)",

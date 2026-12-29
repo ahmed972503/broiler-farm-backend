@@ -2,6 +2,7 @@ import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { showToast } from "../../ui";
 import { WorkerCategoryDetail } from "./types";
+import { lightColors } from "../../../theme";
 
 /**
  * Maps petty cash expense category codes to localized labels, icons, and theme colors.
@@ -13,7 +14,7 @@ export const getWorkerCategoryDetails = (cat: string): WorkerCategoryDetail => {
     case "fuel_generator":
       return { labelUr: "Generator Diesel", labelEn: "Generator Fuel", color: "#2563EB", icon: "speedometer" };
     case "cleaning_disinfection":
-      return { labelUr: "Safai / Choona", labelEn: "Cleaning & Lime", color: "#059669", icon: "sparkles" };
+      return { labelUr: "Safai / Choona", labelEn: "Cleaning & Lime", color: lightColors.success, icon: "sparkles" };
     case "maintenance":
       return { labelUr: "Farm Marammat", labelEn: "Maintenance", color: "#7C3AED", icon: "hammer" };
     case "transport":

@@ -61,11 +61,14 @@ export default function UsersManagementScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [submittingReset, setSubmittingReset] = useState(false);
 
+  // Commented out 2026-12-29 (owner): alag Shed button ki zaroorat nahi, Edit form mein Assign Shed setting mojood hai.
+  /*
   // Reassign Shed Modal
   const [reassignWorker, setReassignWorker] = useState<any | null>(null);
   const [selectedNewShedId, setSelectedNewShedId] = useState<string | null>(null);
   const [submittingReassign, setSubmittingReassign] = useState(false);
 
+  */
   const getShedDisplayName = (u: any) => {
     if (u.assignedShedId && typeof u.assignedShedId === "object" && u.assignedShedId.name) {
       return u.assignedShedId.name;
@@ -79,6 +82,7 @@ export default function UsersManagementScreen() {
     return found ? found.name : "Shed";
   };
 
+  /*
   const handleOpenReassign = (user: any) => {
     setReassignWorker(user);
     const curr =
@@ -145,6 +149,7 @@ export default function UsersManagementScreen() {
     }
   };
 
+  */
   const handleOpenEdit = (user: any) => {
     setEditUser(user);
     setEditName(user.name || "");
@@ -637,6 +642,7 @@ export default function UsersManagementScreen() {
               onPress={() => handleOpenEdit(u)}
               style={{ flex: isNarrow ? undefined : 1, width: isNarrow ? "100%" : undefined }}
             />
+      {/*
             {u.role === "worker" ? (
               <Button
                 title={tx("Shed", "Shed")}
@@ -647,6 +653,7 @@ export default function UsersManagementScreen() {
                 style={{ flex: isNarrow ? undefined : 1, width: isNarrow ? "100%" : undefined }}
               />
             ) : null}
+      */}
             <Button
               title={tx("Password", "Password")}
               icon={<Ionicons name="key-outline" size={15} color={colors.primary} />}
@@ -672,7 +679,8 @@ export default function UsersManagementScreen() {
         </Card>
       ))}
 
-      {/* Reassign Shed Modal */}
+      {/*
+      {/* Reassign Shed Modal * /}
       <Modal
         visible={!!reassignWorker}
         transparent
@@ -816,6 +824,7 @@ export default function UsersManagementScreen() {
         </View>
       </Modal>
 
+      */}
       {/* Edit User Modal */}
       <Modal
         visible={!!editUser}

@@ -12,7 +12,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Input, Card, Badge, showToast, FormModal } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
@@ -1539,7 +1539,7 @@ export default function DailyEntryScreen() {
               const isToday =
                 String(row.rawDate || "").slice(0, 10) === todayStr;
               const rowBg = isToday
-                ? (mode === "dark" ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5")
+                ? (mode === "dark" ? brandColors.primaryLightAlpha20 : brandColors.primaryBg)
                 : idx % 2 === 0
                   ? colors.card
                   : colors.surface;
@@ -1586,7 +1586,7 @@ export default function DailyEntryScreen() {
                         width: 75,
                         borderColor: colors.border,
                         backgroundColor: isToday
-                          ? (mode === "dark" ? "rgba(16, 185, 129, 0.3)" : "#D1FAE5")
+                          ? (mode === "dark" ? brandColors.primaryLightAlpha30 : brandColors.primaryBgSoft)
                           : (mode === "dark" ? "rgba(51, 65, 85, 0.5)" : "#F1F5F9"),
                       },
                     ]}
@@ -1594,7 +1594,7 @@ export default function DailyEntryScreen() {
                     <Text
                       style={[
                         styles.cellTextBold,
-                        { color: mode === "dark" ? "#34D399" : "#0F766E" },
+                        { color: mode === "dark" ? brandColors.primarySoft : "#0F766E" },
                       ]}
                     >
                       {row.feed24h}

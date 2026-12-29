@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { FormField } from "./FormField";
 import { modalStyles as styles } from "./modalStyles";
@@ -61,7 +61,7 @@ export function AddMedicineModal({
     >
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
-          <View style={[styles.modalHeader, { backgroundColor: "#065F46" }]}>
+          <View style={[styles.modalHeader, { backgroundColor: brandColors.primaryDarker }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <MaterialCommunityIcons name="pill" size={20} color="#FFFFFF" />
               <Text style={styles.modalTitle}>{tx("Add Medicine About Chooza", "Choozay Ki Dawaai Shamil Karein")}</Text>
@@ -84,7 +84,7 @@ export function AddMedicineModal({
               value={solution}
               onChangeText={onChangeSolution}
               placeholder="e.g. Ventilin + Mucolator + Respifine"
-              textColor="#059669"
+              textColor={brandColors.primary}
             />
 
             <FormField

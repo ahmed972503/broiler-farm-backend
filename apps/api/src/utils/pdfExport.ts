@@ -68,7 +68,9 @@ function wrapCell(s: string, width: number, size: number, bold = false): string[
   return lines.length ? lines : [""];
 }
 
-const GREEN = "0.024 0.396 0.275";   // #065f46
+// Brand primaryDarker — keep in sync with apps/mobile/src/theme/colors.ts brandColors.primaryDarker (#7C2D12).
+// Backend cannot import the mobile theme, so this is the single backend copy.
+const BRAND_PRIMARY_DARKER = "0.486 0.176 0.071";
 const DARK = "0.059 0.090 0.165";    // #0f172a
 const GREY = "0.392 0.455 0.545";    // #64748b
 const ZEBRA = "0.973 0.980 0.988";   // #f8fafc
@@ -272,7 +274,7 @@ export function buildDesignedPdf(title: string, inputDoc: PdfDoc): Buffer {
   // ---- header band (first page) ----
   y = H - M;
   const bandH = meta ? 74 : 60;
-  cmds.push(`${GREEN} rg ${M} ${y - bandH} ${usable} ${bandH} re f`);
+  cmds.push(`${BRAND_PRIMARY_DARKER} rg ${M} ${y - bandH} ${usable} ${bandH} re f`);
   centered(farm.toUpperCase(), y - 26, 17, true, "1 1 1");
   centered(subtitle, y - 44, 11.5, true, "0.82 0.95 0.88");
   if (meta) centered(meta, y - 60, 8.5, false, "0.82 0.95 0.88");
@@ -313,7 +315,7 @@ export function buildDesignedPdf(title: string, inputDoc: PdfDoc): Buffer {
   for (const section of sections) {
     if (section.heading) {
       ensure(26);
-      text(clean(section.heading), M, y - 12, 11, true, GREEN);
+      text(clean(section.heading), M, y - 12, 11, true, BRAND_PRIMARY_DARKER);
       y -= 22;
     }
     const cols = Math.max(1, section.headers.length);
@@ -329,7 +331,7 @@ export function buildDesignedPdf(title: string, inputDoc: PdfDoc): Buffer {
     const totalW = weights.reduce((a, b) => a + b, 0);
     const widths = weights.map((w) => (w / totalW) * usable);
     const headerCells = section.headers.map((h) => ({ text: h }));
-    const drawHeader = () => drawRow(headerCells, widths, size, { bold: true, fill: GREEN, color: "1 1 1" });
+    const drawHeader = () => drawRow(headerCells, widths, size, { bold: true, fill: BRAND_PRIMARY_DARKER, color: "1 1 1" });
     drawHeader();
     section.rows.forEach((row, ri) => {
       const cells = section.headers.map((_, i) => ({ text: String(row[i] ?? "-") }));

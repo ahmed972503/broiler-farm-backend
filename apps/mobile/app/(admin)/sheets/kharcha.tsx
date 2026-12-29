@@ -236,6 +236,7 @@ export default function BlankKharchaSheetScreen() {
       >
         {tx("Flock-wise Blank Kharcha", "Flock-wise Blank Kharcha")}
       </Text>
+      {/* Subtitle commented out (owner 2026-12-29), not deleted.
       <Text
         style={{
           color: colors.textSecondary,
@@ -249,6 +250,7 @@ export default function BlankKharchaSheetScreen() {
           "Har kharcha ek flock (35–45 din) se linked hota hai.",
         )}
       </Text>
+      */}
 
       <Card style={{ marginBottom: spacing.base, padding: spacing.base }}>
         <Text

@@ -1,5 +1,6 @@
 import { ChoozaEntry } from "../types";
 import { WORKER_SHIFT_TIME_ENABLED } from "../../../../features/flags";
+import { brandColors } from "../../../../theme";
 
 export function exportChoozaPdfHtml(
   choozaLog: ChoozaEntry[],
@@ -40,7 +41,7 @@ export function exportChoozaPdfHtml(
         <td style="color:#b91c1c; font-weight:bold;">${c.totalMort24h}</td>
         <td>${c.culls || "-"}</td>
         <td style="font-size:10px; color:#475569;">${c.deathReason || "Normal"}</td>
-        <td style="color:#059669; font-weight:bold;">${c.remainingBirds.toLocaleString()} Birds</td>
+        <td style="color:${brandColors.primary}; font-weight:bold;">${c.remainingBirds.toLocaleString()} Birds</td>
       </tr>`
     )
     .join("");
@@ -108,7 +109,7 @@ export function exportChoozaPdfHtml(
               <td style="color:#b91c1c;">${totalChoozaMort24hAll} Dead</td>
               <td>-</td>
               <td>-</td>
-              <td style="color:#059669;">${currentLiveBirds.toLocaleString()} Live</td>
+              <td style="color:${brandColors.primary};">${currentLiveBirds.toLocaleString()} Live</td>
             </tr>
           </tfoot>
         </table>

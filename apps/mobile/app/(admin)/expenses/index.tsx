@@ -10,8 +10,8 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { useTheme } from "../../../src/theme";
-import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, getTodayISO } from "../../../src/components/ui";
+import { useTheme, brandColors } from "../../../src/theme";
+import { Card, Badge, Button, Input, showToast, LoadingScreen, FormModal, DatePickerField, addDaysToISO, getTodayISO } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData, invalidateApiCache } from "../../../src/api/client";
 import { EXPENSE_CATEGORIES, sumExpenses, filterActiveFlocks } from "@broiler/shared";
 import { useTranslation } from "react-i18next";
@@ -38,9 +38,9 @@ export default function ExpensesScreen() {
   const [batches, setBatches] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Hide / Unhide System State
-  const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
-  const [hideAmounts, setHideAmounts] = useState<boolean>(false);
+  // Hide / Unhide feature commented out (owner request 2026-12-29, restore when he says):
+  // const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
+  // const [hideAmounts, setHideAmounts] = useState<boolean>(false);
 
   // Create Form state
   const [showForm, setShowForm] = useState(false);
@@ -163,6 +163,7 @@ export default function ExpensesScreen() {
     return Object.values(groups).sort((a, b) => b.key.localeCompare(a.key));
   }, [filteredExpenses, isUrdu]);
 
+  /* Hide / Unhide helpers commented out (owner request 2026-12-29):
   // Hide / Unhide Month Helpers
   const toggleMonthCollapse = (monthKey: string) => {
     setCollapsedMonths((prev) => ({
@@ -187,6 +188,8 @@ export default function ExpensesScreen() {
       setCollapsedMonths(all);
     }
   };
+
+  */
 
   // CREATE EXPENSE (POST)
   const handleCreateExpense = async () => {
@@ -478,11 +481,14 @@ export default function ExpensesScreen() {
               />
             </View>
             <View style={{ flex: 1 }}>
-              <Input
-                label={tx("Date (YYYY-MM-DD)", "Tareekh")}
+              <DatePickerField
+                label={tx("Date", "Tareekh")}
                 value={date}
-                onChangeText={setDate}
-                placeholder="2026-11-29"
+                onChangeDate={setDate}
+                quickPresets={[
+                  { label: tx("Today (Aaj)", "Aaj"), iso: getTodayISO() },
+                  { label: tx("Yesterday", "Kal"), iso: addDaysToISO(getTodayISO(), -1) },
+                ]}
               />
             </View>
           </View>
@@ -494,6 +500,7 @@ export default function ExpensesScreen() {
             onChangeText={setDescription}
           />
 
+          {/* COMMENTED OUT (owner request 2026-12-29): Paid To / Vendor + Payment Method hidden from Record Farm Expense form, nothing deleted. State kept: save sends paidTo "" and paymentMethod "cash" defaults.
           <View style={{ flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Input
@@ -535,6 +542,7 @@ export default function ExpensesScreen() {
               </View>
             </View>
           </View>
+          */}
 
           <View style={{ marginTop: 10 }}>
             <Button
@@ -556,8 +564,8 @@ export default function ExpensesScreen() {
             style={[
               styles.monthPill,
               {
-                backgroundColor: selectedBatchId === "all" ? "#059669" : colors.surface,
-                borderColor: selectedBatchId === "all" ? "#059669" : colors.border,
+                backgroundColor: selectedBatchId === "all" ? brandColors.primary : colors.surface,
+                borderColor: selectedBatchId === "all" ? brandColors.primary : colors.border,
               },
             ]}
           >
@@ -582,8 +590,8 @@ export default function ExpensesScreen() {
                 style={[
                   styles.monthPill,
                   {
-                    backgroundColor: active ? "#059669" : colors.surface,
-                    borderColor: active ? "#059669" : colors.border,
+                    backgroundColor: active ? brandColors.primary : colors.surface,
+                    borderColor: active ? brandColors.primary : colors.border,
                   },
                 ]}
               >
@@ -665,7 +673,7 @@ export default function ExpensesScreen() {
                   style={{
                     fontSize: 10,
                     fontWeight: "700",
-                    color: isSel ? "#D1FAE5" : colors.primary,
+                    color: isSel ? brandColors.primaryBgSoft : colors.primary,
                     marginLeft: 4,
                   }}
                 >
@@ -799,10 +807,14 @@ export default function ExpensesScreen() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Input
-                    label={tx("Date (YYYY-MM-DD)", "Tareekh")}
+                  <DatePickerField
+                    label={tx("Date", "Tareekh")}
                     value={editDate}
-                    onChangeText={setEditDate}
+                    onChangeDate={setEditDate}
+                    quickPresets={[
+                      { label: tx("Today (Aaj)", "Aaj"), iso: getTodayISO() },
+                      { label: tx("Yesterday", "Kal"), iso: addDaysToISO(getTodayISO(), -1) },
+                    ]}
                   />
                 </View>
               </View>
@@ -846,11 +858,13 @@ export default function ExpensesScreen() {
                 onChangeText={setEditDescription}
               />
 
+              {/* COMMENTED OUT (owner request 2026-12-29): Paid To / Vendor hidden in Edit Expense form, nothing deleted. Existing paidTo/paymentMethod values are preserved on save via edit state.
               <Input
                 label={tx("Paid To / Vendor", "Kis Ko Ada Kiye")}
                 value={editPaidTo}
                 onChangeText={setEditPaidTo}
               />
+              */}
 
               <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
                 <TouchableOpacity
@@ -910,6 +924,7 @@ export default function ExpensesScreen() {
               </Text>
             </View>
 
+            {/* Hide Rs. / Hide All buttons commented out (owner request 2026-12-29):
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <TouchableOpacity
                 onPress={() => setHideAmounts(!hideAmounts)}
@@ -965,16 +980,17 @@ export default function ExpensesScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
+            */}
           </View>
 
           {groupedByMonth.map((group) => {
-            const isCollapsed = !!collapsedMonths[group.key];
+            const isCollapsed = false; // hide/unhide commented out: !!collapsedMonths[group.key]
             return (
               <View key={group.key} style={{ marginBottom: 14 }}>
                 {/* Month Section Header (Interactive Hide / Unhide) */}
                 <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => toggleMonthCollapse(group.key)}
+                  activeOpacity={1}
+                  // onPress={() => toggleMonthCollapse(group.key)} // hide/unhide commented out
                   style={[
                     styles.monthSectionHeader,
                     {
@@ -992,6 +1008,7 @@ export default function ExpensesScreen() {
                     <Text style={{ fontSize: 13, fontWeight: "800", color: colors.text }}>
                       {group.monthLabel}
                     </Text>
+                    {/* Hidden badge commented out (hide/unhide off):
                     {isCollapsed && (
                       <View
                         style={{
@@ -1010,14 +1027,16 @@ export default function ExpensesScreen() {
                         </Text>
                       </View>
                     )}
+                    */}
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <Text style={{ fontSize: 11, color: colors.textMuted }}>
                       {group.items.length} {tx("entries", "records")}
                     </Text>
                     <Text style={{ fontSize: 13, fontWeight: "800", color: colors.danger }}>
-                      {hideAmounts ? "-Rs. ••••" : `-Rs. ${group.total.toLocaleString()}`}
+                      {`-Rs. ${group.total.toLocaleString()}` /* hideAmounts masked amount commented out */}
                     </Text>
+                    {/* Eye/chevron toggle commented out (hide/unhide off):
                     <View
                       style={{
                         flexDirection: "row",
@@ -1042,6 +1061,7 @@ export default function ExpensesScreen() {
                         color={isCollapsed ? colors.textMuted : colors.primary}
                       />
                     </View>
+                    */}
                   </View>
                 </TouchableOpacity>
 
@@ -1098,7 +1118,7 @@ export default function ExpensesScreen() {
                               <Text
                                 style={{ color: colors.danger, fontSize: 16, fontWeight: "800" }}
                               >
-                                {hideAmounts ? "-Rs. ••••" : `-Rs. ${Number(exp.amount || 0).toLocaleString()}`}
+                                {`-Rs. ${Number(exp.amount || 0).toLocaleString()}` /* hideAmounts masked amount commented out */}
                               </Text>
 
                               {/* Action buttons: Edit & Delete */}

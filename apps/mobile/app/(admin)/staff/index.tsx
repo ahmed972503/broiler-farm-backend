@@ -50,6 +50,18 @@ function labourRowDisplay(item: any) {
       Number(item.advance ?? item.advancesDeducted) || 0,
     ),
     netPayable: Math.round(Number(item.netPayable) || 0),
+    previousUnpaid: Math.round(Number(item.previousUnpaid) || 0),
+    totalOwed: Math.round(
+      Number(
+        item.totalOwed ??
+          (Number(item.netPayable) || 0) +
+            (Number(item.previousUnpaid) || 0),
+      ) || 0,
+    ),
+    paid: Math.round(Number(item.paid) || 0),
+    balanceDue: Math.round(
+      Number(item.balanceDue ?? item.netPayable) || 0,
+    ),
     carryNext: Math.round(Number(item.carryNext) || 0),
   };
 }
@@ -75,6 +87,10 @@ export default function StaffManagementScreen() {
   const [monthlySalary, setMonthlySalary] = useState("");
   const [salaryEffectiveMonth, setSalaryEffectiveMonth] = useState(
     new Date().toISOString().substring(0, 7),
+  );
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState(
+    new Date().getFullYear(),
   );
   const [hasLeft, setHasLeft] = useState(false);
   const [leavingDate, setLeavingDate] = useState(todayYmd());
@@ -108,6 +124,8 @@ export default function StaffManagementScreen() {
     setName("");
     setPhone("");
     setMonthlySalary("");
+    setSalaryEffectiveMonth(new Date().toISOString().substring(0, 7));
+    setShowMonthPicker(false);
     setJoiningDate(todayYmd());
     setHasLeft(false);
     setLeavingDate(todayYmd());
@@ -118,6 +136,7 @@ export default function StaffManagementScreen() {
     // salary (which is 0 after the leaving month).
     const salary = Math.round(Number(item.monthlySalary) || 0);
     setAdvanceFor(null);
+    setPayFor(null);
     setLeaveFor(null);
     setEditingStaffId(String(item.staffId || ""));
     setName(String(item.staffName || ""));
@@ -125,7 +144,9 @@ export default function StaffManagementScreen() {
       item.phone && item.phone !== "03000000000" ? String(item.phone) : "",
     );
     setJoiningDate(item.joiningDate || todayYmd());
-    setMonthlySalary(String(Math.round(salary)));
+    setMonthlySalary(salary > 0 ? String(Math.round(salary)) : "");
+    setPickerYear(new Date().getFullYear());
+    setShowMonthPicker(false);
     const left =
       item.status === "inactive" || Boolean(item.leavingDate);
     setHasLeft(left);
@@ -141,6 +162,15 @@ export default function StaffManagementScreen() {
   const [savingAdvance, setSavingAdvance] = useState(false);
 
   const [deletingStaffId, setDeletingStaffId] = useState<string | null>(null);
+
+  const [payFor, setPayFor] = useState<any | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payDate, setPayDate] = useState(todayYmd());
+  const [payNote, setPayNote] = useState("");
+  const [savingPay, setSavingPay] = useState(false);
+  const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(
+    null,
+  );
 
   // Leave state kept for the commented-out leave UI below.
   const [leaveFor, setLeaveFor] = useState<any | null>(null);
@@ -500,6 +530,106 @@ export default function StaffManagementScreen() {
     }
   };
 
+  const openPaySalary = (item: any) => {
+    setAdvanceFor(null);
+    setLeaveFor(null);
+    resetLabourForm();
+    setPayFor(item);
+    // Prefill remaining balance; admin can type a smaller amount
+    // for a partial payment, baqi balance reh jayega.
+    const due = labourRowDisplay(item).balanceDue;
+    setPayAmount(due > 0 ? String(due) : "");
+    setPayDate(todayYmd());
+    setPayNote("");
+    scrollToForm();
+  };
+
+  const handlePaySalary = async () => {
+    const amount = parseFloat(payAmount);
+    if (!payFor || !(amount > 0) || !payDate) {
+      showDialog(
+        tx("Required", "Zaroori"),
+        tx("Enter amount and date.", "Raqam aur date likho."),
+      );
+      return;
+    }
+    if (savingPay) return;
+    const staffId = String(payFor.staffId);
+    setSavingPay(true);
+    setPayFor(null);
+    setPayAmount("");
+    setPayNote("");
+    setPayDate(todayYmd());
+    try {
+      const res = await apiFetch("/api/staff/salary-payments", {
+        method: "POST",
+        body: JSON.stringify({
+          staffId,
+          date: payDate,
+          month,
+          amount,
+          note: payNote.trim(),
+        }),
+      });
+      if (res.success) {
+        showToast({
+          type: "success",
+          title: tx("Salary paid", "Salary de di"),
+          message: `Rs ${amount.toLocaleString()}`,
+        });
+        loadData(true);
+        if (historyFor && String(historyFor.staffId) === staffId) {
+          openHistory(historyFor);
+        }
+      } else {
+        throw new Error(res.error || "Failed");
+      }
+    } catch (e: any) {
+      showDialog("Error", e.message);
+    } finally {
+      setSavingPay(false);
+    }
+  };
+
+  const handleDeletePayment = (payment: any) => {
+    const id = String(payment?.id || "");
+    if (!id || deletingPaymentId) return;
+    showDialog(
+      tx("Delete payment?", "Payment delete karoon?"),
+      tx(
+        `Rs ${fmtRs(payment.amount)} on ${payment.date} will be removed and balance will be recalculated.`,
+        `${payment.date} ki Rs ${fmtRs(payment.amount)} payment hat jayegi aur balance dobara hisab hoga.`,
+      ),
+      [
+        { text: tx("Cancel", "Cancel"), style: "cancel" },
+        {
+          text: tx("Delete", "Delete"),
+          style: "destructive",
+          onPress: async () => {
+            setDeletingPaymentId(id);
+            try {
+              const res = await apiFetch(
+                `/api/staff/salary-payments/${id}`,
+                { method: "DELETE" },
+              );
+              if (!res.success) throw new Error(res.error || "Failed");
+              showToast({
+                type: "success",
+                title: tx("Payment deleted", "Payment delete ho gayi"),
+              });
+              loadData(true);
+              if (historyFor) openHistory(historyFor);
+            } catch (e: any) {
+              showDialog("Error", e?.message || "");
+            } finally {
+              setDeletingPaymentId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   // Leave/attendance commented out (not deleted): no attendance
   // API call from the UI, salary does not use attendance. Backend
   // attendance table + /api/staff/attendance route remain as-is.
@@ -618,7 +748,7 @@ export default function StaffManagementScreen() {
         )}
       </Text>
 
-      {!showAdd && !advanceFor && !leaveFor && !historyFor ? (
+      {!showAdd && !advanceFor && !payFor && !leaveFor && !historyFor ? (
         <Button
           title={tx("+ Add labour", "+ Labour add karo")}
           onPress={() => {
@@ -678,19 +808,158 @@ export default function StaffManagementScreen() {
               value={monthlySalary}
               onChangeText={setMonthlySalary}
               keyboardType="decimal-pad"
+              placeholder={tx("e.g. 30000", "masalan 30000")}
               returnKeyType="next"
               blurOnSubmit
             />
             {editingStaffId ? (
-              <Input
-                label={tx(
-                  "New salary effective month (YYYY-MM)",
-                  "Nayi salary kis month se (YYYY-MM)",
-                )}
-                value={salaryEffectiveMonth}
-                onChangeText={setSalaryEffectiveMonth}
-                placeholder="2026-12"
-              />
+              <View style={{ marginBottom: 12 }}>
+                <Text
+                  style={{
+                    color: colors.textMuted,
+                    fontSize: 13,
+                    fontWeight: "700",
+                    marginBottom: 6,
+                  }}
+                >
+                  {tx(
+                    "New salary effective month",
+                    "Nayi salary kis month se",
+                  )}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setShowMonthPicker((v) => !v)}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 10,
+                    padding: 14,
+                    backgroundColor: colors.surface,
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontWeight: "700",
+                      fontSize: 15,
+                    }}
+                  >
+                    {monthLabel(salaryEffectiveMonth)} (
+                    {salaryEffectiveMonth})
+                  </Text>
+                  <Text style={{ color: colors.primary, fontWeight: "800" }}>
+                    {tx("Select", "Chuno")} ▾
+                  </Text>
+                </TouchableOpacity>
+                {showMonthPicker ? (
+                  <View
+                    style={{
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      borderRadius: 10,
+                      padding: 12,
+                      marginTop: 8,
+                      backgroundColor: colors.card,
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: 10,
+                      }}
+                    >
+                      <TouchableOpacity
+                        onPress={() => setPickerYear((y) => y - 1)}
+                        style={{ padding: 8 }}
+                      >
+                        <Text
+                          style={{
+                            color: colors.primary,
+                            fontWeight: "900",
+                            fontSize: 16,
+                          }}
+                        >
+                          ‹
+                        </Text>
+                      </TouchableOpacity>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "900",
+                          fontSize: 16,
+                        }}
+                      >
+                        {pickerYear}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => setPickerYear((y) => y + 1)}
+                        style={{ padding: 8 }}
+                      >
+                        <Text
+                          style={{
+                            color: colors.primary,
+                            fontWeight: "900",
+                            fontSize: 16,
+                          }}
+                        >
+                          ›
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      {[
+                        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+                      ].map((name, i) => {
+                        const value = `${pickerYear}-${String(i + 1).padStart(2, "0")}`;
+                        const selected = value === salaryEffectiveMonth;
+                        return (
+                          <TouchableOpacity
+                            key={value}
+                            onPress={() => {
+                              setSalaryEffectiveMonth(value);
+                              setShowMonthPicker(false);
+                            }}
+                            style={{
+                              width: "22%",
+                              paddingVertical: 10,
+                              borderRadius: 8,
+                              alignItems: "center",
+                              backgroundColor: selected
+                                ? colors.primary
+                                : colors.surface,
+                              borderWidth: 1,
+                              borderColor: selected
+                                ? colors.primary
+                                : colors.border,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: selected ? "#fff" : colors.text,
+                                fontWeight: "800",
+                              }}
+                            >
+                              {name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+              </View>
             ) : null}
             <Input
               label={tx("Phone (optional)", "Phone (optional)")}
@@ -829,6 +1098,102 @@ export default function StaffManagementScreen() {
             </View>
         </FormModal>
 
+        <FormModal
+          visible={Boolean(payFor)}
+          title={`${tx("Pay Salary — ", "Salary do — ")}${payFor?.staffName || ""}`}
+          onClose={() => setPayFor(null)}
+        >
+            {payFor
+              ? (() => {
+                  const d = labourRowDisplay(payFor);
+                  const lines = [
+                    [tx("Net payable (this month)", "Is mahine ki baqi"), d.netPayable],
+                    [tx("Previous unpaid balance", "Pichla baqi balance"), d.previousUnpaid],
+                    [tx("Total dena", "Kul dena"), d.totalOwed],
+                    [tx("Paid this month", "Is mahine diya"), d.paid],
+                    [tx("Balance due", "Baqi balance"), d.balanceDue],
+                  ] as const;
+                  return (
+                    <View style={{ marginBottom: 12, gap: 4 }}>
+                      {lines.map(([label, value], i) => (
+                        <View
+                          key={label}
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            borderTopWidth:
+                              i === 2 || i === 4
+                                ? StyleSheet.hairlineWidth
+                                : 0,
+                            borderTopColor: colors.border,
+                            paddingTop: i === 2 || i === 4 ? 6 : 0,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color:
+                                i >= 2 ? colors.text : colors.textMuted,
+                              fontWeight: i >= 2 ? "800" : "600",
+                              fontSize: 13,
+                            }}
+                          >
+                            {label}
+                          </Text>
+                          <Text
+                            style={{
+                              color:
+                                i === 4 ? colors.primary : colors.text,
+                              fontWeight: "800",
+                              fontSize: 13,
+                            }}
+                          >
+                            Rs {fmtRs(value)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })()
+              : null}
+            <Input
+              label={tx("Amount (PKR)", "Raqam (PKR)")}
+              value={payAmount}
+              onChangeText={setPayAmount}
+              keyboardType="numeric"
+            />
+            <DatePickerField
+              label={tx("Date", "Tareekh")}
+              value={payDate}
+              onChangeDate={setPayDate}
+              quickPresets={[
+                { label: tx("Today", "Aaj"), iso: getTodayISO() },
+                {
+                  label: tx("Yesterday", "Kal"),
+                  iso: addDaysToISO(getTodayISO(), -1),
+                },
+              ]}
+            />
+            <Input
+              label={tx("Note (optional)", "Note (optional)")}
+              value={payNote}
+              onChangeText={setPayNote}
+            />
+            <View style={styles.row}>
+              <Button
+                title={tx("Cancel", "Cancel")}
+                variant="outline"
+                onPress={() => setPayFor(null)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={tx("Save payment", "Payment save")}
+                onPress={handlePaySalary}
+                loading={savingPay}
+                style={{ flex: 1 }}
+              />
+            </View>
+        </FormModal>
+
         {/* Leave modal commented out (not deleted).
         <FormModal
           visible={Boolean(leaveFor)}
@@ -894,33 +1259,71 @@ export default function StaffManagementScreen() {
               </View>
             ) : historyData ? (
               <View style={{ gap: 14, paddingBottom: 8 }}>
-                <View>
-                  <Text
+                <View style={{ gap: 4 }}>
+                  <View
                     style={{
-                      color: colors.text,
-                      fontWeight: "800",
-                      fontSize: 15,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
                     }}
                   >
-                    {historyData.staff?.name || historyFor?.staffName || ""}
-                  </Text>
-                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                    {[
-                      historyData.staff?.phone &&
-                      historyData.staff.phone !== "03000000000"
-                        ? historyData.staff.phone
-                        : "",
-                      historyData.staff?.joiningDate
-                        ? `${tx("Joined", "Join")}: ${historyData.staff.joiningDate}`
-                        : "",
-                      historyData.staff?.status === "inactive" ||
-                      historyData.staff?.leavingDate
-                        ? tx("Left", "Chor gaya")
-                        : tx("Active", "Active"),
-                      `${tx("Salary", "Salary")}: Rs ${fmtRs(historyData.summary?.salary)}`,
-                    ]
-                      .filter(Boolean)
-                      .join("  ·  ")}
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 18,
+                        flex: 1,
+                      }}
+                    >
+                      {historyData.staff?.name || historyFor?.staffName || ""}
+                    </Text>
+                    <View
+                      style={{
+                        backgroundColor:
+                          historyData.staff?.status === "inactive" ||
+                          historyData.staff?.leavingDate
+                            ? colors.surface
+                            : colors.primary,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        borderRadius: 999,
+                        paddingHorizontal: 10,
+                        paddingVertical: 3,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color:
+                            historyData.staff?.status === "inactive" ||
+                            historyData.staff?.leavingDate
+                              ? colors.textMuted
+                              : "#fff",
+                          fontWeight: "700",
+                          fontSize: 11,
+                        }}
+                      >
+                        {historyData.staff?.status === "inactive" ||
+                        historyData.staff?.leavingDate
+                          ? tx("Left", "Chor gaya")
+                          : tx("Active", "Active")}
+                      </Text>
+                    </View>
+                  </View>
+                  {historyData.staff?.phone &&
+                  historyData.staff.phone !== "03000000000" ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                      {historyData.staff.phone}
+                    </Text>
+                  ) : null}
+                  {historyData.staff?.joiningDate ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                      {tx("Joined", "Join")}: {historyData.staff.joiningDate}
+                    </Text>
+                  ) : null}
+                  <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                    {tx("Salary", "Salary")}: Rs{" "}
+                    {fmtRs(historyData.summary?.salary)}
                   </Text>
                 </View>
 
@@ -929,16 +1332,16 @@ export default function StaffManagementScreen() {
                     backgroundColor: colors.surface,
                     borderWidth: 1,
                     borderColor: colors.border,
-                    borderRadius: 8,
-                    padding: 10,
-                    gap: 4,
+                    borderRadius: 10,
+                    padding: 12,
+                    gap: 8,
                   }}
                 >
                   <Text
                     style={{
                       color: colors.text,
                       fontWeight: "800",
-                      fontSize: 13,
+                      fontSize: 14,
                     }}
                   >
                     {tx(
@@ -946,44 +1349,241 @@ export default function StaffManagementScreen() {
                       `Is mahine (${monthLabel(month)})`,
                     )}
                   </Text>
-                  <Text style={{ color: colors.text, fontSize: 12 }}>
-                    {tx("Salary", "Salary")}: Rs{" "}
-                    {fmtRs(historyData.summary?.salary)} ·{" "}
-                    {tx("Previous carry", "Pichla carry")}: −Rs{" "}
-                    {fmtRs(historyData.summary?.previousCarry)} ·{" "}
-                    {tx("Advance", "Peshgi")}: −Rs{" "}
-                    {fmtRs(
-                      historyData.summary?.advance ??
-                        historyData.summary?.advances,
-                    )}
-                  </Text>
-                  <Text
+                  {[
+                    {
+                      label: tx("Salary", "Salary"),
+                      value: `Rs ${fmtRs(historyData.summary?.salary)}`,
+                    },
+                    {
+                      label: tx("Previous carry", "Pichla carry"),
+                      value: `−Rs ${fmtRs(historyData.summary?.previousCarry)}`,
+                    },
+                    {
+                      label: tx("Advance", "Peshgi"),
+                      value: `−Rs ${fmtRs(
+                        historyData.summary?.advance ??
+                          historyData.summary?.advances,
+                      )}`,
+                    },
+                  ].map((row) => (
+                    <View
+                      key={row.label}
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                        {row.label}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          textAlign: "right",
+                        }}
+                      >
+                        {row.value}
+                      </Text>
+                    </View>
+                  ))}
+                  <View
                     style={{
-                      color: colors.primary,
-                      fontWeight: "800",
-                      fontSize: 13,
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: colors.border,
+                      paddingTop: 8,
+                      gap: 8,
                     }}
                   >
-                    {tx("Net payable", "Baqi milni")}: Rs{" "}
-                    {fmtRs(historyData.summary?.netPayable)} ·{" "}
-                    {tx("Carry next", "Agla carry")}: Rs{" "}
-                    {fmtRs(historyData.summary?.carryNext)}
-                  </Text>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontWeight: "800",
+                          fontSize: 14,
+                        }}
+                      >
+                        {tx("Net payable (this month)", "Is mahine ki baqi")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontWeight: "800",
+                          fontSize: 15,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.netPayable)}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                        {tx(
+                          "Previous unpaid balance",
+                          "Pichla baqi balance",
+                        )}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.previousUnpaid)}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "800",
+                          fontSize: 14,
+                        }}
+                      >
+                        {tx("Total dena", "Kul dena")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "800",
+                          fontSize: 14,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs{" "}
+                        {fmtRs(
+                          historyData.summary?.totalOwed ??
+                            (Number(historyData.summary?.netPayable) || 0) +
+                              (Number(
+                                historyData.summary?.previousUnpaid,
+                              ) || 0),
+                        )}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                        {tx("Carry next", "Agla carry")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.carryNext)}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                        {tx("Paid", "Diya gaya")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.success,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.paid)}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.text,
+                          fontWeight: "800",
+                          fontSize: 14,
+                        }}
+                      >
+                        {tx("Balance due", "Baqi balance")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontWeight: "800",
+                          fontSize: 15,
+                          textAlign: "right",
+                        }}
+                      >
+                        Rs {fmtRs(historyData.summary?.balanceDue)}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
 
                 <View style={{ gap: 6 }}>
-                  <Text
+                  <View
                     style={{
-                      color: colors.text,
-                      fontWeight: "800",
-                      fontSize: 13,
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      gap: 12,
                     }}
                   >
-                    {tx("Advances", "Peshgi")} (
-                    {historyData.totals?.advanceCount ?? 0}) ·{" "}
-                    {tx("Total", "Kul")} Rs{" "}
-                    {fmtRs(historyData.totals?.advancesAllTime)}
-                  </Text>
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 14,
+                      }}
+                    >
+                      {tx("Advances", "Peshgi")} (
+                      {historyData.totals?.advanceCount ?? 0})
+                    </Text>
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 13,
+                        textAlign: "right",
+                      }}
+                    >
+                      {tx("Total", "Kul")} Rs{" "}
+                      {fmtRs(historyData.totals?.advancesAllTime)}
+                    </Text>
+                  </View>
                   {(historyData.advanceMonthSubtotals || []).map(
                     (m: any) => (
                       <Text
@@ -1035,6 +1635,107 @@ export default function StaffManagementScreen() {
                         >
                           −Rs {fmtRs(a.amount)}
                         </Text>
+                      </View>
+                    ))
+                  )}
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      gap: 12,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 14,
+                      }}
+                    >
+                      {tx("Salary payments", "Salary payments")} (
+                      {historyData.totals?.paymentCount ?? 0})
+                    </Text>
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontWeight: "800",
+                        fontSize: 13,
+                        textAlign: "right",
+                      }}
+                    >
+                      {tx("Total", "Kul")} Rs{" "}
+                      {fmtRs(historyData.totals?.paymentsAllTime)}
+                    </Text>
+                  </View>
+                  {(historyData.payments || []).length === 0 ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                      {tx(
+                        "No salary payments yet.",
+                        "Abhi koi salary payment nahi.",
+                      )}
+                    </Text>
+                  ) : (
+                    (historyData.payments || []).map((pay: any) => (
+                      <View
+                        key={pay.id || `${pay.date}-${pay.amount}`}
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 8,
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: colors.border,
+                          paddingVertical: 6,
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontSize: 12 }}>
+                            {pay.date}
+                            {pay.note ? ` · ${pay.note}` : ""}
+                          </Text>
+                          <Text
+                            style={{ color: colors.textMuted, fontSize: 11 }}
+                          >
+                            {tx("For month", "Mahina")}: {pay.month}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            color: colors.success,
+                            fontWeight: "700",
+                            fontSize: 12,
+                          }}
+                        >
+                          Rs {fmtRs(pay.amount)}
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => handleDeletePayment(pay)}
+                          disabled={deletingPaymentId === String(pay.id)}
+                          style={[
+                            styles.actionChip,
+                            {
+                              borderColor: colors.danger,
+                              backgroundColor: colors.surface,
+                              opacity:
+                                deletingPaymentId === String(pay.id)
+                                  ? 0.55
+                                  : 1,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              color: colors.danger,
+                              fontSize: 11,
+                              fontWeight: "700",
+                            }}
+                          >
+                            {tx("Delete", "Delete")}
+                          </Text>
+                        </TouchableOpacity>
                       </View>
                     ))
                   )}
@@ -1110,8 +1811,8 @@ export default function StaffManagementScreen() {
 
                 <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                   {tx(
-                    "Salary is paid after deducting advances above; there is no separate salary payment record.",
-                    "Salary upar wali peshgi kaat kar di jati hai; alag salary payment record nahi hai.",
+                    "Balance due = net payable − paid. Unpaid balance carries to next month; overpayment is deducted next month like advance.",
+                    "Baqi balance = net payable − diya gaya. Na diya gaya balance aglay mahine mein jayega; zyada diya gaya peshgi ki tarah aglay mahine katay ga.",
                   )}
                 </Text>
               </View>
@@ -1190,11 +1891,22 @@ export default function StaffManagementScreen() {
                   minWidth: 120,
                 },
                 {
+                  label: tx("Previous unpaid", "Pichla baqi"),
+                  flex: 1.2,
+                  minWidth: 120,
+                },
+                { label: tx("Paid", "Diya gaya"), flex: 1, minWidth: 100 },
+                {
+                  label: tx("Balance due", "Baqi balance"),
+                  flex: 1.2,
+                  minWidth: 120,
+                },
+                {
                   label: tx("Carry next", "Agla carry"),
                   flex: 1.1,
                   minWidth: 110,
                 },
-                { label: tx("Actions", "Actions"), flex: 3.2, minWidth: 360 },
+                { label: tx("Actions", "Actions"), flex: 3.8, minWidth: 440 },
               ].map((h) => (
                 <Text
                   key={h.label}
@@ -1215,8 +1927,16 @@ export default function StaffManagementScreen() {
             </View>
 
             {wageSummaries.map((item, idx) => {
-              const { salary, previousCarry, advance, netPayable, carryNext } =
-                labourRowDisplay(item);
+              const {
+                salary,
+                previousCarry,
+                advance,
+                netPayable,
+                previousUnpaid,
+                paid,
+                balanceDue,
+                carryNext,
+              } = labourRowDisplay(item);
               const isLeft =
                 item.status === "inactive" || Boolean(item.leavingDate);
               return (
@@ -1362,6 +2082,46 @@ export default function StaffManagementScreen() {
                     style={[
                       styles.tableCell,
                       {
+                        flex: 1.2,
+                        minWidth: 120,
+                        color:
+                          previousUnpaid > 0 ? colors.danger : colors.text,
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {previousUnpaid > 0 ? fmtRs(previousUnpaid) : "—"}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1,
+                        minWidth: 100,
+                        color: paid > 0 ? colors.success : colors.text,
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {paid > 0 ? fmtRs(paid) : "—"}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1.2,
+                        minWidth: 120,
+                        color: colors.primary,
+                        fontWeight: "800",
+                      },
+                    ]}
+                  >
+                    {fmtRs(balanceDue)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
                         flex: 1.1,
                         minWidth: 110,
                         color: carryNext > 0 ? colors.danger : colors.text,
@@ -1373,8 +2133,8 @@ export default function StaffManagementScreen() {
                   </Text>
                   <View
                     style={{
-                      flex: 3.2,
-                      minWidth: 360,
+                      flex: 3.8,
+                      minWidth: 440,
                       flexDirection: "row",
                       alignItems: "center",
                       flexWrap: "wrap",
@@ -1426,6 +2186,26 @@ export default function StaffManagementScreen() {
                         }}
                       >
                         {tx("Advance", "Peshgi")}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => openPaySalary(item)}
+                      style={[
+                        styles.actionChip,
+                        {
+                          borderColor: colors.success,
+                          backgroundColor: colors.success,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: "#FFFFFF",
+                          fontSize: 11,
+                          fontWeight: "700",
+                        }}
+                      >
+                        {tx("Pay Salary", "Salary do")}
                       </Text>
                     </TouchableOpacity>
                     {/* Leave button commented out (not deleted).
@@ -1520,16 +2300,32 @@ export default function StaffManagementScreen() {
                     acc.previousCarry += m.previousCarry;
                     acc.advance += m.advance;
                     acc.netPayable += m.netPayable;
+                    acc.previousUnpaid += m.previousUnpaid;
+                    acc.paid += m.paid;
+                    acc.balanceDue += m.balanceDue;
                     acc.carryNext += m.carryNext;
                     return acc;
                   },
-                  { salary: 0, previousCarry: 0, advance: 0, netPayable: 0, carryNext: 0 },
+                  {
+                    salary: 0,
+                    previousCarry: 0,
+                    advance: 0,
+                    netPayable: 0,
+                    previousUnpaid: 0,
+                    paid: 0,
+                    balanceDue: 0,
+                    carryNext: 0,
+                  },
                 );
               const isLeftRow = (item: any) =>
                 item.isLeft || item.status === "inactive" || Boolean(item.leavingDate);
+              const leftRows = wageSummaries.filter(isLeftRow);
               const totalLines = [
                 { label: tx("Total (active)", "Kul (active)"), totals: sumRows(wageSummaries.filter((r) => !isLeftRow(r))) },
-                { label: tx("Total (left labour)", "Kul (left labour)"), totals: sumRows(wageSummaries.filter(isLeftRow)) },
+                // Left-labour total only when left labour exists.
+                ...(leftRows.length > 0
+                  ? [{ label: tx("Total (left labour)", "Kul (left labour)"), totals: sumRows(leftRows) }]
+                  : []),
               ];
               return totalLines.map(({ label, totals }) => (
                 <View
@@ -1563,7 +2359,7 @@ export default function StaffManagementScreen() {
                       },
                     ]}
                   >
-                    {tx("Total", "Kul")}
+                    {label}
                   </Text>
                   <Text
                     style={[styles.tableCell, { flex: 1.1, minWidth: 110 }]}
@@ -1633,6 +2429,47 @@ export default function StaffManagementScreen() {
                     style={[
                       styles.tableCell,
                       {
+                        flex: 1.2,
+                        minWidth: 120,
+                        color: colors.danger,
+                        fontWeight: "800",
+                      },
+                    ]}
+                  >
+                    {totals.previousUnpaid > 0
+                      ? fmtRs(totals.previousUnpaid)
+                      : "—"}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1,
+                        minWidth: 100,
+                        color: colors.success,
+                        fontWeight: "800",
+                      },
+                    ]}
+                  >
+                    {totals.paid > 0 ? fmtRs(totals.paid) : "—"}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
+                        flex: 1.2,
+                        minWidth: 120,
+                        color: colors.primary,
+                        fontWeight: "900",
+                      },
+                    ]}
+                  >
+                    {fmtRs(totals.balanceDue)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableCell,
+                      {
                         flex: 1.1,
                         minWidth: 110,
                         color: colors.danger,
@@ -1642,7 +2479,7 @@ export default function StaffManagementScreen() {
                   >
                     {totals.carryNext > 0 ? fmtRs(totals.carryNext) : "—"}
                   </Text>
-                  <View style={{ flex: 3.2, minWidth: 360 }} />
+                  <View style={{ flex: 3.8, minWidth: 440 }} />
                 </View>
               ));
             })()}

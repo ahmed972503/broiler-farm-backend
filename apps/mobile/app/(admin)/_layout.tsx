@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { Slot, useRouter, usePathname } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { useTranslation } from "react-i18next";
 import { changeLanguage } from "../../src/i18n";
@@ -407,7 +407,7 @@ export default function AdminLayout() {
             >
               <View
                 style={{
-                  backgroundColor: i18n.language === "en" ? "#059669" : "transparent",
+                  backgroundColor: i18n.language === "en" ? brandColors.primary : "transparent",
                   paddingHorizontal: 8,
                   paddingVertical: 3,
                   borderRadius: 14,
@@ -420,7 +420,7 @@ export default function AdminLayout() {
               </View>
               <View
                 style={{
-                  backgroundColor: i18n.language === "ur" ? "#059669" : "transparent",
+                  backgroundColor: i18n.language === "ur" ? brandColors.primary : "transparent",
                   paddingHorizontal: 8,
                   paddingVertical: 3,
                   borderRadius: 14,

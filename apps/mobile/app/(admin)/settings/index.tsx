@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, ScrollView, StyleSheet, Alert, Switch } from "react-native";
-import { useTheme } from "../../../src/theme";
+import { useTheme, brandColors } from "../../../src/theme";
 import { Card, Button, Input, showToast, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
@@ -314,15 +314,15 @@ export default function SettingsScreen() {
       </Card>
 
       {/* Push & Local Notifications Center */}
-      <Card elevated style={{ backgroundColor: mode === "dark" ? "rgba(5, 150, 105, 0.15)" : "#F0FDF4", borderColor: "#059669", borderWidth: 2, marginBottom: spacing.md }}>
+      <Card elevated style={{ backgroundColor: mode === "dark" ? brandColors.primaryAlpha15 : brandColors.primaryBgFaint, borderColor: brandColors.primary, borderWidth: 2, marginBottom: spacing.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
           <Ionicons name="notifications" size={22} color={colors.primary} style={{ marginRight: 8 }} />
-          <Text style={{ color: mode === "dark" ? "#34D399" : "#065F46", fontSize: 16, fontWeight: "700" }}>
+          <Text style={{ color: mode === "dark" ? brandColors.primarySoft : brandColors.primaryDarker, fontSize: 16, fontWeight: "700" }}>
             {tx("Farm Notifications & Routine Reminders", "Farm Notifications Aur Mamool Ke Reminders")}
           </Text>
         </View>
 
-        <Text style={{ fontSize: 13, color: mode === "dark" ? "#A7F3D0" : "#047857", marginBottom: 12 }}>
+        <Text style={{ fontSize: 13, color: mode === "dark" ? brandColors.primaryBorderLight : brandColors.primaryDark, marginBottom: 12 }}>
           {tx(
             "Android notification channels and daily routine reminders (Morning 7:30 AM Feed reminder & Evening 7:00 PM Register reminder).",
             "Android notification channels aur rozana mamool ke reminders (Subah 7:30 baje khorak aur Shaam 7:00 baje register)."

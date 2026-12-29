@@ -1,5 +1,5 @@
 import { NextFunction, Response } from "express";
-import { Staff, Attendance, StaffAdvance, Expense } from "../models";
+import { Staff, Attendance, StaffAdvance, StaffSalaryPayment, Expense } from "../models";
 import { AuthRequest } from "../middleware/auth";
 import { logAuditEvent } from "../services/auditService";
 import { calculateSalaryMonth, normalizeSalaryHistory } from "@broiler/shared";
@@ -247,6 +247,94 @@ export class StaffController {
     }
   }
 
+  static async createSalaryPayment(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const { staffId, date, amount, note } = req.body;
+      const staff = await Staff.findById(staffId);
+      if (!staff || isDeletedStaff(staff)) {
+        res
+          .status(404)
+          .json({ success: false, error: "Staff member not found" });
+        return;
+      }
+      const payAmount = Math.round(Number(amount) || 0);
+      if (!(payAmount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) {
+        res.status(400).json({
+          success: false,
+          error: "Amount and date are required. / Raqam aur date zaroori hain.",
+        });
+        return;
+      }
+      const month = monthKeyOf(req.body.month) || String(date).slice(0, 7);
+      const payment = await StaffSalaryPayment.create({
+        staffId,
+        date,
+        month,
+        amount: payAmount,
+        note: String(note || ""),
+        createdBy: String(req.user!._id),
+      });
+      // Labour expense for the cash actually paid. Advances already
+      // counted as expense when given; this is the remaining salary
+      // cash, so no double count (shared formula deducts both).
+      await Expense.create({
+        category: "labour",
+        amount: payAmount,
+        date,
+        description: `Salary paid to ${staff.name} (${month})${note ? `: ${note}` : ""}`,
+        paymentMethod: "cash",
+        paidTo: staff.name,
+        createdBy: req.user!._id,
+      });
+      await logAuditEvent({
+        entityType: "StaffSalaryPayment",
+        entityId: String((payment as any)._id || (payment as any).id || ""),
+        action: "CREATE",
+        performedBy: req.user!._id,
+        newState: { staffId, date, month, amount: payAmount },
+      });
+      res.status(201).json({ success: true, data: payment });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async deleteSalaryPayment(
+    req: AuthRequest,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const id = String(req.params.id || "");
+      const payment: any = await StaffSalaryPayment.findById(id);
+      if (!payment) {
+        res.json({ success: true, data: { id, deleted: false } });
+        return;
+      }
+      await StaffSalaryPayment.findByIdAndDelete(id);
+      await logAuditEvent({
+        entityType: "StaffSalaryPayment",
+        entityId: id,
+        action: "DELETE",
+        performedBy: req.user!._id,
+        previousState: {
+          staffId: payment.staffId,
+          date: payment.date,
+          month: payment.month,
+          amount: payment.amount,
+        },
+      });
+      // Note: the labour Expense row created with the payment stays
+      // as accounting history, same as advance expenses on staff
+      // delete; balance/carry recompute from payments on read.
+      res.json({ success: true, data: { id, deleted: true } });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   static async deleteStaff(
     req: AuthRequest,
     res: Response,
@@ -270,9 +358,10 @@ export class StaffController {
       // Cascade only this labour's own records, by staffId (never name:
       // duplicate names exist). Expense ledger rows for advances already
       // paid stay as accounting history.
-      const [advances, attendance] = await Promise.all([
+      const [advances, attendance, payments] = await Promise.all([
         StaffAdvance.deleteMany({ staffId: id }),
         Attendance.deleteMany({ staffId: id }),
+        StaffSalaryPayment.deleteMany({ staffId: id }),
       ]);
       // Tombstone, not hard delete: a linked login worker's account and
       // its shed assignment stay untouched, and ensureWorkerLabourRecords
@@ -293,6 +382,7 @@ export class StaffController {
           deleted: true,
           deletedAdvances: advances?.deletedCount ?? 0,
           deletedAttendance: attendance?.deletedCount ?? 0,
+          deletedPayments: payments?.deletedCount ?? 0,
           keepLoginUser: plan.keepLoginUser,
           keepShedAssignment: plan.keepShedAssignment,
         },
@@ -339,15 +429,17 @@ export class StaffController {
         : new Date().toISOString().substring(0, 7);
       // Only this labour's own records, by staffId (duplicate names
       // exist — never match history by name).
-      const [advances, attendance] = await Promise.all([
+      const [advances, attendance, payments] = await Promise.all([
         StaffAdvance.find({ staffId: id }),
         Attendance.find({ staffId: id }),
+        StaffSalaryPayment.find({ staffId: id }),
       ]);
       const data = buildLabourHistory(
         typeof staff.toObject === "function" ? staff.toObject() : staff,
         advances as any[],
         attendance as any[],
         month,
+        payments as any[],
       );
       res.json({ success: true, data });
     } catch (err: any) {
@@ -392,6 +484,9 @@ export class StaffController {
           const monthAdvances = (allAdvances as any[]).filter((a) =>
             String(a.date || "").startsWith(monthStr),
           );
+          const allPayments = await StaffSalaryPayment.find({
+            staffId: staff._id,
+          });
 
           const dailyWage = Math.round(Number(staff.dailyWage) || 0);
           // Exact stored monthly salary wins — dailyWage is
@@ -412,6 +507,11 @@ export class StaffController {
             advances: (allAdvances as any[]).map((a) => ({
               date: a.date,
               amount: a.amount,
+            })),
+            payments: (allPayments as any[]).map((pay) => ({
+              date: pay.date,
+              month: pay.month,
+              amount: pay.amount,
             })),
             targetMonth: monthStr,
           });
@@ -436,9 +536,26 @@ export class StaffController {
             salaryHistory: staffSalaryHistory(staff, monthlySalary),
             isLeft: staff.status === "inactive" || Boolean((staff as any).leavingDate),
             previousCarry: wage.previousCarry,
+            previousUnpaid: wage.previousUnpaid,
             advance: wage.advance,
             netPayable: wage.netPayable,
+            totalOwed: wage.totalOwed,
+            paid: wage.paid,
+            balanceDue: wage.balanceDue,
             carryNext: wage.carryNext,
+            payments: (allPayments as any[])
+              .filter(
+                (pay) =>
+                  String(pay.month || String(pay.date || "").slice(0, 7)) ===
+                  monthStr,
+              )
+              .map((pay) => ({
+                id: pay._id,
+                date: pay.date,
+                month: pay.month,
+                amount: pay.amount,
+                note: pay.note || "",
+              })),
             // Compat aliases for older app builds; same values.
             grossWage: wage.salary,
             advancesDeducted: wage.advance,

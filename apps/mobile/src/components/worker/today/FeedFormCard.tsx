@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, Platform } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { FormField } from "./FormField";
 import { DateSelector } from "./DateSelector";
@@ -59,7 +59,7 @@ export function FeedFormCard({
       <View style={[styles.formHeaderRow, { borderBottomColor: colors.border }]}>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <MaterialCommunityIcons name="barley" size={22} color="#065F46" />
+            <MaterialCommunityIcons name="barley" size={22} color={brandColors.primaryDarker} />
             <Text style={styles.formMainTitle}>{tx("Feed Calculation Form", "Feed Hisab Form")}</Text>
           </View>
         </View>
@@ -128,7 +128,7 @@ export function FeedFormCard({
             </View>
             {lastClosingStock !== undefined && (
               <View style={styles.inheritBadgeGreen}>
-                <Ionicons name="sparkles" size={11} color="#059669" />
+                <Ionicons name="sparkles" size={11} color={brandColors.primary} />
                 <Text style={styles.inheritBadgeTextGreen}>
                   {tx("Yesterday Closing:", "Kal Ka Closing:")} {lastClosingStock}
                 </Text>
@@ -162,7 +162,7 @@ export function FeedFormCard({
                 <Ionicons
                   name="arrow-down-circle"
                   size={16}
-                  color={inOutType === "IN" ? "#FFFFFF" : "#059669"}
+                  color={inOutType === "IN" ? "#FFFFFF" : brandColors.primary}
                   style={{ marginRight: 4 }}
                 />
                 <Text
@@ -425,7 +425,7 @@ export function FeedFormCard({
           </View>
 
           {/* Feed Live Preview Box */}
-          <View style={[styles.calcSummaryBoxGreen, { backgroundColor: mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5", borderColor: mode === "dark" ? "#10B981" : "#A7F3D0" }]}>
+          <View style={[styles.calcSummaryBoxGreen, { backgroundColor: mode === "dark" ? brandColors.primaryLightAlpha15 : brandColors.primaryBg, borderColor: mode === "dark" ? brandColors.primaryLight : brandColors.primaryBorderLight }]}>
             <View style={styles.calcSummaryRow}>
               <Text style={[styles.calcLabel, { color: colors.textSecondary }]}>{tx("Today's 24h Feed (Day + Night):", "Aaj Ki 24h Feed (Din + Raat):")}</Text>
               <Text style={[styles.calcValBold, { color: "#DC2626" }]}>
@@ -437,10 +437,10 @@ export function FeedFormCard({
               <Text style={[styles.calcValBold, { color: colors.text }]}>{numTotalCumulative} {tx("Bags", "Borian")}</Text>
             </View>
             <View style={[styles.calcSummaryRow, styles.calcBorderTop, { borderTopColor: colors.border }]}>
-              <Text style={[styles.calcLabel, { fontWeight: "800", color: mode === "dark" ? "#6EE7B7" : "#065F46" }]}>
+              <Text style={[styles.calcLabel, { fontWeight: "800", color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker }]}>
                 {tx("Closing Feed Stock Balance:", "Aakhir Baqi Feed Stock:")}
               </Text>
-              <Text style={[styles.calcValBold, { color: mode === "dark" ? "#6EE7B7" : "#065F46", fontSize: 16 }]}>
+              <Text style={[styles.calcValBold, { color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker, fontSize: 16 }]}>
                 {numSfClose} {tx("Bags", "Borian")}
               </Text>
             </View>

@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Tabs, useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { useTranslation } from "react-i18next";
 import { changeLanguage } from "../../src/i18n";
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   langSegmentActive: {
-    backgroundColor: "#059669",
+    backgroundColor: brandColors.primary,
     borderRadius: 14,
     overflow: "hidden",
   },

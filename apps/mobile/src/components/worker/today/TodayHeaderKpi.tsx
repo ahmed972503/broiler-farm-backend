@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { TodayHeaderKpiProps } from "./types";
@@ -53,7 +53,7 @@ export function TodayHeaderKpi({
       <View style={styles.topHeaderCard}>
         <View style={{ flex: 1, minWidth: 180, marginRight: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <MaterialCommunityIcons name="home-analytics" size={24} color="#A7F3D0" />
+            <MaterialCommunityIcons name="home-analytics" size={24} color={brandColors.primaryBorderLight} />
             <Text style={styles.farmTitle}>AL-BARAKAH BROILER FARM</Text>
           </View>
         </View>
@@ -65,9 +65,9 @@ export function TodayHeaderKpi({
 
       {/* 2. STATS & KPI BAR */}
       <View style={styles.kpiRow}>
-        <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: "#059669" }]}>
+        <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: brandColors.primary }]}>
           <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>{tx("REMAINING FEED STOCK", "BAQI FEED STOCK")}</Text>
-          <Text style={[styles.kpiValue, { color: mode === "dark" ? "#6EE7B7" : "#065F46" }]}>
+          <Text style={[styles.kpiValue, { color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker }]}>
             {currentFeedStock} {tx("Bags", "Borian")}
           </Text>
         </View>
@@ -105,17 +105,17 @@ export function TodayHeaderKpi({
             marginBottom: 16,
             padding: 14,
             borderRadius: 12,
-            backgroundColor: mode === "dark" ? "#064E3B22" : "#ECFDF5",
+            backgroundColor: mode === "dark" ? "#064E3B22" : brandColors.primaryBg,
             borderWidth: 1,
-            borderColor: mode === "dark" ? "#065F46" : "#A7F3D0",
+            borderColor: mode === "dark" ? brandColors.primaryDarker : brandColors.primaryBorderLight,
             flexDirection: "row",
             alignItems: "center",
             gap: 10,
           }}
         >
-          <MaterialCommunityIcons name="information" size={24} color="#059669" />
+          <MaterialCommunityIcons name="information" size={24} color={brandColors.primary} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 13, fontWeight: "700", color: mode === "dark" ? "#6EE7B7" : "#065F46" }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: mode === "dark" ? brandColors.primaryBorder : brandColors.primaryDarker }}>
               {tx(`${currentShedName} is Currently Empty`, `${currentShedName} is Waqt Khali Hai`)}
             </Text>
             <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>

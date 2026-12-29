@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text } from "react-native";
+import { brandColors } from "../../../../theme";
 
 export interface StockInSectionProps {
   feedState: any;
@@ -59,7 +60,7 @@ export default function StockInSection({
             <Text
               style={[
                 styles.tCellBold,
-                { color: "#059669", fontSize: 13 },
+                { color: brandColors.primary, fontSize: 13 },
               ]}
             >
               +{item.bags}

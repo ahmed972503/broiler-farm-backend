@@ -408,6 +408,127 @@ describe("Broiler Business Formulas Unit Tests", () => {
       expect(wage.netPayable).toBe(30000);
     });
 
+    it("partial payment leaves balance due, carried owed to labour next month", () => {
+      const jan = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [],
+        payments: [{ date: "2026-01-31", month: "2026-01", amount: 20000 }],
+        targetMonth: "2026-01",
+      });
+      expect(jan.netPayable).toBe(30000);
+      expect(jan.paid).toBe(20000);
+      expect(jan.balanceDue).toBe(10000);
+      expect(jan.carryNext).toBe(0);
+      const feb = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [],
+        payments: [{ date: "2026-01-31", month: "2026-01", amount: 20000 }],
+        targetMonth: "2026-02",
+      });
+      expect(feb.previousUnpaid).toBe(10000);
+      // Previous unpaid is a SEPARATE line: Feb net is Feb only.
+      expect(feb.netPayable).toBe(30000);
+      expect(feb.totalOwed).toBe(40000);
+      expect(feb.balanceDue).toBe(40000);
+    });
+
+    it("Dec partial pay: Jan previous unpaid separate, total owed correct", () => {
+      const payments = [
+        { date: "2026-12-31", month: "2026-12", amount: 18000 },
+        { date: "2027-01-31", month: "2027-01", amount: 42000 },
+      ];
+      const dec = calculateSalaryMonth({
+        monthlySalary: 30000, joiningDate: "2026-12-01",
+        advances: [], payments, targetMonth: "2026-12",
+      });
+      expect(dec.netPayable).toBe(30000);
+      expect(dec.previousUnpaid).toBe(0);
+      expect(dec.totalOwed).toBe(30000);
+      expect(dec.balanceDue).toBe(12000);
+      const jan = calculateSalaryMonth({
+        monthlySalary: 30000, joiningDate: "2026-12-01",
+        advances: [], payments, targetMonth: "2027-01",
+      });
+      expect(jan.previousUnpaid).toBe(12000);
+      expect(jan.netPayable).toBe(30000);
+      expect(jan.totalOwed).toBe(42000);
+      expect(jan.paid).toBe(42000);
+      expect(jan.balanceDue).toBe(0);
+      expect(jan.carryNext).toBe(0);
+    });
+
+    it("full payment zeroes balance due", () => {
+      const wage = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [{ date: "2026-01-10", amount: 5000 }],
+        payments: [{ date: "2026-01-31", month: "2026-01", amount: 25000 }],
+        targetMonth: "2026-01",
+      });
+      expect(wage.netPayable).toBe(25000);
+      expect(wage.balanceDue).toBe(0);
+      expect(wage.carryNext).toBe(0);
+    });
+
+    it("overpayment joins carryNext and is deducted next month", () => {
+      const payments = [
+        { date: "2026-01-31", month: "2026-01", amount: 35000 },
+      ];
+      const jan = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [],
+        payments,
+        targetMonth: "2026-01",
+      });
+      expect(jan.balanceDue).toBe(0);
+      expect(jan.carryNext).toBe(5000);
+      const feb = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [],
+        payments,
+        targetMonth: "2026-02",
+      });
+      expect(feb.previousCarry).toBe(5000);
+      expect(feb.netPayable).toBe(25000);
+    });
+
+    it("advance + previous carry + payment combined, no double count", () => {
+      const wage = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [
+          { date: "2026-01-10", amount: 40000 },
+          { date: "2026-02-05", amount: 5000 },
+        ],
+        payments: [{ date: "2026-02-28", month: "2026-02", amount: 10000 }],
+        targetMonth: "2026-02",
+      });
+      // Jan: 30000 - 40000 advance => carry 10000.
+      // Feb: 30000 - 10000 carry - 5000 advance = 15000 net,
+      // paid 10000 => balance 5000, carry 0.
+      expect(wage.previousCarry).toBe(10000);
+      expect(wage.netPayable).toBe(15000);
+      expect(wage.paid).toBe(10000);
+      expect(wage.balanceDue).toBe(5000);
+      expect(wage.carryNext).toBe(0);
+    });
+
+    it("no payments recorded: past unpaid does not accumulate", () => {
+      const wage = calculateSalaryMonth({
+        monthlySalary: 30000,
+        joiningDate: "2026-01-01",
+        advances: [],
+        targetMonth: "2026-03",
+      });
+      expect(wage.previousUnpaid).toBe(0);
+      expect(wage.netPayable).toBe(30000);
+      expect(wage.balanceDue).toBe(30000);
+    });
+
     it("coerces invalid numeric inputs to zero", () => {
       const wage = calculateSalaryMonth({
         monthlySalary: Number.NaN as any,

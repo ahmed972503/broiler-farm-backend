@@ -244,6 +244,7 @@ export default function FeedBagsSheetsScreen() {
       >
         Feed Bags Receive / Out
       </Text>
+      {/* Commented out at owner request 2026-12-29 — subtitle line hidden, restore when he says.
       <Text
         style={{
           color: colors.textSecondary,
@@ -257,6 +258,7 @@ export default function FeedBagsSheetsScreen() {
           "Purani Feed Stock screen alag — yeh nayi sheet hai.",
         )}
       </Text>
+      */}
 
       <View style={{ flexDirection: "row", gap: 8, marginBottom: spacing.base }}>
         {(["receive", "out"] as Tab[]).map((t) => (
@@ -381,58 +383,80 @@ export default function FeedBagsSheetsScreen() {
               loading={submitting}
             />
           </FormModal>
-          {receives.map((r) => (
-            <View
-              key={r._id || r.id}
-              style={[
-                styles.rowCard,
-                { borderColor: colors.border, backgroundColor: colors.card },
-              ]}
-            >
-              <Text style={{ color: colors.text, fontWeight: "700" }}>
-                {r.bags} bags · Rs {fmt(r.ratePerBag)}/bag
-              </Text>
-              <Text
-                style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
+          {receives.map((r) => {
+            const paid = Number(r.paidAmount ?? r.amountPaid ?? 0);
+            const bal = Number(
+              r.balanceAmount ?? (Number(r.totalAmount) || 0) - paid,
+            );
+            const status =
+              r.paymentStatus ||
+              (bal <= 0 ? "paid" : paid > 0 ? "partial" : "pending");
+            const statusColor =
+              status === "paid"
+                ? colors.success
+                : status === "partial"
+                  ? colors.warning
+                  : colors.danger;
+            const statusBg =
+              status === "paid"
+                ? colors.successBg
+                : status === "partial"
+                  ? colors.warningBg
+                  : colors.dangerBg;
+            return (
+              <View
+                key={r._id || r.id}
+                style={[
+                  styles.rowCard,
+                  { borderColor: colors.border, backgroundColor: colors.card },
+                ]}
               >
-                {r.date} · {r.supplier} · Total Rs {fmt(r.totalAmount)}
-                {r.notes ? ` · ${r.notes}` : ""}
-              </Text>
-              {(() => {
-                const paid = Number(r.paidAmount ?? r.amountPaid ?? 0);
-                const bal = Number(
-                  r.balanceAmount ?? (Number(r.totalAmount) || 0) - paid,
-                );
-                const status =
-                  r.paymentStatus ||
-                  (bal <= 0 ? "paid" : paid > 0 ? "partial" : "pending");
-                return (
-                  <Text
-                    style={{
-                      color: colors.textSecondary,
-                      fontSize: 12,
-                      marginTop: 2,
-                    }}
-                  >
-                    Paid Rs {fmt(paid)} · Balance Rs {fmt(bal)} ·{" "}
-                    <Text
-                      style={{
-                        fontWeight: "700",
-                        color:
-                          status === "paid"
-                            ? colors.primary
-                            : status === "partial"
-                              ? colors.warning
-                              : colors.danger,
-                      }}
-                    >
-                      {String(status).toUpperCase()}
+                <View style={styles.cardHeader}>
+                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 17, flex: 1 }}>
+                    {r.bags} {tx("bags", "bags")}
+                    <Text style={{ color: colors.textSecondary, fontWeight: "600", fontSize: 13 }}>
+                      {"  "}· Rs {fmt(r.ratePerBag)}/{tx("bag", "bag")}
                     </Text>
                   </Text>
-                );
-              })()}
-            </View>
-          ))}
+                  <Text
+                    style={{
+                      color: statusColor,
+                      backgroundColor: statusBg,
+                      fontSize: 11,
+                      fontWeight: "800",
+                      paddingHorizontal: 9,
+                      paddingVertical: 3,
+                      borderRadius: 999,
+                      overflow: "hidden",
+                    }}
+                  >
+                    {String(status).toUpperCase()}
+                  </Text>
+                </View>
+                <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600", marginTop: 4 }}>
+                  {r.supplier}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 1 }}>
+                  {r.date}
+                  {r.notes ? ` · ${r.notes}` : ""}
+                </Text>
+                <View style={[styles.amountRows, { borderTopColor: colors.border }]}>
+                  <View style={styles.amountRow}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{tx("Total", "Kul")}</Text>
+                    <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Rs {fmt(r.totalAmount)}</Text>
+                  </View>
+                  <View style={styles.amountRow}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{tx("Paid", "Ada")}</Text>
+                    <Text style={{ color: colors.success, fontSize: 14, fontWeight: "700" }}>Rs {fmt(paid)}</Text>
+                  </View>
+                  <View style={styles.amountRow}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{tx("Balance", "Baqi")}</Text>
+                    <Text style={{ color: bal > 0 ? colors.danger : colors.text, fontSize: 14, fontWeight: "800" }}>Rs {fmt(bal)}</Text>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
         </View>
       ) : (
         <View>
@@ -539,46 +563,58 @@ export default function FeedBagsSheetsScreen() {
                 { borderColor: colors.border, backgroundColor: colors.card },
               ]}
             >
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                <Text
-                  style={{ color: colors.text, fontWeight: "700", flex: 1 }}
-                >
-                  {r.bags} bags → {r.partyName}
+              <View style={styles.cardHeader}>
+                <Text style={{ color: colors.text, fontWeight: "800", fontSize: 17, flex: 1 }}>
+                  {r.bags} {tx("bags", "bags")}
                 </Text>
                 <Text
                   style={{
                     color: "#fff",
                     backgroundColor:
-                      r.source === "dispatch"
-                        ? colors.primary
-                        : colors.warning,
-                    fontSize: 10,
+                      r.source === "dispatch" ? colors.primary : colors.warning,
+                    fontSize: 11,
                     fontWeight: "700",
-                    paddingHorizontal: 8,
+                    paddingHorizontal: 9,
                     paddingVertical: 3,
-                    borderRadius: 8,
+                    borderRadius: 999,
                     overflow: "hidden",
                   }}
                 >
-                  {r.source === "dispatch" ? "Shed dispatch" : "Manual out"}
+                  {r.source === "dispatch"
+                    ? tx("Shed dispatch", "Shed dispatch")
+                    : tx("Manual out", "Manual out")}
                 </Text>
               </View>
-              <Text
-                style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
-              >
-                {r.date}
-                {r.source === "dispatch"
-                  ? `${r.batchNumber ? ` · flock ${r.batchNumber}` : ""}${r.isCurrentFlock ? " · current flock" : ""}`
-                  : `${r.brand ? ` · ${r.brand}` : ""}`}
-                {r.notes ? ` · ${r.notes}` : ""}
+              <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600", marginTop: 4 }}>
+                → {r.partyName}
               </Text>
+              <View style={[styles.amountRows, { borderTopColor: colors.border }]}>
+                <View style={styles.amountRow}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{tx("Date", "Tareekh")}</Text>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>{r.date}</Text>
+                </View>
+                {r.source === "dispatch" && r.batchNumber ? (
+                  <View style={styles.amountRow}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{tx("Flock", "Flock")}</Text>
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
+                      {r.batchNumber}
+                      {r.isCurrentFlock ? ` · ${tx("current flock", "current flock")}` : ""}
+                    </Text>
+                  </View>
+                ) : null}
+                {r.source !== "dispatch" && r.brand ? (
+                  <View style={styles.amountRow}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{tx("Brand", "Brand")}</Text>
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>{r.brand}</Text>
+                  </View>
+                ) : null}
+                {r.notes ? (
+                  <View style={styles.amountRow}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{tx("Remarks", "Remarks")}</Text>
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>{r.notes}</Text>
+                  </View>
+                ) : null}
+              </View>
             </View>
           ))}
         </View>
@@ -617,5 +653,23 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 12,
     marginBottom: 8,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  amountRows: {
+    borderTopWidth: 1,
+    marginTop: 10,
+    paddingTop: 8,
+    gap: 4,
+  },
+  amountRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
   },
 });

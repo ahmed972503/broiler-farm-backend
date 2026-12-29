@@ -7,7 +7,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { FeedTableCardProps, FeedEntry } from "./types";
@@ -147,7 +147,7 @@ export function FeedTableCard({
                 <Text style={[styles.tdCell, { width: w[iSfOpen], fontWeight: "700", color: colors.text }]}>
                   {sfOpen}
                 </Text>
-                <Text style={[styles.tdCell, { width: w[iStockIn], color: "#059669", fontWeight: "800" }]}>
+                <Text style={[styles.tdCell, { width: w[iStockIn], color: brandColors.primary, fontWeight: "800" }]}>
                   {recv > 0 ? `+${recv}` : "-"}
                 </Text>
                 <Text style={[styles.tdCell, { width: w[iDayFeed], color: "#2563EB", fontWeight: "700" }]}>
@@ -162,8 +162,8 @@ export function FeedTableCard({
                   </View>
                 </View>
                 <View style={{ width: w[iSfClose], alignItems: "center" }}>
-                  <View style={[styles.balanceBadge, { backgroundColor: mode === "dark" ? "rgba(5, 150, 105, 0.2)" : "#ECFDF5", borderColor: mode === "dark" ? "#10B981" : "#A7F3D0" }]}>
-                    <Text style={[styles.balanceBadgeText, { color: mode === "dark" ? "#6EE7B7" : "#059669" }]}>{sfClose}</Text>
+                  <View style={[styles.balanceBadge, { backgroundColor: mode === "dark" ? brandColors.primaryAlpha20 : brandColors.primaryBg, borderColor: mode === "dark" ? brandColors.primaryLight : brandColors.primaryBorderLight }]}>
+                    <Text style={[styles.balanceBadgeText, { color: mode === "dark" ? brandColors.primaryBorder : brandColors.primary }]}>{sfClose}</Text>
                   </View>
                 </View>
                 <Text style={[styles.tdCell, { width: w[iBrand], textAlign: "left", paddingLeft: 8, fontSize: 11, color: colors.textSecondary }]}>
@@ -205,13 +205,13 @@ export function FeedTableCard({
                 {tx("TOTALS:", "KUL HISAB:")}
               </Text>
               <Text style={[styles.tfCell, { width: w[iSfOpen] }]}>-</Text>
-              <Text style={[styles.tfCell, { width: w[iStockIn], color: "#059669" }]}>
+              <Text style={[styles.tfCell, { width: w[iStockIn], color: brandColors.primary }]}>
                 {totalReceivedAll} {tx("Bags", "Borian")}
               </Text>
               <Text style={[styles.tfCell, { width: w[iDayFeed], color: "#2563EB" }]}>{totalDayAll}</Text>
               <Text style={[styles.tfCell, { width: w[iNightFeed], color: "#2563EB" }]}>{totalNightAll}</Text>
               <Text style={[styles.tfCell, { width: w[i24h], color: "#DC2626" }]}>{total24hAll} {tx("Bags", "Borian")}</Text>
-              <Text style={[styles.tfCell, { width: w[iSfClose], color: "#059669" }]}>{safeStock} {tx("Bags", "Borian")}</Text>
+              <Text style={[styles.tfCell, { width: w[iSfClose], color: brandColors.primary }]}>{safeStock} {tx("Bags", "Borian")}</Text>
               <Text style={[styles.tfCell, { width: w[iBrand] + w[iAct] }]}>-</Text>
             </View>
           </View>

@@ -487,6 +487,22 @@ export const CreateStaffAdvanceSchema = z.object({
 });
 export type CreateStaffAdvanceInput = z.infer<typeof CreateStaffAdvanceSchema>;
 
+export const CreateStaffSalaryPaymentSchema = z.object({
+  staffId: z.string().min(1, "Staff ID is required"),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date format YYYY-MM-DD"),
+  // Salary month this payment pays for (YYYY-MM); defaults to the
+  // payment date's month on the server when omitted.
+  month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/, "Month format YYYY-MM")
+    .optional(),
+  amount: z.number().positive("Payment amount must be positive"),
+  note: z.string().optional(),
+});
+export type CreateStaffSalaryPaymentInput = z.infer<
+  typeof CreateStaffSalaryPaymentSchema
+>;
+
 // Historical CSV Register Import Schema
 export const HistoricalRegisterRowSchema = z.object({
   date: z

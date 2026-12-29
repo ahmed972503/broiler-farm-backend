@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { SectionTabSwitcherProps } from "./types";
@@ -29,7 +29,7 @@ export function SectionTabSwitcher({
         <MaterialCommunityIcons
           name="barley"
           size={18}
-          color={activeTab === "feed" ? "#FFFFFF" : "#059669"}
+          color={activeTab === "feed" ? "#FFFFFF" : brandColors.primary}
           style={{ marginRight: 6 }}
         />
         <Text

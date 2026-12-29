@@ -10,7 +10,7 @@ import {
   TextInput,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../src/theme";
+import { useTheme, brandColors } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Button, Card, Badge, showToast, LoadingScreen, FormModal } from "../../src/components/ui";
 import { apiFetch, API_BASE_URL } from "../../src/api/client";
@@ -549,7 +549,7 @@ export default function WorkerVaccinationsScreen() {
                   styles.minimalChip,
                   {
                     backgroundColor: isActive
-                      ? (mode === "dark" ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5")
+                      ? (mode === "dark" ? brandColors.primaryLightAlpha20 : brandColors.primaryBg)
                       : colors.surface,
                     borderColor: isActive ? colors.primary : colors.border,
                   },
@@ -578,7 +578,7 @@ export default function WorkerVaccinationsScreen() {
             style={[
               styles.dittoButton,
               {
-                backgroundColor: mode === "dark" ? "rgba(16, 185, 129, 0.15)" : "#ECFDF5",
+                backgroundColor: mode === "dark" ? brandColors.primaryLightAlpha15 : brandColors.primaryBg,
                 borderColor: colors.primary,
               },
             ]}
@@ -786,7 +786,7 @@ export default function WorkerVaccinationsScreen() {
         {entries.map((item, idx) => {
           const isSelected = item.day === selectedDay;
           const rowBg = isSelected
-            ? (mode === "dark" ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5")
+            ? (mode === "dark" ? brandColors.primaryLightAlpha20 : brandColors.primaryBg)
             : idx % 2 === 0
               ? colors.card
               : colors.surface;

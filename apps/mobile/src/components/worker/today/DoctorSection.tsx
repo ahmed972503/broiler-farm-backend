@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme } from "../../../theme";
+import { useTheme, brandColors } from "../../../theme";
 import { useTranslation } from "react-i18next";
 import { sectionStyles as styles } from "./sectionStyles";
 import { DoctorSectionProps, DoctorContactItem, MedicalGuideItem } from "./types";
@@ -184,7 +184,7 @@ export function DoctorSection({
                     {row.medicineSolution}
                   </Text>
                   {row.cost ? (
-                    <Text style={{ fontSize: 10, fontWeight: "800", color: "#059669", marginTop: 2 }}>
+                    <Text style={{ fontSize: 10, fontWeight: "800", color: brandColors.primary, marginTop: 2 }}>
                       {tx("Cost:", "Kharcha:")} Rs. {row.cost.toLocaleString()}
                     </Text>
                   ) : null}

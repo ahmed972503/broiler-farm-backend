@@ -11,7 +11,7 @@ import {
   Modal,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useTheme } from "../../../src/theme";
+import { useTheme, brandColors } from "../../../src/theme";
 import { Card, Badge, Button, showToast, LoadingScreen } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
@@ -318,9 +318,9 @@ export default function ShedDetailScreen() {
             <Text style={[styles.shedTitle, { color: colors.text }]}>
               {shed?.name || "Shed 1"}
             </Text>
-            <View style={[styles.statusPill, { backgroundColor: activeBatch ? "#05966920" : "#6B728020" }]}>
-              <View style={[styles.statusDot, { backgroundColor: activeBatch ? "#10B981" : "#9CA3AF" }]} />
-              <Text style={{ fontSize: 12, fontWeight: "700", color: activeBatch ? "#10B981" : colors.textSecondary }}>
+            <View style={[styles.statusPill, { backgroundColor: activeBatch ? brandColors.primaryAlphaHex20 : "#6B728020" }]}>
+              <View style={[styles.statusDot, { backgroundColor: activeBatch ? brandColors.primaryLight : "#9CA3AF" }]} />
+              <Text style={{ fontSize: 12, fontWeight: "700", color: activeBatch ? brandColors.primaryLight : colors.textSecondary }}>
                 {activeBatch ? `${tx("Active", "Active")} • ${tx("Day", "Din")} ${currentAge}` : tx("Empty", "Khali")}
               </Text>
             </View>
