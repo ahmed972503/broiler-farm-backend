@@ -7,6 +7,7 @@ import {
   CreateStaffSchema,
   RecordAttendanceSchema,
   CreateStaffAdvanceSchema,
+  CreateStaffSalaryPaymentSchema,
 } from "@broiler/shared";
 
 const router = Router();
@@ -29,6 +30,15 @@ router.post(
   "/advances",
   validateBody(CreateStaffAdvanceSchema),
   StaffController.createAdvance,
+);
+router.post(
+  "/salary-payments",
+  validateBody(CreateStaffSalaryPaymentSchema),
+  StaffController.createSalaryPayment,
+);
+router.delete(
+  "/salary-payments/:id",
+  StaffController.deleteSalaryPayment,
 );
 router.get("/wages", StaffController.getWageSummary);
 

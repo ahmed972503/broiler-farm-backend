@@ -1030,6 +1030,36 @@ const StaffAdvanceSchema = new Schema<IStaffAdvance>(
   { timestamps: true },
 );
 
+export interface IStaffSalaryPayment extends Document {
+  staffId: string;
+  /** Payment date YYYY-MM-DD. */
+  date: string;
+  /** Salary month paid for, YYYY-MM. */
+  month: string;
+  amount: number;
+  note?: string;
+  createdBy?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const StaffSalaryPaymentSchema = new Schema<IStaffSalaryPayment>(
+  {
+    staffId: {
+      type: Schema.Types.ObjectId,
+      ref: "Staff",
+      required: true,
+      index: true,
+    },
+    date: { type: String, required: true },
+    month: { type: String, required: true },
+    amount: { type: Number, required: true, min: 1 },
+    note: { type: String, default: "" },
+    createdBy: { type: String, default: "" },
+  },
+  { timestamps: true },
+);
+
 // 13. Alert
 export interface IAlert extends Document {
   type: AlertType;
@@ -1281,6 +1311,10 @@ export const Buyer: NeonModel<IBuyer> = createNeonModel<IBuyer>("buyers");
 export const Staff: NeonModel<IStaff> = createNeonModel<IStaff>("staff");
 export const Attendance: NeonModel<IAttendance> = createNeonModel<IAttendance>("attendance");
 export const StaffAdvance: NeonModel<IStaffAdvance> = createNeonModel<IStaffAdvance>("staff_advances");
+// JSONB model like staff_advances: ensureJsonbTable creates the
+// staff_salary_payments table on first use, no migration needed.
+export const StaffSalaryPayment: NeonModel<IStaffSalaryPayment> =
+  createNeonModel<IStaffSalaryPayment>("staff_salary_payments");
 export const Alert: NeonModel<IAlert> = createNeonModel<IAlert>("alerts");
 export const AuditLog: NeonModel<IAuditLog> = createNeonModel<IAuditLog>("audit_logs");
 export const FarmSettings: NeonModel<IFarmSettings> = createNeonModel<IFarmSettings>("farm_settings");

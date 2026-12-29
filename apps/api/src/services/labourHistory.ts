@@ -39,6 +39,7 @@ export function buildLabourHistory(
   advancesIn: any[],
   attendanceIn: any[],
   month: string,
+  paymentsIn: any[] = [],
 ) {
   const staffId = idOf(staff?.id || staff?._id);
   const own = (row: any) => {
@@ -121,6 +122,21 @@ export function buildLabourHistory(
     leaveRows.map((r) => ({ date: r.date, value: 1 })),
   );
 
+  // Salary payments: chronological, presented newest first.
+  const paymentsAsc = (paymentsIn || [])
+    .filter(own)
+    .map((pay) => ({
+      id: idOf(pay?.id || pay?._id),
+      date: ymd(pay?.date),
+      month: String(pay?.month || ymd(pay?.date).slice(0, 7)),
+      amount: Math.round(Number(pay?.amount) || 0),
+      note: String(pay?.note || ""),
+    }))
+    .filter((pay) => pay.date && pay.amount > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const payments = [...paymentsAsc].reverse();
+  const paymentsThisMonth = paymentsAsc.filter((pay) => pay.month === month);
+
   const wage = calculateSalaryMonth({
     monthlySalary: storedMonthly,
     dailyWage,
@@ -129,6 +145,11 @@ export function buildLabourHistory(
     leavingDate: ymd(staff?.leavingDate),
     status: String(staff?.status || "active"),
     advances: advancesAsc.map((a) => ({ date: a.date, amount: a.amount })),
+    payments: paymentsAsc.map((pay) => ({
+      date: pay.date,
+      month: pay.month,
+      amount: pay.amount,
+    })),
     targetMonth: month,
   });
 
@@ -155,15 +176,22 @@ export function buildLabourHistory(
       // Compat alias; same value as `advance`.
       advances: wage.advance,
       netPayable: wage.netPayable,
+      previousUnpaid: wage.previousUnpaid,
+      paid: wage.paid,
+      balanceDue: wage.balanceDue,
       carryNext: wage.carryNext,
     },
     advances,
+    payments,
+    paymentsThisMonth,
     advanceMonthSubtotals,
     leave,
     leaveMonthSubtotals,
     totals: {
       advancesAllTime: running,
       advanceCount: advancesAsc.length,
+      paymentsAllTime: paymentsAsc.reduce((sum, pay) => sum + pay.amount, 0),
+      paymentCount: paymentsAsc.length,
       leaveDaysAllTime: leaveRows.length,
     },
   };
