@@ -36,18 +36,25 @@ import {
   farmTodayStr,
 } from "@broiler/shared";
 
-function formatPurchaseWhen(purchase: { date?: string; createdAt?: string | Date }) {
-  const datePart = String(purchase.date || "").slice(0, 10);
-  if (!purchase.createdAt) return datePart || "—";
-  const recorded = new Date(purchase.createdAt);
-  if (Number.isNaN(recorded.getTime())) return datePart || "—";
-  const time = recorded.toLocaleTimeString("en-PK", {
+function formatDatePart(record: { date?: string; createdAt?: string | Date }) {
+  const datePart = String(record.date || "").slice(0, 10);
+  if (datePart) return datePart;
+  if (!record.createdAt) return "—";
+  const recorded = new Date(record.createdAt);
+  if (Number.isNaN(recorded.getTime())) return "—";
+  return recorded.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+}
+
+function formatTimePart(record: { createdAt?: string | Date }) {
+  if (!record.createdAt) return "—";
+  const recorded = new Date(record.createdAt);
+  if (Number.isNaN(recorded.getTime())) return "—";
+  return recorded.toLocaleTimeString("en-PK", {
     timeZone: "Asia/Karachi",
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
   });
-  return datePart ? `${datePart}, ${time}` : time;
 }
 
 export default function FeedManagementScreen() {
@@ -1040,10 +1047,16 @@ export default function FeedManagementScreen() {
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 1040, width: "100%" }}>
+              <View style={{ minWidth: 1240, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.colHeader, { flex: 1.7, color: colors.textSecondary }]}>
-                    {tx("Date & Time / Supplier", "Tareekh, Waqt / Mill")}
+                  <Text style={[styles.colHeader, { flex: 1.5, color: colors.textSecondary }]}>
+                    {tx("Supplier", "Mill")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Date", "Tareekh")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Time", "Waqt")}
                   </Text>
                   <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Feed Type", "Qisam")}
@@ -1079,12 +1092,21 @@ export default function FeedManagementScreen() {
                       },
                     ]}
                   >
-                    <View style={{ flex: 1.7, justifyContent: "center" }}>
+                    <View style={{ flex: 1.5, justifyContent: "center" }}>
                       <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
                         {p.supplier || tx("Feed Mill", "Feed Mill")}
                       </Text>
-                      <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }}>
-                        {formatPurchaseWhen(p)}
+                    </View>
+
+                    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                      <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                        {formatDatePart(p)}
+                      </Text>
+                    </View>
+
+                    <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                      <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                        {formatTimePart(p)}
                       </Text>
                     </View>
 
@@ -1189,10 +1211,16 @@ export default function FeedManagementScreen() {
         ) : (
           <Card elevated style={{ padding: 0, overflow: "hidden" }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-              <View style={{ minWidth: 640, width: "100%" }}>
+              <View style={{ minWidth: 860, width: "100%" }}>
                 <View style={[styles.tableHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.colHeader, { flex: 1.4, color: colors.textSecondary }]}>
-                    {tx("Date / Shed", "Tareekh / Shed")}
+                  <Text style={[styles.colHeader, { flex: 1.2, color: colors.textSecondary }]}>
+                    {tx("Shed", "Shed")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Date", "Tareekh")}
+                  </Text>
+                  <Text style={[styles.colHeader, { flex: 0.9, color: colors.textSecondary, textAlign: "center" }]}>
+                    {tx("Time", "Waqt")}
                   </Text>
                   <Text style={[styles.colHeader, { flex: 1, color: colors.textSecondary, textAlign: "center" }]}>
                     {tx("Feed Type", "Qisam")}
@@ -1221,12 +1249,21 @@ export default function FeedManagementScreen() {
                         },
                       ]}
                     >
-                      <View style={{ flex: 1.4, justifyContent: "center" }}>
+                      <View style={{ flex: 1.2, justifyContent: "center" }}>
                         <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
                           {shedName}
                         </Text>
-                        <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }}>
-                          {i.date}
+                      </View>
+
+                      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                          {formatDatePart(i)}
+                        </Text>
+                      </View>
+
+                      <View style={{ flex: 0.9, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ fontSize: 13, color: colors.text, textAlign: "center" }}>
+                          {formatTimePart(i)}
                         </Text>
                       </View>
 
