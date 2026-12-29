@@ -166,7 +166,7 @@ export default function BatchesListScreen() {
                 }}
               >
                 {b.shedId?.name || "Shed"} • Placed:{" "}
-                {b.chicksPlaced?.toLocaleString()} ({b.breed}) • Live: {(b.birdsRemaining ?? b.chicksPlaced)?.toLocaleString()} • Mort: {(b.cumulativeMortality ?? 0).toLocaleString()} • Sold: {(b.totalBirdsSold ?? 0).toLocaleString()}{b.salesExceedPlaced ? " ⚠️ sales exceed placed!" : ""} • Day {b.ageInDays ?? "-"}
+                {b.chicksPlaced?.toLocaleString()} ({b.breed}) • Live: {(b.birdsRemaining ?? b.chicksPlaced)?.toLocaleString()} • Mort: {(b.cumulativeMortality ?? 0).toLocaleString()} • Sold: {(b.totalBirdsSold ?? 0).toLocaleString()}{b.salesExceedPlaced ? " sales exceed placed!" : ""} • Day {b.ageInDays ?? "-"}
               </Text>
             </View>
 

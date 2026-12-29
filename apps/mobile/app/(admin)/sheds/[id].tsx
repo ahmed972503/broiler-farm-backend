@@ -391,7 +391,7 @@ export default function ShedDetailScreen() {
               {Number(liveBirds).toLocaleString()}
             </Text>
             <Text style={[styles.kpiSub, { color: colors.textMuted }]}>
-              {livabilityPercent}% Livability • Sold {(activeBatch.totalBirdsSold ?? 0).toLocaleString()}{activeBatch.salesExceedPlaced ? " ⚠️ sales exceed placed!" : ""}
+              {livabilityPercent}% Livability • Sold {(activeBatch.totalBirdsSold ?? 0).toLocaleString()}{activeBatch.salesExceedPlaced ? " sales exceed placed!" : ""}
             </Text>
           </View>
 

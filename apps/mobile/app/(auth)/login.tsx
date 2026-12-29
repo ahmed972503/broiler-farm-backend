@@ -536,8 +536,8 @@ export default function LoginScreen() {
                     }}
                   >
                     {i18n.language === "ur"
-                      ? "1. Chrome me ooper daayein 3 dots (⋮) par tap karein.\n2. 'Install app' ya 'Add to Home screen' par click karein.\n3. App aapke mobile par install ho kar offline chalegi!"
-                      : "1. Tap the 3 dots (⋮) in your Chrome browser.\n2. Tap 'Install app' or 'Add to Home screen'.\n3. The app is installed and works offline!"}
+                      ? "1. Chrome me ooper daayein 3 dots par tap karein.\n2. 'Install app' ya 'Add to Home screen' par click karein.\n3. App aapke mobile par install ho kar offline chalegi!"
+                      : "1. Tap the 3 dots in your Chrome browser.\n2. Tap 'Install app' or 'Add to Home screen'.\n3. The app is installed and works offline!"}
                   </Text>
                 </View>
               )}
@@ -740,7 +740,7 @@ export default function LoginScreen() {
                     fontWeight: "600",
                   }}
                 >
-                  {testResult.success ? "✓ " : "✗ "}
+                  {testResult.success ? "" : ""}
                   {testResult.message}
                 </Text>
               </View>

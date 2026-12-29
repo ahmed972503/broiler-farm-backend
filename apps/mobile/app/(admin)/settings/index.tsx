@@ -334,7 +334,7 @@ export default function SettingsScreen() {
 
         <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
           <Button
-            title={tx("⏰ Activate Routine Reminders", "⏰ Mamool Ke Reminders Chalu Karein")}
+            title={tx("Activate Routine Reminders", "Mamool Ke Reminders Chalu Karein")}
             variant="primary"
             size="sm"
             onPress={enableDefaultRoutineReminders}

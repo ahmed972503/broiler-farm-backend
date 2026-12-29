@@ -523,7 +523,7 @@ export default function ShedsListScreen() {
                     marginTop: 2,
                   }}
                 >
-                  {tx("Remaining:", "Baqi:")} {batch.birdsRemaining?.toLocaleString()} {tx("birds", "choozay")} • {tx("Cumulative Mortality:", "Kul Mortality:")} {batch.cumulativeMortality} • Sold: {(batch.totalBirdsSold ?? 0).toLocaleString()}{batch.salesExceedPlaced ? " ⚠️ sales exceed placed!" : ""}
+                  {tx("Remaining:", "Baqi:")} {batch.birdsRemaining?.toLocaleString()} {tx("birds", "choozay")} • {tx("Cumulative Mortality:", "Kul Mortality:")} {batch.cumulativeMortality} • Sold: {(batch.totalBirdsSold ?? 0).toLocaleString()}{batch.salesExceedPlaced ? " sales exceed placed!" : ""}
                 </Text>
                 <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
                   {tx("Feed Today:", "Aaj Feed:")} {batch.feedConsumedTodayBags ?? batch.todayFeedBags ?? 0} {tx("bags", "boray")} • {tx("Feed Remaining:", "Baqi Feed:")} {batch.feedRemainingBags ?? 0} {tx("bags", "boray")}

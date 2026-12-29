@@ -69,8 +69,8 @@ export function FeedTableCard({
               <Text style={styles.recordBadgeTextGreen}>
                 {feedLog.length > 0
                   ? tx(
-                      `Day ${feedLog[0]?.dayNumber || 1} → ${feedLog[feedLog.length - 1]?.dayNumber || feedLog.length} · ${feedLog.length} days`,
-                      `Din ${feedLog[0]?.dayNumber || 1} → ${feedLog[feedLog.length - 1]?.dayNumber || feedLog.length} · ${feedLog.length} din`,
+                      `Day ${feedLog[0]?.dayNumber || 1} to ${feedLog[feedLog.length - 1]?.dayNumber || feedLog.length} · ${feedLog.length} days`,
+                      `Din ${feedLog[0]?.dayNumber || 1} to ${feedLog[feedLog.length - 1]?.dayNumber || feedLog.length} · ${feedLog.length} din`,
                     )
                   : tx("No entries", "Koi entry nahi")}
               </Text>

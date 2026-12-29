@@ -78,7 +78,7 @@ export function DoctorSection({
                 <View style={{ flex: 1, marginRight: 8 }}>
                   <Text style={[styles.docCardName, { color: colors.text }]}>{doc.name}</Text>
                   <Text style={[styles.docCardSpec, { color: colors.textSecondary }]}>{doc.specialization}</Text>
-                  <Text style={[styles.docCardHours, { color: colors.textMuted }]}>⏰ {doc.availableHours}</Text>
+                  <Text style={[styles.docCardHours, { color: colors.textMuted }]}>{doc.availableHours}</Text>
                 </View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <TouchableOpacity

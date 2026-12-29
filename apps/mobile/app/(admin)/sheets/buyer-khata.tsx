@@ -1053,7 +1053,7 @@ export default function BuyerKhataSheetScreen() {
             style={{ marginBottom: 10 }}
           >
             <Text style={{ color: colors.primary, fontWeight: "700" }}>
-              ← {tx("Back", "Wapas")}
+              {tx("Back", "Wapas")}
             </Text>
           </TouchableOpacity>
           <Input
@@ -1090,7 +1090,7 @@ export default function BuyerKhataSheetScreen() {
             style={{ marginBottom: 10 }}
           >
             <Text style={{ color: colors.primary, fontWeight: "700" }}>
-              ← {tx("All buyers", "Buyers")}
+              {tx("All buyers", "Buyers")}
             </Text>
           </TouchableOpacity>
           <Text
@@ -1144,7 +1144,7 @@ export default function BuyerKhataSheetScreen() {
                   keyboardType="numeric"
                 />
                 <Button
-                  title={tx("Apply opening → reload", "Opening apply / reload")}
+                  title={tx("Apply opening / reload", "Opening apply / reload")}
                   onPress={() =>
                     selected && loadKhata(selected, openingBalance)
                   }

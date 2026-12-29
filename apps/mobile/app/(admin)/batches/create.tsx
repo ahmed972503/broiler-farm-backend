@@ -381,7 +381,7 @@ export default function CreateBatchScreen() {
               }}
             >
               <Text style={{ fontSize: 11, color: colors.primary, fontWeight: "600" }}>
-                {isCustomSupplier ? "← Choose from List" : "+ Enter Custom"}
+                {isCustomSupplier ? "Choose from List" : "+ Enter Custom"}
               </Text>
             </TouchableOpacity>
           </View>
@@ -468,7 +468,7 @@ export default function CreateBatchScreen() {
                             </Text>
                             {sup.phone ? (
                               <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 1 }}>
-                                📞 {sup.phone}
+                                {sup.phone}
                               </Text>
                             ) : null}
                           </View>
@@ -512,7 +512,7 @@ export default function CreateBatchScreen() {
               }}
             >
               <Text style={{ fontSize: 11, color: colors.primary, fontWeight: "600" }}>
-                {isCustomBreed ? "← Choose from List" : "+ Enter Custom"}
+                {isCustomBreed ? "Choose from List" : "+ Enter Custom"}
               </Text>
             </TouchableOpacity>
           </View>

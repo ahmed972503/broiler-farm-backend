@@ -75,8 +75,8 @@ export function ChoozaTableCard({
               <Text style={[styles.recordBadgeTextDark, { color: mode === "dark" ? "#93C5FD" : "#1E40AF" }]}>
                 {choozaLog.length > 0
                   ? tx(
-                      `Day ${choozaLog[0]?.dayNumber || 1} → ${choozaLog[choozaLog.length - 1]?.dayNumber || choozaLog.length} · ${choozaLog.length} days`,
-                      `Din ${choozaLog[0]?.dayNumber || 1} → ${choozaLog[choozaLog.length - 1]?.dayNumber || choozaLog.length} · ${choozaLog.length} din`,
+                      `Day ${choozaLog[0]?.dayNumber || 1} to ${choozaLog[choozaLog.length - 1]?.dayNumber || choozaLog.length} · ${choozaLog.length} days`,
+                      `Din ${choozaLog[0]?.dayNumber || 1} to ${choozaLog[choozaLog.length - 1]?.dayNumber || choozaLog.length} · ${choozaLog.length} din`,
                     )
                   : tx("No entries", "Koi entry nahi")}
               </Text>

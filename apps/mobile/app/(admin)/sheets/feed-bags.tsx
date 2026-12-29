@@ -583,7 +583,7 @@ export default function FeedBagsSheetsScreen() {
                 </Text>
               </View>
               <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600", marginTop: 4 }}>
-                → {r.partyName}
+                {r.partyName}
               </Text>
               <View style={[styles.amountRows, { borderTopColor: colors.border }]}>
                 <View style={styles.amountRow}>

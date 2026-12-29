@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   View,
@@ -850,7 +851,7 @@ export default function StaffManagementScreen() {
                     {salaryEffectiveMonth})
                   </Text>
                   <Text style={{ color: colors.primary, fontWeight: "800" }}>
-                    {tx("Select", "Chuno")} ▾
+                    {tx("Select", "Chuno")}
                   </Text>
                 </TouchableOpacity>
                 {showMonthPicker ? (
@@ -993,15 +994,7 @@ export default function StaffManagementScreen() {
                     }}
                   >
                     {hasLeft ? (
-                      <Text
-                        style={{
-                          color: "#fff",
-                          fontSize: 14,
-                          fontWeight: "900",
-                        }}
-                      >
-                        ✓
-                      </Text>
+                      <Ionicons name="checkmark" size={14} color="#fff" />
                     ) : null}
                   </View>
                   <Text
@@ -1782,7 +1775,7 @@ export default function StaffManagementScreen() {
                           <Text style={{ color: colors.text, fontSize: 12 }}>
                             {l.fromDate === l.toDate
                               ? l.fromDate
-                              : `${l.fromDate} → ${l.toDate}`}
+                              : `${l.fromDate} to ${l.toDate}`}
                             {l.reason ? ` · ${l.reason}` : ""}
                           </Text>
                           <Text

@@ -477,7 +477,7 @@ export default function MedicineSheetsScreen() {
                 {r.medicineName} · {r.quantity} {r.unit}
               </Text>
               <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                {r.date} → {r.destinationFarm}
+                {r.date} to {r.destinationFarm}
                 {r.reason ? ` · ${r.reason}` : ""}
               </Text>
             </View>

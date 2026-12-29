@@ -83,8 +83,8 @@ export function DeleteConfirmModal({
             <View style={{ backgroundColor: mode === "dark" ? "rgba(220, 38, 38, 0.15)" : "#FEF2F2", padding: 12, borderRadius: 8, borderWidth: 1, borderColor: mode === "dark" ? "#EF4444" : "#FECACA", marginBottom: 20 }}>
               <Text style={{ fontSize: 13, fontWeight: "700", color: mode === "dark" ? "#FCA5A5" : "#B91C1C", lineHeight: 18 }}>
                 {tx(
-                  "⚠️ Are you sure you want to delete this record? This action cannot be undone.",
-                  "⚠️ Kya aap waqai is record ko table se hatana chahtay hain? Yeh amal wapas nahi laya ja sake ga."
+                  "Are you sure you want to delete this record? This action cannot be undone.",
+                  "Kya aap waqai is record ko table se hatana chahtay hain? Yeh amal wapas nahi laya ja sake ga."
                 )}
               </Text>
             </View>

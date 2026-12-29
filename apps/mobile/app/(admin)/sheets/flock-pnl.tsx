@@ -11,6 +11,7 @@ import { Card, LoadingScreen } from "../../../src/components/ui";
 import { apiFetch } from "../../../src/api/client";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 
 function fmt(n: number) {
   return Number(n || 0).toLocaleString("en-PK");
@@ -306,11 +307,12 @@ export default function FlockPnLScreen() {
                 FCR: {Number(f.fcr).toFixed(3)}
               </Text>
             ) : null}
-            <Text
-              style={{ color: colors.primary, fontSize: 12, marginTop: 8 }}
-            >
-              {tx("Tap → flock detail / close", "Tap → flock detail / close")}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8 }}>
+              <Text style={{ color: colors.primary, fontSize: 12 }}>
+                {tx("Tap for flock detail / close", "Flock detail / close ke liye tap karein")}
+              </Text>
+              <Ionicons name="arrow-forward" size={13} color={colors.primary} style={{ marginLeft: 4 }} />
+            </View>
           </Card>
         );
       })}

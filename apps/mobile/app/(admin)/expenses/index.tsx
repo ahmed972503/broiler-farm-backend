@@ -602,7 +602,7 @@ export default function ExpensesScreen() {
                   }}
                 >
                   {label}
-                  {b.status === "active" ? " ●" : ""}
+                  {b.status === "active" ? "" : ""}
                 </Text>
               </TouchableOpacity>
             );
