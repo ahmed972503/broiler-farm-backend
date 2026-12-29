@@ -12,7 +12,7 @@ import {
   Image,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme, brandColors } from "../../src/theme";
+import { useTheme, brandColors, onBrandPaletteChange } from "../../src/theme";
 import { Button, Input, Card, showToast } from "../../src/components/ui";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import {
@@ -767,7 +767,7 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
@@ -905,3 +905,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
 });
+
+const styles = createStyles();
+// Rebuild captured brand colors when the owner changes the app theme.
+onBrandPaletteChange(() => Object.assign(styles, createStyles()));

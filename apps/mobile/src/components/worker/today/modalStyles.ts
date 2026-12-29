@@ -1,7 +1,7 @@
 import { StyleSheet, Platform } from "react-native";
-import { brandColors } from "../../../theme";
+import { brandColors, onBrandPaletteChange } from "../../../theme";
 
-export const modalStyles = StyleSheet.create({
+const createModalStyles = () => StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(15, 23, 42, 0.65)",
@@ -434,3 +434,7 @@ export const modalStyles = StyleSheet.create({
     color: "#FFFFFF",
   },
 });
+
+export const modalStyles = createModalStyles();
+// Rebuild captured brand colors when the owner changes the app theme.
+onBrandPaletteChange(() => Object.assign(modalStyles, createModalStyles()));

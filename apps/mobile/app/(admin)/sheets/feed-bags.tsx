@@ -27,6 +27,8 @@ function fmt(n: number) {
 
 type Tab = "receive" | "out";
 
+const PAGE_SIZE = 20;
+
 export default function FeedBagsSheetsScreen() {
   const { colors, typography, spacing, borderRadius } = useTheme();
   const { i18n } = useTranslation();
@@ -34,6 +36,8 @@ export default function FeedBagsSheetsScreen() {
   const tx = (en: string, ur: string) => (isUrdu ? ur : en);
 
   const [tab, setTab] = useState<Tab>("receive");
+  // Pagination: cards shown per list; totals below always use ALL rows.
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [receives, setReceives] = useState<any[]>(getCachedApiData("/api/sheets/feed-receive") || []);
   const [outs, setOuts] = useState<any[]>((getCachedApiData("/api/sheets/feed-out") || []).filter((t: any) => t.type === "transfer_out"));
   const [loading, setLoading] = useState(!getCachedApiData("/api/sheets/feed-receive"));
@@ -51,6 +55,7 @@ export default function FeedBagsSheetsScreen() {
   const [supplier, setSupplier] = useState("");
   const [bags, setBags] = useState("");
   const [rate, setRate] = useState("");
+  const [paidAmount, setPaidAmount] = useState("");
   const [notes, setNotes] = useState("");
 
   const [partyName, setPartyName] = useState("");
@@ -122,6 +127,22 @@ export default function FeedBagsSheetsScreen() {
       });
       return;
     }
+    const paid = paidAmount.trim() === "" ? 0 : Number(paidAmount);
+    const total = b * r;
+    if (!Number.isFinite(paid) || paid < 0) {
+      showToast({ type: "error", title: tx("Paid amount cannot be negative", "Paid amount negative nahi ho sakta") });
+      return;
+    }
+    if (paid > total) {
+      showToast({
+        type: "error",
+        title: tx(
+          `Paid amount Rs ${fmt(paid)} cannot be more than total Rs ${fmt(total)}`,
+          `Paid amount Rs ${fmt(paid)} total Rs ${fmt(total)} se zyada nahi ho sakta`,
+        ),
+      });
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await apiFetch("/api/sheets/feed-receive", {
@@ -134,13 +155,14 @@ export default function FeedBagsSheetsScreen() {
           bags: b,
           ratePerBag: r,
           notes: notes.trim() || undefined,
-          paymentStatus: "pending",
-          amountPaid: 0,
+          paymentStatus: paid >= total ? "paid" : paid > 0 ? "partial" : "pending",
+          amountPaid: paid,
         }),
       });
       if (res.success) {
         setBags("");
         setRate("");
+        setPaidAmount("");
         setNotes("");
         showToast({
           type: "success",
@@ -150,6 +172,7 @@ export default function FeedBagsSheetsScreen() {
           ),
         });
         setShowReceiveForm(false);
+        setVisibleCount(PAGE_SIZE);
         await load();
       } else showToast({ type: "error", title: res.error || "Failed" });
     } finally {
@@ -186,6 +209,7 @@ export default function FeedBagsSheetsScreen() {
         setOutNotes("");
         showToast({ type: "success", title: "Out OK" });
         setShowOutForm(false);
+        setVisibleCount(PAGE_SIZE);
         await load();
       } else showToast({ type: "error", title: res.error || "Failed" });
     } finally {
@@ -219,6 +243,39 @@ export default function FeedBagsSheetsScreen() {
 
   const previewAmount =
     Number(bags) > 0 && Number(rate) > 0 ? Number(bags) * Number(rate) : null;
+  const previewPaid =
+    paidAmount.trim() === "" ? 0 : Math.max(0, Number(paidAmount) || 0);
+  const previewBalance =
+    previewAmount != null ? Math.max(0, previewAmount - previewPaid) : null;
+
+  const visibleReceives = receives.slice(0, visibleCount);
+  const visibleOuts = outs.slice(0, visibleCount);
+
+  const renderPagination = (shown: number, total: number) =>
+    total > 0 ? (
+      <View style={{ marginTop: 4, marginBottom: spacing.base }}>
+        <Text
+          style={{
+            color: colors.textSecondary,
+            fontSize: 12,
+            textAlign: "center",
+            marginBottom: shown < total ? 8 : 0,
+          }}
+        >
+          {tx(
+            `Showing ${shown} of ${total}`,
+            `${total} mein se ${shown} dikh rahi hain`,
+          )}
+        </Text>
+        {shown < total ? (
+          <Button
+            title={tx("Load more", "Aur dikhao")}
+            variant="outline"
+            onPress={() => setVisibleCount((c) => c + PAGE_SIZE)}
+          />
+        ) : null}
+      </View>
+    ) : null;
 
   return (
     <ScrollView
@@ -264,7 +321,10 @@ export default function FeedBagsSheetsScreen() {
         {(["receive", "out"] as Tab[]).map((t) => (
           <TouchableOpacity
             key={t}
-            onPress={() => setTab(t)}
+            onPress={() => {
+              setTab(t);
+              setVisibleCount(PAGE_SIZE);
+            }}
             style={{
               flex: 1,
               paddingVertical: 12,
@@ -344,6 +404,12 @@ export default function FeedBagsSheetsScreen() {
               onChangeText={setRate}
               keyboardType="numeric"
             />
+            <Input
+              label={tx("Paid Amount (Rs)", "Paid Amount (Rs)")}
+              value={paidAmount}
+              onChangeText={setPaidAmount}
+              keyboardType="numeric"
+            />
             {previewAmount != null ? (
               <View
                 style={{
@@ -367,6 +433,17 @@ export default function FeedBagsSheetsScreen() {
                 >
                   Rs {fmt(previewAmount)}
                 </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 6 }}>
+                  {tx("Paid", "Ada")}: Rs {fmt(previewPaid)}
+                </Text>
+                <Text style={{ color: previewBalance != null && previewBalance > 0 ? colors.danger : colors.text, fontSize: 13, fontWeight: "700", marginTop: 2 }}>
+                  {tx("Balance", "Baqi")}: Rs {fmt(previewBalance ?? 0)}
+                </Text>
+                {previewPaid > previewAmount ? (
+                  <Text style={{ color: colors.danger, fontSize: 12, marginTop: 4 }}>
+                    {tx("Paid amount cannot be more than total", "Paid amount total se zyada nahi ho sakta")}
+                  </Text>
+                ) : null}
               </View>
             ) : null}
             <Input
@@ -381,7 +458,7 @@ export default function FeedBagsSheetsScreen() {
               loading={submitting}
             />
           </FormModal>
-          {receives.map((r) => {
+          {visibleReceives.map((r) => {
             const paid = Number(r.paidAmount ?? r.amountPaid ?? 0);
             const bal = Number(
               r.balanceAmount ?? (Number(r.totalAmount) || 0) - paid,
@@ -455,6 +532,7 @@ export default function FeedBagsSheetsScreen() {
               </View>
             );
           })}
+          {renderPagination(visibleReceives.length, receives.length)}
         </View>
       ) : (
         <View>
@@ -553,7 +631,7 @@ export default function FeedBagsSheetsScreen() {
               loading={submitting}
             />
           </FormModal>
-          {outs.map((r) => (
+          {visibleOuts.map((r) => (
             <View
               key={r._id || r.id}
               style={[
@@ -615,6 +693,7 @@ export default function FeedBagsSheetsScreen() {
               </View>
             </View>
           ))}
+          {renderPagination(visibleOuts.length, outs.length)}
         </View>
       )}
     </ScrollView>

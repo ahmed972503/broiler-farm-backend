@@ -1,7 +1,7 @@
 import { StyleSheet, Platform } from "react-native";
-import { brandColors } from "../../../../theme";
+import { brandColors, onBrandPaletteChange } from "../../../../theme";
 
-export const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     paddingBottom: 90,
   },
@@ -59,3 +59,7 @@ export const styles = StyleSheet.create({
     color: brandColors.primaryLight,
   },
 });
+
+export const styles = createStyles();
+// Rebuild captured brand colors when the owner changes the app theme.
+onBrandPaletteChange(() => Object.assign(styles, createStyles()));

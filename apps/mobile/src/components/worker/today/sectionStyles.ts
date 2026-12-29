@@ -1,7 +1,7 @@
 import { StyleSheet, Platform } from "react-native";
-import { brandColors } from "../../../theme";
+import { brandColors, onBrandPaletteChange } from "../../../theme";
 
-export const sectionStyles = StyleSheet.create({
+const createSectionStyles = () => StyleSheet.create({
   container: {
     paddingBottom: 90,
   },
@@ -848,3 +848,7 @@ export const sectionStyles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 });
+
+export const sectionStyles = createSectionStyles();
+// Rebuild captured brand colors when the owner changes the app theme.
+onBrandPaletteChange(() => Object.assign(sectionStyles, createSectionStyles()));

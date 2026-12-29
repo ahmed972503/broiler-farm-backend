@@ -1098,48 +1098,101 @@ export default function StaffManagementScreen() {
             {payFor
               ? (() => {
                   const d = labourRowDisplay(payFor);
+                  // No repeated values: Net payable / Total dena lines
+                  // removed (owner 2026-12-29). Zero lines stay hidden.
                   const lines = [
-                    [tx("Net payable (this month)", "Is mahine ki baqi"), d.netPayable],
-                    [tx("Previous unpaid balance", "Pichla baqi balance"), d.previousUnpaid],
-                    [tx("Total dena", "Kul dena"), d.totalOwed],
-                    [tx("Paid this month", "Is mahine diya"), d.paid],
-                    [tx("Balance due", "Baqi balance"), d.balanceDue],
-                  ] as const;
+                    {
+                      label: tx("Salary (this month)", "Salary (is mahine)"),
+                      value: d.salary,
+                      sign: "",
+                      final: false,
+                    },
+                    ...(d.previousCarry > 0
+                      ? [
+                          {
+                            label: tx("Previous carry", "Pichla carry"),
+                            value: d.previousCarry,
+                            sign: "−",
+                            final: false,
+                          },
+                        ]
+                      : []),
+                    ...(d.advance > 0
+                      ? [
+                          {
+                            label: tx("Advance", "Peshgi"),
+                            value: d.advance,
+                            sign: "−",
+                            final: false,
+                          },
+                        ]
+                      : []),
+                    ...(d.previousUnpaid > 0
+                      ? [
+                          {
+                            label: tx(
+                              "Previous unpaid",
+                              "Pichla baqi",
+                            ),
+                            value: d.previousUnpaid,
+                            sign: "",
+                            final: false,
+                          },
+                        ]
+                      : []),
+                    ...(d.paid > 0
+                      ? [
+                          {
+                            label: tx("Paid this month", "Is mahine diya"),
+                            value: d.paid,
+                            sign: "−",
+                            final: false,
+                          },
+                        ]
+                      : []),
+                    {
+                      label: tx("Balance due", "Baqi balance"),
+                      value: d.balanceDue,
+                      sign: "",
+                      final: true,
+                    },
+                  ];
                   return (
                     <View style={{ marginBottom: 12, gap: 4 }}>
-                      {lines.map(([label, value], i) => (
+                      {lines.map((line) => (
                         <View
-                          key={label}
+                          key={line.label}
                           style={{
                             flexDirection: "row",
                             justifyContent: "space-between",
-                            borderTopWidth:
-                              i === 2 || i === 4
-                                ? StyleSheet.hairlineWidth
-                                : 0,
+                            borderTopWidth: line.final
+                              ? StyleSheet.hairlineWidth
+                              : 0,
                             borderTopColor: colors.border,
-                            paddingTop: i === 2 || i === 4 ? 6 : 0,
+                            paddingTop: line.final ? 6 : 0,
                           }}
                         >
                           <Text
                             style={{
-                              color:
-                                i >= 2 ? colors.text : colors.textMuted,
-                              fontWeight: i >= 2 ? "800" : "600",
+                              color: line.final
+                                ? colors.text
+                                : colors.textMuted,
+                              fontWeight: line.final ? "800" : "600",
                               fontSize: 13,
                             }}
                           >
-                            {label}
+                            {line.label}
                           </Text>
                           <Text
                             style={{
-                              color:
-                                i === 4 ? colors.primary : colors.text,
+                              color: line.final
+                                ? colors.primary
+                                : colors.text,
                               fontWeight: "800",
                               fontSize: 13,
                             }}
                           >
-                            Rs {fmtRs(value)}
+                            {line.sign}Rs {fmtRs(line.value)}
                           </Text>
                         </View>
                       ))}

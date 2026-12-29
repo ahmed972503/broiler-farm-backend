@@ -771,13 +771,14 @@ export default function AdminDashboardScreen() {
         })}
       </View>
 
+      {/* Shed-wise feed breakdown line commented out at owner request 2026-12-29, restore by uncommenting.
       {shedFeedStocks.length > 0 && (
         <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 4 }}>
           {shedFeedStocks
             .map((x: any) => `${x.shedName}: ${x.remainingBags} bags`)
             .join("  •  ")}
         </Text>
-      )}
+      )} */}
 
       {/* ========================================================================= */}
       {/* FARM FEED BRANDS MANAGEMENT (ADMIN CONFIGURES BRANDS FOR WORKERS) */}

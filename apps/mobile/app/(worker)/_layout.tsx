@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Tabs, useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useTheme, brandColors } from "../../src/theme";
+import { useTheme, brandColors, onBrandPaletteChange } from "../../src/theme";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { useTranslation } from "react-i18next";
 import { changeLanguage } from "../../src/i18n";
@@ -262,7 +262,7 @@ export default function WorkerLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   topHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -331,3 +331,7 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
 });
+
+const styles = createStyles();
+// Rebuild captured brand colors when the owner changes the app theme.
+onBrandPaletteChange(() => Object.assign(styles, createStyles()));

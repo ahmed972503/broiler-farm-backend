@@ -11,7 +11,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme, brandColors } from "../../theme";
+import { useTheme, brandColors, onBrandPaletteChange } from "../../theme";
 import { useTranslation } from "react-i18next";
 
 export function formatISODate(iso: string): string {
@@ -483,7 +483,7 @@ export function DatePickerField({
   );
 }
 
-const modalStyles = StyleSheet.create({
+const createModalStyles = () => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.6)",
@@ -637,6 +637,10 @@ const modalStyles = StyleSheet.create({
     fontWeight: "700",
   },
 });
+
+const modalStyles = createModalStyles();
+// Rebuild captured brand colors when the owner changes the app theme.
+onBrandPaletteChange(() => Object.assign(modalStyles, createModalStyles()));
 
 const fieldStyles = StyleSheet.create({
   inputBox: {

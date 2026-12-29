@@ -19,6 +19,9 @@ import {
   showToast,
   LoadingScreen,
   FormModal,
+  DatePickerField,
+  addDaysToISO,
+  getTodayISO,
 } from "../../../src/components/ui";
 import {
   apiFetch,
@@ -857,12 +860,17 @@ export default function FeedManagementScreen() {
                 `Zyada se zyada Rs. ${summarizeFeedPurchase(paymentPurchase).balanceAmount.toLocaleString()} (baqi balance)`,
               )}
             />
-            <Input
-              label={tx("Payment Date (YYYY-MM-DD)", "Payment Tareekh (YYYY-MM-DD)")}
+            <DatePickerField
+              label={tx("Payment Date", "Payment Tareekh")}
               value={paymentDate}
-              onChangeText={setPaymentDate}
+              onChangeDate={setPaymentDate}
+              quickPresets={[
+                { label: tx("Today (Aaj)", "Aaj"), iso: getTodayISO() },
+                { label: tx("Yesterday", "Kal"), iso: addDaysToISO(getTodayISO(), -1) },
+              ]}
             />
 
+            {/* COMMENTED OUT (owner request 2026-12-29): Payment Method chips hidden from Record Payment form, nothing deleted. Save keeps default paymentMethod "cash".
             <Text
               style={{
                 color: colors.text,
@@ -907,6 +915,7 @@ export default function FeedManagementScreen() {
                 </TouchableOpacity>
               ))}
             </View>
+            */}
 
             <Input
               label={tx("Note (optional)", "Note (ikhtiyari)")}

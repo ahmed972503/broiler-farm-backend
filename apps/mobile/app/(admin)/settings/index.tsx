@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, ScrollView, StyleSheet, Alert, Switch } from "react-native";
-import { useTheme, brandColors } from "../../../src/theme";
+import { View, Text, ScrollView, StyleSheet, Alert, Switch, TouchableOpacity } from "react-native";
+import { useTheme, brandColors, brandPaletteOptions, darkBackgroundOptions } from "../../../src/theme";
 import { Card, Button, Input, showToast, FormModal } from "../../../src/components/ui";
 import { apiFetch, getCachedApiData } from "../../../src/api/client";
 import { Ionicons } from "@expo/vector-icons";
@@ -37,7 +37,7 @@ function formatSettingsError(res: { error?: string; details?: Array<{ path?: str
 }
 
 export default function SettingsScreen() {
-  const { colors, typography, spacing, mode } = useTheme();
+  const { colors, typography, spacing, mode, paletteId, setPalette, darkBackgroundId, setDarkBackground } = useTheme();
   const { scheduledCount, enableDefaultRoutineReminders, testInstantAlert } = useNotifications();
   const { t, i18n } = useTranslation();
   const isUrdu = i18n.language === "ur";
@@ -353,6 +353,146 @@ export default function SettingsScreen() {
           {tx("Active Scheduled Reminders: ", "Active Scheduled Reminders: ")}<Text style={{ fontWeight: "bold", color: colors.text }}>{scheduledCount}</Text>
         </Text>
       </Card> */}
+
+      {/* App Theme: owner picks the app color; applies immediately and
+          is saved on this device (admin + worker screens). */}
+      <Card elevated style={{ marginBottom: spacing.md }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+          <Ionicons name="color-palette-outline" size={22} color={colors.primary} style={{ marginRight: 8 }} />
+          <Text style={{ color: colors.primary, fontSize: 16, fontWeight: "700" }}>
+            {tx("App Theme", "App Ka Rang")}
+          </Text>
+        </View>
+        <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 12 }}>
+          {tx(
+            "Choose the app color. It applies immediately on this phone and stays after reopening the app.",
+            "App ka rang chunein. Isi phone par foran lag jayega aur app dobara kholne par bhi rahega."
+          )}
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {brandPaletteOptions.map((option) => {
+            const selected = paletteId === option.id;
+            return (
+              <TouchableOpacity
+                key={option.id}
+                onPress={() => setPalette(option.id)}
+                activeOpacity={0.8}
+                style={{
+                  width: "30%",
+                  minWidth: 96,
+                  alignItems: "center",
+                  paddingVertical: 12,
+                  paddingHorizontal: 6,
+                  borderRadius: 14,
+                  borderWidth: selected ? 2 : 1,
+                  borderColor: selected ? option.swatch : colors.border,
+                  backgroundColor: colors.surface,
+                }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 20,
+                    backgroundColor: option.swatch,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: 6,
+                  }}
+                >
+                  {selected ? <Ionicons name="checkmark" size={22} color="#FFFFFF" /> : null}
+                </View>
+                <Text
+                  style={{
+                    color: selected ? colors.text : colors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: selected ? "800" : "600",
+                    textAlign: "center",
+                  }}
+                >
+                  {tx(option.nameEn, option.nameUr)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Dark Background: owner picks the dark-mode background;
+            applies immediately in dark mode, saved on this device.
+            Light mode is unaffected. */}
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 18, marginBottom: 4 }}>
+          <Ionicons name="moon-outline" size={20} color={colors.primary} style={{ marginRight: 8 }} />
+          <Text style={{ color: colors.primary, fontSize: 15, fontWeight: "700" }}>
+            {tx("Dark Background", "Dark Background Ka Rang")}
+          </Text>
+        </View>
+        <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 12 }}>
+          {tx(
+            "Choose the background for dark mode. It applies immediately in dark mode and stays after reopening the app.",
+            "Dark mode ka background chunein. Dark mode mein foran lag jayega aur app dobara kholne par bhi rahega."
+          )}
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {darkBackgroundOptions.map((option) => {
+            const selected = darkBackgroundId === option.id;
+            return (
+              <TouchableOpacity
+                key={option.id}
+                onPress={() => setDarkBackground(option.id)}
+                activeOpacity={0.8}
+                style={{
+                  width: "30%",
+                  minWidth: 96,
+                  alignItems: "center",
+                  paddingVertical: 12,
+                  paddingHorizontal: 6,
+                  borderRadius: 14,
+                  borderWidth: selected ? 2 : 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: colors.surface,
+                }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 20,
+                    backgroundColor: option.swatch,
+                    borderWidth: 1,
+                    borderColor: colors.borderLight,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: 6,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      backgroundColor: option.cardSwatch,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {selected ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                  </View>
+                </View>
+                <Text
+                  style={{
+                    color: selected ? colors.text : colors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: selected ? "800" : "600",
+                    textAlign: "center",
+                  }}
+                >
+                  {tx(option.nameEn, option.nameUr)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </Card>
 
       {/* UI Display Settings */}
       <Card elevated style={{ marginBottom: spacing.md }}>
